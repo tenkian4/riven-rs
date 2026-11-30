@@ -77,6 +77,16 @@ fn judges_the_release(
     }
 }
 
+/// Whether an "unavailable" verdict is worth a second offer with the cached
+/// store entries cleared. That second pass exists for debrid stores, whose
+/// cached availability can be stale; a usenet release has no such cache, and
+/// its plugin has already verified the release against the providers and
+/// blacklisted it, so offering it again only repeats the NZB fetch and the
+/// verification and gets the same answer.
+fn should_reoffer_after_unavailable(info_hash: &str) -> bool {
+    !riven_core::nzb::is_nzb_info_hash(info_hash)
+}
+
 pub async fn attempt_download(
     id: i64,
     queue: &JobQueue,
@@ -204,6 +214,7 @@ pub async fn attempt_download(
     // "unavailable", so a second offer re-checks the stores from scratch.
     if verdict.result.is_none()
         && verdict.saw_unavailable
+        && should_reoffer_after_unavailable(info_hash)
         && !verdict.saw_rate_limited
         && !verdict.saw_undecidable
         && !verdict.saw_handle_lost
@@ -423,7 +434,7 @@ pub async fn attempt_download(
 
 #[cfg(test)]
 mod tests {
-    use super::{Judgement, judges_the_release};
+    use super::{Judgement, judges_the_release, should_reoffer_after_unavailable};
 
     /// The walk blacklists a stream permanently once an attempt comes back
     /// `Failed`, so "no plugin could judge this release" must never land
@@ -454,5 +465,18 @@ mod tests {
         // which is cheaper than re-scraping.
         assert_eq!(judges_the_release(true, false, true), Judgement::Deferred);
         assert_eq!(judges_the_release(false, true, true), Judgement::Deferred);
+    }
+
+    #[test]
+    fn usenet_releases_are_not_offered_a_second_time() {
+        let nzb = riven_core::nzb::nzb_info_hash("https://indexer.example/getnzb/abc.nzb");
+        assert!(!should_reoffer_after_unavailable(&nzb));
+    }
+
+    #[test]
+    fn debrid_hashes_still_get_a_second_offer() {
+        assert!(should_reoffer_after_unavailable(
+            "0123456789abcdef0123456789abcdef01234567"
+        ));
     }
 }

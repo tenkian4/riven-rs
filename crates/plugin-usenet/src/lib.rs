@@ -25,6 +25,7 @@ use riven_usenet::{NntpConfig, UsenetStreamer};
 use std::sync::{Arc, OnceLock};
 
 mod health_check;
+mod nzb_cache;
 
 pub(crate) const PROVIDER: &str = "usenet";
 
@@ -589,6 +590,19 @@ async fn fetch_nzb_xml(
     if let Some(hit) = nzb_body_cache().get(info_hash) {
         return Ok(Some(hit));
     }
+    // One fetch per release at a time: a second caller for the same release
+    // waits here and then finds the document the first one stored, instead of
+    // downloading it from the indexer again.
+    let _flight = nzb_cache::flight().lock(info_hash).await;
+    if let Some(hit) = nzb_body_cache().get(info_hash) {
+        return Ok(Some(hit));
+    }
+    let (cache_dir, cache_ttl) = (nzb_cache::cache_dir(), nzb_cache::ttl());
+    if let Some(xml) = nzb_cache::read(&cache_dir, info_hash, cache_ttl).await {
+        let arc = Arc::new(xml);
+        nzb_body_cache().put(info_hash.to_string(), arc.clone(), arc.len() as u64);
+        return Ok(Some(arc));
+    }
     // The stream row's handle is authoritative and lives as long as the
     // candidate; Redis is only the fast path and a fallback for rows scraped
     // before the handle was stored there.
@@ -655,6 +669,7 @@ async fn fetch_nzb_xml(
         };
         xml
     };
+    nzb_cache::write(&cache_dir, info_hash, &xml, cache_ttl).await;
     let arc = Arc::new(xml);
     nzb_body_cache().put(info_hash.to_string(), arc.clone(), arc.len() as u64);
     Ok(Some(arc))
