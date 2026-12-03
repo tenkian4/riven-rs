@@ -149,12 +149,18 @@ struct Indexer {
     name: String,
     url: String,
     apikey: String,
-    categories: String,
+    /// Categories sent with `movie` searches.
+    movie_categories: String,
+    /// Categories sent with `tvsearch` searches.
+    tv_categories: String,
 }
+
+const DEFAULT_MOVIE_CATEGORIES: &str = "2000";
+const DEFAULT_TV_CATEGORIES: &str = "5000";
 
 /// Read the configured indexer list out of the `indexers` dictionary
 /// setting. The dictionary maps a short label to `{ url, apikey,
-/// categories? }`; the user adds entries via the "Add indexer" button in
+/// movie_categories?, tv_categories? }`; the user adds entries via the "Add indexer" button in
 /// the UI. Returns an empty Vec when nothing is configured.
 fn indexers_from_settings(settings: &PluginSettings) -> Vec<Indexer> {
     settings
@@ -173,7 +179,32 @@ struct IndexerJson {
     #[serde(default)]
     apikey: String,
     #[serde(default)]
+    movie_categories: Option<String>,
+    #[serde(default)]
+    tv_categories: Option<String>,
+    /// The single combined list older versions stored. Still read so an
+    /// existing indexer keeps its categories, split by search type.
+    #[serde(default)]
     categories: Option<String>,
+}
+
+/// The categories for one kind of search: what the user set for it, else the
+/// matching part of the older combined list, else the default.
+fn categories_setting(
+    own: Option<String>,
+    legacy: Option<&str>,
+    search_type: &str,
+    default: &str,
+) -> String {
+    let set = |s: &str| Some(s.trim().to_string()).filter(|s| !s.is_empty());
+    own.as_deref()
+        .and_then(set)
+        .or_else(|| {
+            legacy
+                .and_then(set)
+                .map(|l| categories_for_search(&l, search_type))
+        })
+        .unwrap_or_else(|| default.to_string())
 }
 
 fn parse_indexers_str(raw: &str) -> Option<Vec<Indexer>> {
@@ -187,16 +218,25 @@ fn parse_indexers_str(raw: &str) -> Option<Vec<Indexer>> {
             if url.is_empty() || apikey.is_empty() {
                 return None;
             }
-            let categories = entry
-                .categories
-                .map(|s| s.trim().to_string())
-                .filter(|s| !s.is_empty())
-                .unwrap_or_else(|| "2000,5000".to_string());
+            let legacy = entry.categories.as_deref();
+            let movie_categories = categories_setting(
+                entry.movie_categories,
+                legacy,
+                "movie",
+                DEFAULT_MOVIE_CATEGORIES,
+            );
+            let tv_categories = categories_setting(
+                entry.tv_categories,
+                legacy,
+                "tvsearch",
+                DEFAULT_TV_CATEGORIES,
+            );
             Some(Indexer {
                 name,
                 url,
                 apikey,
-                categories,
+                movie_categories,
+                tv_categories,
             })
         })
         .collect();
@@ -339,15 +379,15 @@ async fn scrape_one(
     ScrapeOutcome::Ok(collected)
 }
 
-/// The configured categories that belong to this kind of search.
+/// The part of a combined category list that belongs to this kind of search.
 ///
-/// An indexer entry lists movie and TV categories together (`2000,5000`), but
-/// a movie search has no use for the TV ones and a TV search none for the movie
-/// ones. Some indexers answer a request that mixes the two groups with nothing
-/// at all (DOGnzb returned zero results for every search while the same request
-/// with one group returned them), so each search is sent only its own group.
-/// A list with nothing for this search type, or one that is not numeric, is sent
-/// as configured rather than as an empty filter.
+/// Older versions stored one list for movies and TV together (`2000,5000`) and
+/// sent all of it with every search. Some indexers answer a request that mixes
+/// the two groups with nothing at all (DOGnzb returned zero results for every
+/// search while the same request with one group returned them), so a combined
+/// list is split: a movie search gets the 2xxx categories and a TV search the
+/// 5xxx ones. A list with nothing for this search type, or one that is not
+/// numeric, is kept as configured rather than becoming an empty filter.
 fn categories_for_search(categories: &str, search_type: &str) -> String {
     let group = match search_type {
         "movie" => 2000..=2999,
@@ -381,10 +421,11 @@ async fn scrape_page(
     let mut params: Vec<(&'static str, String)> = base_params.to_vec();
     params.push(("t", search_type.to_string()));
     params.push(("apikey", indexer.apikey.clone()));
-    params.push((
-        "cat",
-        categories_for_search(&indexer.categories, search_type),
-    ));
+    let categories = match search_type {
+        "movie" => &indexer.movie_categories,
+        _ => &indexer.tv_categories,
+    };
+    params.push(("cat", categories.clone()));
     params.push(("limit", limit.to_string()));
     if offset > 0 {
         params.push(("offset", offset.to_string()));
@@ -515,10 +556,17 @@ impl Plugin for NewznabPlugin {
                         .required()
                         .with_placeholder("https://nzbgeek.info"),
                     SettingField::new("apikey", "API Key", FieldType::Password).required(),
-                    SettingField::new("categories", "Categories", FieldType::Text)
-                        .with_default("2000,5000")
+                    SettingField::new("movie_categories", "Movie categories", FieldType::Text)
+                        .with_default(DEFAULT_MOVIE_CATEGORIES)
                         .with_description(
-                            "Comma-separated Newznab category IDs. 2000 = Movies, 5000 = TV.",
+                            "Comma-separated Newznab category IDs sent with movie searches. \
+                             2000 = Movies.",
+                        ),
+                    SettingField::new("tv_categories", "TV categories", FieldType::Text)
+                        .with_default(DEFAULT_TV_CATEGORIES)
+                        .with_description(
+                            "Comma-separated Newznab category IDs sent with TV searches. \
+                             5000 = TV.",
                         ),
                 ]),
         ]
@@ -784,9 +832,30 @@ mod tests {
         parsed.sort_by(|a, b| a.name.cmp(&b.name));
         assert_eq!(parsed.len(), 2);
         assert_eq!(parsed[0].name, "finder");
-        assert_eq!(parsed[0].categories, "5000");
+        // An older combined list is split by search type; one with nothing for
+        // a type keeps what it had.
+        assert_eq!(parsed[0].movie_categories, "5000");
+        assert_eq!(parsed[0].tv_categories, "5000");
         assert_eq!(parsed[1].name, "geek");
-        assert_eq!(parsed[1].categories, "2000,5000");
+        assert_eq!(parsed[1].movie_categories, "2000");
+        assert_eq!(parsed[1].tv_categories, "5000");
+    }
+
+    #[test]
+    fn a_combined_legacy_list_is_split_per_search_type() {
+        let raw = r#"{"dog": {"url": "https://api.dognzb.cr", "apikey": "k", "categories": "2000,5000"}}"#;
+        let parsed = parse_indexers_str(raw).expect("non-empty");
+        assert_eq!(parsed[0].movie_categories, "2000");
+        assert_eq!(parsed[0].tv_categories, "5000");
+    }
+
+    #[test]
+    fn the_per_type_fields_win_over_the_legacy_list() {
+        let raw = r#"{"dog": {"url": "https://api.dognzb.cr", "apikey": "k",
+            "categories": "2000,5000", "movie_categories": "2000,2040", "tv_categories": " 5000,5040 "}}"#;
+        let parsed = parse_indexers_str(raw).expect("non-empty");
+        assert_eq!(parsed[0].movie_categories, "2000,2040");
+        assert_eq!(parsed[0].tv_categories, "5000,5040");
     }
 
     #[test]

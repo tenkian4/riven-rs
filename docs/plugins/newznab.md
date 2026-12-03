@@ -5,8 +5,9 @@ indexer in parallel and deduplicates the results, so NZBGeek, NZBFinder, a Prowl
 endpoint, and anything else speaking the protocol can all be searched at once.
 
 Indexers are configured as a dictionary — each entry gets its own URL, API key, and
-category list. Categories default to `2000,5000` (movies and TV); leave them alone unless
-your indexer uses non-standard IDs.
+movie and TV category lists. Movie searches send only the movie categories (default `2000`)
+and TV searches only the TV ones (default `5000`); leave them alone unless your indexer uses
+non-standard IDs.
 
 This plugin only *finds* NZBs. Downloading them requires either [usenet](usenet.md) for
 direct NNTP streaming, or [stremthru](stremthru.md) with `newznabenabled` turned on.
@@ -40,6 +41,7 @@ Fields of each entry:
 | --- | --- | --- | --- | --- |
 | `url` | url | Yes | — | — |
 | `apikey` | secret | Yes | — | — |
-| `categories` | text | No | `2000,5000` | Comma-separated Newznab category IDs. 2000 = Movies, 5000 = TV. |
+| `movie_categories` | text | No | `2000` | Comma-separated Newznab category IDs sent with movie searches. 2000 = Movies. |
+| `tv_categories` | text | No | `5000` | Comma-separated Newznab category IDs sent with TV searches. 5000 = TV. |
 <!-- END GENERATED -->
 
