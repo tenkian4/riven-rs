@@ -45,13 +45,18 @@ async fn search_one(
     http: &HttpClient,
     base_url: &str,
     apikey: &str,
-    categories: &str,
+    movie_categories: &str,
+    tv_categories: &str,
     search_type: &'static str,
     base_params: &[(&'static str, String)],
 ) -> anyhow::Result<Vec<NewznabItem>> {
     let mut params = base_params.to_vec();
     params.push(("t", search_type.to_string()));
     params.push(("apikey", apikey.to_string()));
+    let categories = match search_type {
+        "movie" => movie_categories,
+        _ => tv_categories,
+    };
     params.push(("cat", categories.to_string()));
     params.push(("limit", "100".to_string()));
 
@@ -80,7 +85,8 @@ pub async fn scrape_newznab(
     redis: &redis::aio::ConnectionManager,
     base_url: &str,
     apikey: &str,
-    categories: &str,
+    movie_categories: &str,
+    tv_categories: &str,
     req: &ScrapeRequest<'_>,
 ) -> anyhow::Result<ScrapeResponse> {
     let text_query = newznab_text_query(req);
@@ -89,7 +95,16 @@ pub async fn scrape_newznab(
         None => (text_query, None),
     };
 
-    let mut items = search_one(http, base_url, apikey, categories, search_type, &params).await?;
+    let mut items = search_one(
+        http,
+        base_url,
+        apikey,
+        movie_categories,
+        tv_categories,
+        search_type,
+        &params,
+    )
+    .await?;
     if items.is_empty()
         && let Some((fb_type, fb_params)) = fallback
     {
@@ -98,7 +113,16 @@ pub async fn scrape_newznab(
             q = %fb_params.first().map(|(_, v)| v.as_str()).unwrap_or_default(),
             "stremthru newznab ID search returned no items; retrying with text query",
         );
-        items = search_one(http, base_url, apikey, categories, fb_type, &fb_params).await?;
+        items = search_one(
+            http,
+            base_url,
+            apikey,
+            movie_categories,
+            tv_categories,
+            fb_type,
+            &fb_params,
+        )
+        .await?;
     }
 
     let mut results = ScrapeResponse::new();

@@ -47,7 +47,8 @@ Set via environment variables prefixed with `RIVEN_PLUGIN_SETTING__STREMTHRU__`,
 | `scrapenabled` | `RIVEN_PLUGIN_SETTING__STREMTHRU__scrapenabled` | boolean | No | `true` | Search for torrents through StremThru. Disable if you only want to use StremThru for downloading. |
 | `newznabenabled` | `RIVEN_PLUGIN_SETTING__STREMTHRU__newznabenabled` | boolean | No | `false` | Search for NZBs through StremThru. Requires the Auth field below. |
 | `stremthruauth` | `RIVEN_PLUGIN_SETTING__STREMTHRU__stremthruauth` | secret | No | — | Your StremThru auth credentials. Used for both NZB searches and sending downloads to a self-hosted StremThru. |
-| `newznabcategories` | `RIVEN_PLUGIN_SETTING__STREMTHRU__newznabcategories` | text | No | `2000,5000` | Comma-separated Newznab category IDs (2000 = Movies, 5000 = TV). |
+| `newznabmoviecategories` | `RIVEN_PLUGIN_SETTING__STREMTHRU__newznabmoviecategories` | text | No | `2000` | Comma-separated Newznab category IDs sent with movie searches (2000 = Movies). |
+| `newznabtvcategories` | `RIVEN_PLUGIN_SETTING__STREMTHRU__newznabtvcategories` | text | No | `5000` | Comma-separated Newznab category IDs sent with TV searches (5000 = TV). |
 | `checkdebridcache` | `RIVEN_PLUGIN_SETTING__STREMTHRU__checkdebridcache` | boolean | No | `true` | Only download torrents already in your debrid cache. Disable to try all torrents without checking first. |
 | `realdebridapikey` | `RIVEN_PLUGIN_SETTING__STREMTHRU__realdebridapikey` | secret | No | — | — |
 | `alldebridapikey` | `RIVEN_PLUGIN_SETTING__STREMTHRU__alldebridapikey` | secret | No | — | — |

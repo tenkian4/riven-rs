@@ -210,9 +210,12 @@ impl Plugin for StremthruPlugin {
             SettingField::new("stremthruauth", "StremThru Auth", FieldType::Password)
                 .with_placeholder("username:apikey")
                 .with_description("Your StremThru auth credentials. Used for both NZB searches and sending downloads to a self-hosted StremThru."),
-            SettingField::new("newznabcategories", "Newznab Categories", FieldType::Text)
-                .with_default("2000,5000")
-                .with_description("Comma-separated Newznab category IDs (2000 = Movies, 5000 = TV)."),
+            SettingField::new("newznabmoviecategories", "Newznab Movie Categories", FieldType::Text)
+                .with_default("2000")
+                .with_description("Comma-separated Newznab category IDs sent with movie searches (2000 = Movies)."),
+            SettingField::new("newznabtvcategories", "Newznab TV Categories", FieldType::Text)
+                .with_default("5000")
+                .with_description("Comma-separated Newznab category IDs sent with TV searches (5000 = TV)."),
             SettingField::new("checkdebridcache", "Check Debrid Cache", FieldType::Boolean)
                 .with_default("true")
                 .with_description("Only download torrents already in your debrid cache. Disable to try all torrents without checking first."),
@@ -255,11 +258,32 @@ impl Plugin for StremthruPlugin {
 
         if newz_enabled {
             let apikey = ctx.settings.get_or("stremthruauth", "").to_string();
-            let categories = ctx
-                .settings
-                .get_or("newznabcategories", "2000,5000")
-                .to_string();
-            match scrape_newznab(&ctx.http, &ctx.redis, &base_url, &apikey, &categories, req).await
+            // `newznabcategories` is the single combined list older versions
+            // stored; it still applies, split by search type, until the
+            // per-type fields are set.
+            let legacy = ctx.settings.get("newznabcategories");
+            let movie_categories = riven_core::nzb::resolve_categories(
+                ctx.settings.get("newznabmoviecategories"),
+                legacy,
+                "movie",
+                "2000",
+            );
+            let tv_categories = riven_core::nzb::resolve_categories(
+                ctx.settings.get("newznabtvcategories"),
+                legacy,
+                "tvsearch",
+                "5000",
+            );
+            match scrape_newznab(
+                &ctx.http,
+                &ctx.redis,
+                &base_url,
+                &apikey,
+                &movie_categories,
+                &tv_categories,
+                req,
+            )
+            .await
             {
                 Ok(results) => combined.extend(results),
                 Err(error) => {

@@ -8,7 +8,7 @@ use riven_core::http::{HttpServiceProfile, RateLimitedError};
 use riven_core::indexer_stats::{QueryKind, record_query};
 use riven_core::nzb::{
     NZB_URL_TTL_SECS, NewznabCaps, NewznabItem, newznab_text_query, nzb_indexer_redis_key,
-    nzb_info_hash, nzb_url_redis_key, parse_newznab_caps, parse_newznab_xml,
+    nzb_info_hash, nzb_url_redis_key, parse_newznab_caps, parse_newznab_xml, resolve_categories,
 };
 use riven_core::plugin::{FieldType, Plugin, PluginContext, SettingField};
 use riven_core::settings::PluginSettings;
@@ -188,25 +188,6 @@ struct IndexerJson {
     categories: Option<String>,
 }
 
-/// The categories for one kind of search: what the user set for it, else the
-/// matching part of the older combined list, else the default.
-fn categories_setting(
-    own: Option<String>,
-    legacy: Option<&str>,
-    search_type: &str,
-    default: &str,
-) -> String {
-    let set = |s: &str| Some(s.trim().to_string()).filter(|s| !s.is_empty());
-    own.as_deref()
-        .and_then(set)
-        .or_else(|| {
-            legacy
-                .and_then(set)
-                .map(|l| categories_for_search(&l, search_type))
-        })
-        .unwrap_or_else(|| default.to_string())
-}
-
 fn parse_indexers_str(raw: &str) -> Option<Vec<Indexer>> {
     let map: std::collections::BTreeMap<String, IndexerJson> =
         serde_json::from_str(raw.trim()).ok()?;
@@ -219,14 +200,14 @@ fn parse_indexers_str(raw: &str) -> Option<Vec<Indexer>> {
                 return None;
             }
             let legacy = entry.categories.as_deref();
-            let movie_categories = categories_setting(
-                entry.movie_categories,
+            let movie_categories = resolve_categories(
+                entry.movie_categories.as_deref(),
                 legacy,
                 "movie",
                 DEFAULT_MOVIE_CATEGORIES,
             );
-            let tv_categories = categories_setting(
-                entry.tv_categories,
+            let tv_categories = resolve_categories(
+                entry.tv_categories.as_deref(),
                 legacy,
                 "tvsearch",
                 DEFAULT_TV_CATEGORIES,
@@ -377,33 +358,6 @@ async fn scrape_one(
         }
     }
     ScrapeOutcome::Ok(collected)
-}
-
-/// The part of a combined category list that belongs to this kind of search.
-///
-/// Older versions stored one list for movies and TV together (`2000,5000`) and
-/// sent all of it with every search. Some indexers answer a request that mixes
-/// the two groups with nothing at all (DOGnzb returned zero results for every
-/// search while the same request with one group returned them), so a combined
-/// list is split: a movie search gets the 2xxx categories and a TV search the
-/// 5xxx ones. A list with nothing for this search type, or one that is not
-/// numeric, is kept as configured rather than becoming an empty filter.
-fn categories_for_search(categories: &str, search_type: &str) -> String {
-    let group = match search_type {
-        "movie" => 2000..=2999,
-        "tvsearch" => 5000..=5999,
-        _ => return categories.to_string(),
-    };
-    let kept: Vec<&str> = categories
-        .split(',')
-        .map(str::trim)
-        .filter(|id| id.parse::<u32>().is_ok_and(|id| group.contains(&id)))
-        .collect();
-    if kept.is_empty() {
-        categories.to_string()
-    } else {
-        kept.join(",")
-    }
 }
 
 async fn scrape_page(
@@ -877,33 +831,5 @@ mod tests {
         assert!(parse_indexers_str("not json").is_none());
         assert!(parse_indexers_str("{}").is_none());
         assert!(parse_indexers_str(r#"{"x":{"url":"a"}}"#).is_none());
-    }
-
-    #[test]
-    fn a_tv_search_gets_only_the_tv_categories() {
-        assert_eq!(categories_for_search("2000,5000", "tvsearch"), "5000");
-        assert_eq!(
-            categories_for_search("2000,2040,5000,5040", "tvsearch"),
-            "5000,5040"
-        );
-    }
-
-    #[test]
-    fn a_movie_search_gets_only_the_movie_categories() {
-        assert_eq!(categories_for_search("2000,5000", "movie"), "2000");
-        assert_eq!(categories_for_search(" 5000 , 2000 ", "movie"), "2000");
-    }
-
-    #[test]
-    fn categories_with_nothing_for_the_search_are_sent_as_configured() {
-        assert_eq!(categories_for_search("2000", "tvsearch"), "2000");
-        assert_eq!(categories_for_search("5000", "movie"), "5000");
-        assert_eq!(categories_for_search("tv,movies", "tvsearch"), "tv,movies");
-        assert_eq!(categories_for_search("", "movie"), "");
-    }
-
-    #[test]
-    fn other_search_types_keep_every_category() {
-        assert_eq!(categories_for_search("2000,5000", "search"), "2000,5000");
     }
 }

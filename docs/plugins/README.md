@@ -58,7 +58,7 @@ is not optional.
 | [comet](comet.md) | 1 | `url` |
 | [torrentio](torrentio.md) | 1 | — |
 | [aiostreams](aiostreams.md) | 3 | `url`, `uuid`, `password` |
-| [stremthru](stremthru.md) | 15 | — |
+| [stremthru](stremthru.md) | 16 | — |
 | [newznab](newznab.md) | 1 | — |
 | [usenet](usenet.md) | 12 | `nntpproviders` |
 

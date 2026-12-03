@@ -445,9 +445,98 @@ pub fn parse_newznab_xml(body: &str) -> Vec<NewznabItem> {
     items
 }
 
+/// The part of a combined category list that belongs to this kind of search.
+///
+/// Older versions stored one list for movies and TV together (`2000,5000`) and
+/// sent all of it with every search. Some indexers answer a request that mixes
+/// the two groups with nothing at all (DOGnzb returned zero results for every
+/// search while the same request with one group returned them), so a combined
+/// list is split: a movie search gets the 2xxx categories and a TV search the
+/// 5xxx ones. A list with nothing for this search type, or one that is not
+/// numeric, is kept as configured rather than becoming an empty filter.
+pub fn categories_for_search(categories: &str, search_type: &str) -> String {
+    let group = match search_type {
+        "movie" => 2000..=2999,
+        "tvsearch" => 5000..=5999,
+        _ => return categories.to_string(),
+    };
+    let kept: Vec<&str> = categories
+        .split(',')
+        .map(str::trim)
+        .filter(|id| id.parse::<u32>().is_ok_and(|id| group.contains(&id)))
+        .collect();
+    if kept.is_empty() {
+        categories.to_string()
+    } else {
+        kept.join(",")
+    }
+}
+
+/// The categories to send with one kind of search: what the user set for it,
+/// else the matching part of the older combined list, else the default.
+pub fn resolve_categories(
+    own: Option<&str>,
+    legacy: Option<&str>,
+    search_type: &str,
+    default: &str,
+) -> String {
+    let set = |s: &str| Some(s.trim().to_string()).filter(|s| !s.is_empty());
+    own.and_then(set)
+        .or_else(|| {
+            legacy
+                .and_then(set)
+                .map(|l| categories_for_search(&l, search_type))
+        })
+        .unwrap_or_else(|| default.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_tv_search_gets_only_the_tv_categories() {
+        assert_eq!(categories_for_search("2000,5000", "tvsearch"), "5000");
+        assert_eq!(
+            categories_for_search("2000,2040,5000,5040", "tvsearch"),
+            "5000,5040"
+        );
+    }
+
+    #[test]
+    fn a_movie_search_gets_only_the_movie_categories() {
+        assert_eq!(categories_for_search("2000,5000", "movie"), "2000");
+        assert_eq!(categories_for_search(" 5000 , 2000 ", "movie"), "2000");
+    }
+
+    #[test]
+    fn categories_with_nothing_for_the_search_are_sent_as_configured() {
+        assert_eq!(categories_for_search("2000", "tvsearch"), "2000");
+        assert_eq!(categories_for_search("5000", "movie"), "5000");
+        assert_eq!(categories_for_search("tv,movies", "tvsearch"), "tv,movies");
+        assert_eq!(categories_for_search("", "movie"), "");
+    }
+
+    #[test]
+    fn other_search_types_keep_every_category() {
+        assert_eq!(categories_for_search("2000,5000", "search"), "2000,5000");
+    }
+
+    #[test]
+    fn a_set_field_wins_over_the_legacy_list_and_the_default() {
+        assert_eq!(
+            resolve_categories(Some(" 5000,5040 "), Some("2000,5000"), "tvsearch", "5000"),
+            "5000,5040"
+        );
+        assert_eq!(
+            resolve_categories(None, Some("2000,5000"), "movie", "2000"),
+            "2000"
+        );
+        assert_eq!(
+            resolve_categories(Some(" "), None, "tvsearch", "5000"),
+            "5000"
+        );
+    }
 
     const CAPS: &str = r#"<?xml version="1.0"?>
     <caps>
