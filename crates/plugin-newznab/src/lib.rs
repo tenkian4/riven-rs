@@ -339,6 +339,33 @@ async fn scrape_one(
     ScrapeOutcome::Ok(collected)
 }
 
+/// The configured categories that belong to this kind of search.
+///
+/// An indexer entry lists movie and TV categories together (`2000,5000`), but
+/// a movie search has no use for the TV ones and a TV search none for the movie
+/// ones. Some indexers answer a request that mixes the two groups with nothing
+/// at all (DOGnzb returned zero results for every search while the same request
+/// with one group returned them), so each search is sent only its own group.
+/// A list with nothing for this search type, or one that is not numeric, is sent
+/// as configured rather than as an empty filter.
+fn categories_for_search(categories: &str, search_type: &str) -> String {
+    let group = match search_type {
+        "movie" => 2000..=2999,
+        "tvsearch" => 5000..=5999,
+        _ => return categories.to_string(),
+    };
+    let kept: Vec<&str> = categories
+        .split(',')
+        .map(str::trim)
+        .filter(|id| id.parse::<u32>().is_ok_and(|id| group.contains(&id)))
+        .collect();
+    if kept.is_empty() {
+        categories.to_string()
+    } else {
+        kept.join(",")
+    }
+}
+
 async fn scrape_page(
     indexer: &Indexer,
     request: &ScrapeRequest<'_>,
@@ -354,7 +381,10 @@ async fn scrape_page(
     let mut params: Vec<(&'static str, String)> = base_params.to_vec();
     params.push(("t", search_type.to_string()));
     params.push(("apikey", indexer.apikey.clone()));
-    params.push(("cat", indexer.categories.clone()));
+    params.push((
+        "cat",
+        categories_for_search(&indexer.categories, search_type),
+    ));
     params.push(("limit", limit.to_string()));
     if offset > 0 {
         params.push(("offset", offset.to_string()));
@@ -778,5 +808,33 @@ mod tests {
         assert!(parse_indexers_str("not json").is_none());
         assert!(parse_indexers_str("{}").is_none());
         assert!(parse_indexers_str(r#"{"x":{"url":"a"}}"#).is_none());
+    }
+
+    #[test]
+    fn a_tv_search_gets_only_the_tv_categories() {
+        assert_eq!(categories_for_search("2000,5000", "tvsearch"), "5000");
+        assert_eq!(
+            categories_for_search("2000,2040,5000,5040", "tvsearch"),
+            "5000,5040"
+        );
+    }
+
+    #[test]
+    fn a_movie_search_gets_only_the_movie_categories() {
+        assert_eq!(categories_for_search("2000,5000", "movie"), "2000");
+        assert_eq!(categories_for_search(" 5000 , 2000 ", "movie"), "2000");
+    }
+
+    #[test]
+    fn categories_with_nothing_for_the_search_are_sent_as_configured() {
+        assert_eq!(categories_for_search("2000", "tvsearch"), "2000");
+        assert_eq!(categories_for_search("5000", "movie"), "5000");
+        assert_eq!(categories_for_search("tv,movies", "tvsearch"), "tv,movies");
+        assert_eq!(categories_for_search("", "movie"), "");
+    }
+
+    #[test]
+    fn other_search_types_keep_every_category() {
+        assert_eq!(categories_for_search("2000,5000", "search"), "2000,5000");
     }
 }
