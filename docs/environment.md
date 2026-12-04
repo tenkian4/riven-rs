@@ -51,7 +51,7 @@ anything outside the markers survives regeneration. -->
 | --- | --- | --- |
 | `RIVEN_MEMORY_LIMIT_MB` | variable | `crates/riven-core/src/cache.rs:153` |
 | `RIVEN_READ_AHEAD_CACHE_BYTES` | variable | `crates/riven-core/src/cache.rs:59` |
-| `RIVEN_SETTING__` | prefix | `crates/riven-core/src/settings/app.rs:160` |
+| `RIVEN_SETTING__` | prefix | `crates/riven-core/src/settings/app.rs:171` |
 | `RIVEN_USENET_CACHE_BYTES` | variable | `crates/riven-core/src/cache.rs:96` |
 | `RIVEN_USENET_META_CACHE_BYTES` | variable | `crates/riven-core/src/cache.rs:82` |
 | `RIVEN_USENET_NZB_CACHE_BYTES` | variable | `crates/riven-core/src/cache.rs:84` |

@@ -110,6 +110,10 @@ async fn fetch_movie_by_tmdb_id(
         .release_date
         .as_ref()
         .and_then(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok());
+    let streaming_at = movie
+        .release_dates
+        .as_ref()
+        .and_then(streaming_release_date);
 
     let genres = movie
         .genres
@@ -148,8 +152,27 @@ async fn fetch_movie_by_tmdb_id(
         is_anime: Some(is_anime),
         runtime: movie.runtime,
         aired_at,
+        streaming_at,
         ..Default::default()
     })
+}
+
+/// TMDB release types that mean a copy a person can obtain: 4 = Digital,
+/// 5 = Physical. Premiere (1), Theatrical (2, 3) and TV (6) are not.
+const DIGITAL_RELEASE_TYPE: i32 = 4;
+const PHYSICAL_RELEASE_TYPE: i32 = 5;
+
+/// The earliest Digital or Physical release date in any region. Releases
+/// circulate worldwide from the first such date, so the earliest one is when
+/// a copy can exist, whichever region it was listed for.
+fn streaming_release_date(release_dates: &TmdbReleaseDates) -> Option<NaiveDate> {
+    release_dates
+        .results
+        .iter()
+        .flat_map(|entry| entry.release_dates.iter())
+        .filter(|r| r.kind == DIGITAL_RELEASE_TYPE || r.kind == PHYSICAL_RELEASE_TYPE)
+        .filter_map(|r| NaiveDate::parse_from_str(r.release_date.get(..10)?, "%Y-%m-%d").ok())
+        .min()
 }
 
 fn parse_content_rating_from_release_dates(
@@ -224,9 +247,15 @@ struct TmdbReleaseDateCountry {
     release_dates: Vec<TmdbReleaseDateResult>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Default)]
 struct TmdbReleaseDateResult {
+    #[serde(default)]
     certification: String,
+    #[serde(default)]
+    release_date: String,
+    /// 1 Premiere, 2 Theatrical (limited), 3 Theatrical, 4 Digital, 5 Physical, 6 TV.
+    #[serde(default, rename = "type")]
+    kind: i32,
 }
 
 #[cfg(test)]

@@ -202,6 +202,18 @@ async fn apply_general_settings(ctx: &Context<'_>, mut settings: serde_json::Val
         .get("unknown_air_date_offset_days")
         .and_then(serde_json::Value::as_u64)
         .unwrap_or(reindex_cfg.unknown_air_date_offset_days);
+    reindex_cfg.movie_streaming.wait_for_streaming_date = settings
+        .get("movie_wait_for_streaming_date")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(reindex_cfg.movie_streaming.wait_for_streaming_date);
+    reindex_cfg.movie_streaming.unknown_check_days = settings
+        .get("movie_unknown_streaming_check_days")
+        .and_then(serde_json::Value::as_u64)
+        .unwrap_or(reindex_cfg.movie_streaming.unknown_check_days);
+    reindex_cfg.movie_streaming.window_days = settings
+        .get("movie_streaming_window_days")
+        .and_then(serde_json::Value::as_u64)
+        .unwrap_or(reindex_cfg.movie_streaming.window_days);
     drop(reindex_cfg);
     queue.retry_interval_secs.store(
         settings

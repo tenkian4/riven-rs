@@ -56,6 +56,27 @@ pub async fn run(job: &ProcessMediaItemJob, queue: &JobQueue) {
         return;
     }
 
+    // A movie that has not reached streaming is not searched yet: movies are
+    // rarely downloadable until then, so searching at the normal rate only
+    // finds nothing. Come back when it is due.
+    if job.step == ProcessStep::Scrape
+        && item.item_type == MediaItemType::Movie
+        && let Some(delay) = movie_hold_delay(&item, queue).await
+    {
+        let at = Utc::now() + delay;
+        tracing::debug!(
+            id,
+            title = %item.title,
+            streaming_at = ?item.streaming_at,
+            retry_at = %at,
+            "pipeline: movie has not reached streaming; searching again when it is due"
+        );
+        queue
+            .schedule_process_media_item_retry(job.clone(), at)
+            .await;
+        return;
+    }
+
     tracing::debug!(
         id,
         title = %item.title,
@@ -98,6 +119,18 @@ async fn handle_scrape(item: &MediaItem, queue: &JobQueue) {
         Some(scrape) => queue.push_scrape(scrape).await,
         None => fan_out_to_children(item, queue).await,
     }
+}
+
+/// How long an automatic search for this movie should still wait under the
+/// movie streaming policy, or `None` to search now.
+async fn movie_hold_delay(item: &MediaItem, queue: &JobQueue) -> Option<chrono::Duration> {
+    let policy = queue.reindex_config.read().await.movie_streaming.clone();
+    policy.check_delay(
+        item.streaming_at,
+        item.aired_at,
+        item.last_scrape_attempt_at,
+        Utc::now(),
+    )
 }
 
 /// The scrape job for a movie, season or episode. `None` for a show, which
@@ -166,7 +199,14 @@ async fn handle_validate(job: &ProcessMediaItemJob, item: &MediaItem, queue: &Jo
             // job-level re-push doesn't go through `get_pending_items_for_retry`,
             // so without this it would keep retrying every 30 minutes forever
             // regardless of how many times the item has already failed.
-            let cooldown = repo::cooldown_for_failed_attempts(item.failed_attempts);
+            let mut cooldown = repo::cooldown_for_failed_attempts(item.failed_attempts);
+            // A movie still short of its streaming date waits for that too, if
+            // it is longer.
+            if item.item_type == MediaItemType::Movie
+                && let Some(hold) = movie_hold_delay(&item, queue).await
+            {
+                cooldown = cooldown.max(hold);
+            }
             let at = Utc::now() + cooldown;
             tracing::debug!(
                 id = item.id,

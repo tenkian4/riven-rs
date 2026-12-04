@@ -47,6 +47,8 @@ pub struct Model {
     #[sea_orm(column_type = "Text", nullable)]
     pub language: Option<String>,
     pub aired_at: Option<Date>,
+    /// Movies only: the earliest Digital/Physical release date TMDB lists.
+    pub streaming_at: Option<Date>,
     pub year: Option<i32>,
     #[sea_orm(column_type = "JsonBinary", nullable)]
     pub genres: Option<Json>,

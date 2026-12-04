@@ -226,6 +226,8 @@ export type EpisodeFull = {
   seasonNumber?: Maybe<Scalars['Int']['output']>;
   showStatus?: Maybe<ShowStatus>;
   state: MediaItemState;
+  /** Movies only: the earliest Digital/Physical release date TMDB lists. */
+  streamingAt?: Maybe<Scalars['NaiveDate']['output']>;
   title: Scalars['String']['output'];
   tmdbId?: Maybe<Scalars['String']['output']>;
   tvdbId?: Maybe<Scalars['String']['output']>;
@@ -520,6 +522,8 @@ export type MediaItem = {
   seasonNumber?: Maybe<Scalars['Int']['output']>;
   showStatus?: Maybe<ShowStatus>;
   state: MediaItemState;
+  /** Movies only: the earliest Digital/Physical release date TMDB lists. */
+  streamingAt?: Maybe<Scalars['NaiveDate']['output']>;
   title: Scalars['String']['output'];
   tmdbId?: Maybe<Scalars['String']['output']>;
   tvdbId?: Maybe<Scalars['String']['output']>;
@@ -584,6 +588,8 @@ export type MediaItemFull = {
   seasons: Array<SeasonFull>;
   showStatus?: Maybe<ShowStatus>;
   state: MediaItemState;
+  /** Movies only: the earliest Digital/Physical release date TMDB lists. */
+  streamingAt?: Maybe<Scalars['NaiveDate']['output']>;
   title: Scalars['String']['output'];
   tmdbId?: Maybe<Scalars['String']['output']>;
   tvdbId?: Maybe<Scalars['String']['output']>;
@@ -653,6 +659,8 @@ export type MediaItemListRow = {
   showTmdbId?: Maybe<Scalars['String']['output']>;
   showTvdbId?: Maybe<Scalars['String']['output']>;
   state: MediaItemState;
+  /** Movies only: the earliest Digital/Physical release date TMDB lists. */
+  streamingAt?: Maybe<Scalars['NaiveDate']['output']>;
   title: Scalars['String']['output'];
   tmdbId?: Maybe<Scalars['String']['output']>;
   tvdbId?: Maybe<Scalars['String']['output']>;
@@ -1580,6 +1588,8 @@ export type SeasonFull = {
   seasonNumber?: Maybe<Scalars['Int']['output']>;
   showStatus?: Maybe<ShowStatus>;
   state: MediaItemState;
+  /** Movies only: the earliest Digital/Physical release date TMDB lists. */
+  streamingAt?: Maybe<Scalars['NaiveDate']['output']>;
   title: Scalars['String']['output'];
   tmdbId?: Maybe<Scalars['String']['output']>;
   tvdbId?: Maybe<Scalars['String']['output']>;

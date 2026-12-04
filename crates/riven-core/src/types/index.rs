@@ -23,6 +23,9 @@ pub struct IndexedMediaItem {
     pub runtime: Option<i32>,
     pub aliases: Option<HashMap<String, Vec<String>>>,
     pub aired_at: Option<chrono::NaiveDate>,
+    /// Movies: when TMDB says a downloadable copy is released (earliest Digital
+    /// or Physical date); `aired_at` is the theatrical date.
+    pub streaming_at: Option<chrono::NaiveDate>,
     pub status: Option<ShowStatus>,
     pub seasons: Option<Vec<IndexedSeason>>,
     pub network_timezone: Option<String>,
@@ -50,6 +53,7 @@ impl IndexedMediaItem {
             runtime: other.runtime.or(self.runtime),
             aliases: other.aliases.or(self.aliases),
             aired_at: other.aired_at.or(self.aired_at),
+            streaming_at: other.streaming_at.or(self.streaming_at),
             status: other.status.or(self.status),
             seasons: other.seasons.or(self.seasons),
             network_timezone: other.network_timezone.or(self.network_timezone),

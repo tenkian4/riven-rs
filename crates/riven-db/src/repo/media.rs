@@ -1,6 +1,7 @@
 use anyhow::Result;
 use chrono::{DateTime, Utc};
 use riven_core::entities::{item_requests, media_item_blacklisted_streams, media_items, streams};
+use riven_core::reindex::MovieStreamingPolicy;
 use riven_core::types::*;
 use sea_orm::ActiveValue::{NotSet, Set, Unchanged};
 use sea_orm::ExprTrait;
@@ -213,9 +214,42 @@ pub fn is_in_retry_cooldown(
             .is_some_and(|last| now - last < cooldown_for_failed_attempts(failed_attempts))
 }
 
+/// SQL twin of [`MovieStreamingPolicy::check_delay`]: a movie that is not yet
+/// due for an automatic search. Keep the two in step.
+///
+/// Only numbers from the policy are formatted in, clamped, so there is nothing
+/// to inject.
+fn movie_streaming_hold_sql(policy: &MovieStreamingPolicy) -> String {
+    let clamp = |n: u64| Ord::min(n, 36_500);
+    let hold = if policy.wait_for_streaming_date {
+        "(streaming_at IS NOT NULL AND streaming_at > CURRENT_DATE)".to_string()
+    } else {
+        "FALSE".to_string()
+    };
+    let slow = if policy.unknown_check_days > 0 {
+        format!(
+            "(streaming_at IS NULL AND aired_at IS NOT NULL \
+              AND aired_at + {window} > CURRENT_DATE \
+              AND last_scrape_attempt_at IS NOT NULL \
+              AND last_scrape_attempt_at > NOW() - INTERVAL '{days} days')",
+            window = clamp(policy.window_days),
+            days = clamp(policy.unknown_check_days),
+        )
+    } else {
+        "FALSE".to_string()
+    };
+    format!("({hold} OR {slow})")
+}
+
 /// Fetch all pending top-level items needing a retry: Indexed, Scraped, or PartiallyCompleted.
-pub async fn get_pending_items_for_retry(item_type: MediaItemType) -> Result<Vec<MediaItem>> {
-    Ok(media_items::Entity::find()
+///
+/// Movies still being held back by `movie_policy` (see
+/// [`MovieStreamingPolicy`]) are left out until they are due.
+pub async fn get_pending_items_for_retry(
+    item_type: MediaItemType,
+    movie_policy: &MovieStreamingPolicy,
+) -> Result<Vec<MediaItem>> {
+    let mut query = media_items::Entity::find()
         .filter(media_items::Column::State.is_in([
             MediaItemState::Indexed,
             MediaItemState::Scraped,
@@ -224,7 +258,14 @@ pub async fn get_pending_items_for_retry(item_type: MediaItemType) -> Result<Vec
         .filter(media_items::Column::ItemType.eq(item_type))
         .filter(media_items::Column::IsRequested.eq(true))
         .filter(media_items::Column::ManualScrapeOnly.eq(false))
-        .filter(Expr::cust(FAILED_ATTEMPTS_COOLDOWN_SQL))
+        .filter(Expr::cust(FAILED_ATTEMPTS_COOLDOWN_SQL));
+    if item_type == MediaItemType::Movie {
+        query = query.filter(Expr::cust(format!(
+            "NOT {}",
+            movie_streaming_hold_sql(movie_policy)
+        )));
+    }
+    Ok(query
         .order_by_asc(media_items::Column::FailedAttempts)
         .order_by_with_nulls(
             media_items::Column::LastScrapeAttemptAt,
@@ -277,10 +318,17 @@ pub async fn get_reindex_schedule_candidates() -> Result<Vec<i64>> {
                                 .add(media_items::Column::ShowStatus.ne(ShowStatus::Ended)),
                         ),
                 )
+                // A movie still unreleased, or released in cinemas but with no
+                // streaming date listed yet or one still to come.
                 .add(
                     Condition::all()
                         .add(media_items::Column::ItemType.eq(MediaItemType::Movie))
-                        .add(media_items::Column::State.eq(MediaItemState::Unreleased)),
+                        .add(
+                            Condition::any()
+                                .add(media_items::Column::State.eq(MediaItemState::Unreleased))
+                                .add(media_items::Column::StreamingAt.is_null())
+                                .add(Expr::cust("streaming_at > CURRENT_DATE")),
+                        ),
                 ),
         )
         .select_only()
@@ -423,6 +471,7 @@ pub async fn update_media_item_index(
             .as_ref()
             .map_or(NotSet, |a| Set(Some(to_json(a)))),
         aired_at: indexed.aired_at.map_or(NotSet, |v| Set(Some(v))),
+        streaming_at: indexed.streaming_at.map_or(NotSet, |v| Set(Some(v))),
         show_status: indexed.status.map_or(NotSet, |v| Set(Some(v))),
         rating: indexed.rating.map_or(NotSet, |v| Set(Some(v))),
         network_timezone: opt_str(indexed.network_timezone.as_deref()),

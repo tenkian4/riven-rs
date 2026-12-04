@@ -66,6 +66,14 @@ pub struct RivenSettings {
     /// disable if this sweep ever needs to be ruled out as a cause of
     /// unexpected load.
     pub reconcile_scheduled_reindexes: bool,
+    /// Movies: once TMDB lists a streaming (Digital/Physical) release date,
+    /// do not search for the movie before it.
+    pub movie_wait_for_streaming_date: bool,
+    /// Movies with no streaming date listed yet: search at most this often
+    /// (days) after the theatrical release. `0` = the normal retry rate.
+    pub movie_unknown_streaming_check_days: u64,
+    /// The slow checks end this many days after the theatrical release.
+    pub movie_streaming_window_days: u64,
 
     /// Bearer token / API key required on the GraphQL endpoint.
     /// Empty string means no authentication is enforced.
@@ -127,6 +135,9 @@ impl Default for RivenSettings {
             schedule_offset_minutes: 30,
             unknown_air_date_offset_days: 7,
             reconcile_scheduled_reindexes: true,
+            movie_wait_for_streaming_date: true,
+            movie_unknown_streaming_check_days: 7,
+            movie_streaming_window_days: 120,
             api_key: String::new(),
             public_url: String::new(),
             cors_allowed_origins: String::new(),
@@ -197,6 +208,18 @@ impl RivenSettings {
         set_if_some(
             &mut self.unknown_air_date_offset_days,
             setting_u64(settings, "unknown_air_date_offset_days"),
+        );
+        set_if_some(
+            &mut self.movie_wait_for_streaming_date,
+            setting_bool(settings, "movie_wait_for_streaming_date"),
+        );
+        set_if_some(
+            &mut self.movie_unknown_streaming_check_days,
+            setting_u64(settings, "movie_unknown_streaming_check_days"),
+        );
+        set_if_some(
+            &mut self.movie_streaming_window_days,
+            setting_u64(settings, "movie_streaming_window_days"),
         );
         set_if_some(
             &mut self.logging_enabled,

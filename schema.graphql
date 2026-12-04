@@ -182,6 +182,10 @@ type EpisodeFull {
 	country: String
 	language: String
 	airedAt: NaiveDate
+	"""
+	Movies only: the earliest Digital/Physical release date TMDB lists.
+	"""
+	streamingAt: NaiveDate
 	year: Int
 	genres: JSON
 	rating: Float
@@ -504,6 +508,10 @@ type MediaItem {
 	country: String
 	language: String
 	airedAt: NaiveDate
+	"""
+	Movies only: the earliest Digital/Physical release date TMDB lists.
+	"""
+	streamingAt: NaiveDate
 	year: Int
 	genres: JSON
 	rating: Float
@@ -567,6 +575,10 @@ type MediaItemFull {
 	country: String
 	language: String
 	airedAt: NaiveDate
+	"""
+	Movies only: the earliest Digital/Physical release date TMDB lists.
+	"""
+	streamingAt: NaiveDate
 	year: Int
 	genres: JSON
 	rating: Float
@@ -630,6 +642,10 @@ type MediaItemListRow {
 	country: String
 	language: String
 	airedAt: NaiveDate
+	"""
+	Movies only: the earliest Digital/Physical release date TMDB lists.
+	"""
+	streamingAt: NaiveDate
 	year: Int
 	genres: JSON
 	rating: Float
@@ -1358,6 +1374,10 @@ type SeasonFull {
 	country: String
 	language: String
 	airedAt: NaiveDate
+	"""
+	Movies only: the earliest Digital/Physical release date TMDB lists.
+	"""
+	streamingAt: NaiveDate
 	year: Int
 	genres: JSON
 	rating: Float

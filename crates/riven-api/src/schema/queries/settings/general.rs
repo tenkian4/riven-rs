@@ -41,6 +41,18 @@ fn general_settings_schema_fields(
                 .with_section("Scheduling")
                 .with_default("7")
                 .with_description("How many days to wait before rechecking an item with no known release date."),
+            SettingField::new("movie_wait_for_streaming_date", "Wait for a movie's streaming date", FieldType::Boolean)
+                .with_section("Scheduling")
+                .with_default("true")
+                .with_description("Once TMDB lists a streaming (digital or physical) release date for a movie, don't search for it before that date. Movies are usually not available to download until then. Use Manual Scrape to search a held movie anyway."),
+            SettingField::new("movie_unknown_streaming_check_days", "Movie check interval before a streaming date (days)", FieldType::Number)
+                .with_section("Scheduling")
+                .with_default("7")
+                .with_description("While TMDB lists no streaming date for a movie, search for it at most this often after its theatrical release, instead of at the normal retry rate. 0 = the normal retry rate."),
+            SettingField::new("movie_streaming_window_days", "Slow movie checks end after (days)", FieldType::Number)
+                .with_section("Scheduling")
+                .with_default("120")
+                .with_description("The slower checks above stop this many days after a movie's theatrical release, so a film that never gets a streaming date isn't searched weekly forever."),
             SettingField::new("logging_enabled", "Application logging", FieldType::Boolean)
                 .with_section("Logging")
                 .with_description("Turn application logging on or off."),
@@ -147,6 +159,9 @@ async fn general_settings_values(addon_token: Option<&str>) -> Result<serde_json
         "maximum_scrape_attempts": defaults.maximum_scrape_attempts,
         "schedule_offset_minutes": defaults.schedule_offset_minutes,
         "unknown_air_date_offset_days": defaults.unknown_air_date_offset_days,
+        "movie_wait_for_streaming_date": defaults.movie_wait_for_streaming_date,
+        "movie_unknown_streaming_check_days": defaults.movie_unknown_streaming_check_days,
+        "movie_streaming_window_days": defaults.movie_streaming_window_days,
         "logging_enabled": defaults.logging_enabled,
         "log_level": defaults.log_level,
         "log_rotation": defaults.log_rotation,

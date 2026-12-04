@@ -214,7 +214,23 @@ impl MainOrchestrator {
                 }
             }
             MediaItemType::Movie => {
-                if item.state == MediaItemState::Unreleased {
+                // Unreleased, or in cinemas with no streaming date yet / one still
+                // to come: TMDB may list or move that date, so the metadata is
+                // refreshed until it has passed.
+                let policy = self
+                    .queue
+                    .reindex_config
+                    .read()
+                    .await
+                    .movie_streaming
+                    .clone();
+                if item.state == MediaItemState::Unreleased
+                    || policy.awaiting_streaming_date(
+                        item.streaming_at,
+                        item.aired_at,
+                        Utc::now().date_naive(),
+                    )
+                {
                     ReindexNeed::Needed
                 } else {
                     ReindexNeed::NotNeeded
@@ -313,6 +329,19 @@ impl MainOrchestrator {
                         }
                     }
                 }
+            }
+            // A released movie is waiting on its streaming date, not its
+            // theatrical one: refresh when TMDB says it arrives, or, while it
+            // lists none, once the metadata is a check interval old.
+            MediaItemType::Movie if item.state != MediaItemState::Unreleased => {
+                return movie_streaming_reindex_at(
+                    item.streaming_at,
+                    item.indexed_at,
+                    &config.movie_streaming,
+                    offset_minutes,
+                    fallback_days,
+                    Utc::now(),
+                );
             }
             _ => own_release(),
         };
@@ -463,13 +492,20 @@ impl MainOrchestrator {
         // otherwise orphan it forever since it never surfaces via the
         // Movie/Show sweep.
         let mut retried = 0usize;
+        let movie_policy = self
+            .queue
+            .reindex_config
+            .read()
+            .await
+            .movie_streaming
+            .clone();
         for item_type in [
             MediaItemType::Movie,
             MediaItemType::Show,
             MediaItemType::Season,
             MediaItemType::Episode,
         ] {
-            let items = match repo::get_pending_items_for_retry(item_type).await {
+            let items = match repo::get_pending_items_for_retry(item_type, &movie_policy).await {
                 Ok(items) => items,
                 Err(error) => {
                     tracing::error!(
@@ -541,6 +577,28 @@ fn midnight_utc(date: NaiveDate) -> DateTime<Utc> {
 /// impossible whatever the data says.
 const MIN_REINDEX_DELAY_MINUTES: i64 = 15;
 
+/// When a released movie's metadata should next be refreshed: at its streaming
+/// date once TMDB lists one in the future, otherwise once the metadata is a
+/// check interval old (at least a day, whatever the check interval is set to),
+/// and never sooner than the minimum reindex delay.
+fn movie_streaming_reindex_at(
+    streaming_at: Option<NaiveDate>,
+    indexed_at: Option<DateTime<Utc>>,
+    policy: &riven_core::reindex::MovieStreamingPolicy,
+    offset_minutes: i64,
+    fallback_days: i64,
+    now: DateTime<Utc>,
+) -> DateTime<Utc> {
+    if let Some(date) = streaming_at
+        && date > now.date_naive()
+    {
+        return schedule_datetime(Some(midnight_utc(date)), offset_minutes, fallback_days, now);
+    }
+    let interval = Duration::days(policy.unknown_check_days.clamp(1, 3650) as i64);
+    let due = indexed_at.map_or(now, |indexed| indexed + interval);
+    due.max(now + Duration::minutes(MIN_REINDEX_DELAY_MINUTES))
+}
+
 fn schedule_datetime(
     target: Option<DateTime<Utc>>,
     offset_minutes: i64,
@@ -558,7 +616,9 @@ fn schedule_datetime(
 mod tests {
     use chrono::{Duration, NaiveDate, TimeZone, Utc};
 
-    use super::{MIN_REINDEX_DELAY_MINUTES, midnight_utc, schedule_datetime};
+    use super::{
+        MIN_REINDEX_DELAY_MINUTES, midnight_utc, movie_streaming_reindex_at, schedule_datetime,
+    };
 
     fn at(day: u32, hour: u32) -> chrono::DateTime<Utc> {
         Utc.with_ymd_and_hms(2026, 11, day, hour, 0, 0).unwrap()
@@ -599,6 +659,56 @@ mod tests {
         assert_eq!(
             midnight_utc(NaiveDate::from_ymd_opt(2026, 11, 25).unwrap()),
             at(25, 0)
+        );
+    }
+
+    #[test]
+    fn a_movie_with_a_future_streaming_date_is_refreshed_on_that_day() {
+        let policy = riven_core::reindex::MovieStreamingPolicy::default();
+        let now = at(4, 12);
+        let streaming = NaiveDate::from_ymd_opt(2026, 12, 29);
+        // 30 minutes after midnight UTC on 29 December.
+        assert_eq!(
+            movie_streaming_reindex_at(streaming, Some(at(1, 0)), &policy, 30, 7, now),
+            Utc.with_ymd_and_hms(2026, 12, 29, 0, 30, 0).unwrap()
+        );
+    }
+
+    #[test]
+    fn a_movie_without_a_streaming_date_is_refreshed_when_its_metadata_is_a_check_interval_old() {
+        let policy = riven_core::reindex::MovieStreamingPolicy::default();
+        let now = at(4, 12);
+        // Indexed 2 days ago: five more days to go.
+        assert_eq!(
+            movie_streaming_reindex_at(None, Some(now - Duration::days(2)), &policy, 30, 7, now),
+            now + Duration::days(5)
+        );
+        // Indexed long ago, or never: as soon as the minimum delay allows.
+        assert_eq!(
+            movie_streaming_reindex_at(None, Some(now - Duration::days(30)), &policy, 30, 7, now),
+            now + Duration::minutes(MIN_REINDEX_DELAY_MINUTES)
+        );
+        assert_eq!(
+            movie_streaming_reindex_at(None, None, &policy, 30, 7, now),
+            now + Duration::minutes(MIN_REINDEX_DELAY_MINUTES)
+        );
+    }
+
+    #[test]
+    fn a_streaming_date_in_the_past_falls_back_to_the_check_interval() {
+        let policy = riven_core::reindex::MovieStreamingPolicy::default();
+        let now = at(4, 12);
+        let streaming = NaiveDate::from_ymd_opt(2026, 11, 1);
+        assert_eq!(
+            movie_streaming_reindex_at(
+                streaming,
+                Some(now - Duration::days(1)),
+                &policy,
+                30,
+                7,
+                now
+            ),
+            now + Duration::days(6)
         );
     }
 }

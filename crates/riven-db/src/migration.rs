@@ -43,6 +43,7 @@ macro_rules! sql_migrations {
                 migrations.push(Box::new(M040IndexerStats));
                 migrations.push(Box::new(M041ManualScrapeNoAutoRetry));
                 migrations.push(Box::new(M041SceneNumbering));
+                migrations.push(Box::new(M042MovieStreamingAt));
                 migrations
             }
         }
@@ -83,6 +84,12 @@ sql_migration!(
     M041SceneNumbering,
     "m041_scene_numbering",
     "041_scene_numbering.sql"
+);
+
+sql_migration!(
+    M042MovieStreamingAt,
+    "m042_movie_streaming_at",
+    "042_movie_streaming_at.sql"
 );
 
 /// Authentication tables, generated from riven's own entities.
