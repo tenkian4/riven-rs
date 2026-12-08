@@ -332,6 +332,21 @@ type DebridUserInfo {
 	points: Int
 }
 
+enum DiagnosisSeverity {
+	"""
+	Nothing wrong: fine, or not time yet.
+	"""
+	INFO
+	"""
+	Something a person can probably change is stopping it.
+	"""
+	WARNING
+	"""
+	Something is broken or Riven has given up.
+	"""
+	PROBLEM
+}
+
 type DiscoveredStream {
 	key: String!
 	title: String!
@@ -1490,6 +1505,10 @@ type QueryRoot {
 	`mediaItemId` limits to one item and everything beneath it.
 	"""
 	activityEvents(kinds: [ActivityKind!], search: String, mediaItemId: Int, page: Int! = 1, pageSize: Int): ActivityPage!
+	"""
+	Why an item hasn't downloaded. `null` if there is no such item.
+	"""
+	whyNotFound(mediaItemId: Int!): WhyNotFound
 	stats: LibraryStats!
 	"""
 	Get completed-item activity counts grouped by date (past year).
@@ -1712,6 +1731,25 @@ type RivenNotification {
 	count: Int
 	newItems: Int
 	error: String
+}
+
+"""
+Where the last search's candidates went.
+"""
+type ScrapeFunnel {
+	scrapedAt: DateTime
+	"""
+	Scraper plugins asked, how many never answered, how many had results.
+	"""
+	scrapersAsked: Int!
+	scrapersFailed: Int!
+	scrapersWithResults: Int!
+	"""
+	Releases returned, how many passed ranking for this item, how many were new.
+	"""
+	candidates: Int!
+	accepted: Int!
+	newStreams: Int!
 }
 
 """
@@ -2199,6 +2237,37 @@ tests membership; it never derives anything from `role`.
 type Viewer {
 	role: UserRole!
 	capabilities: [Capability!]!
+}
+
+type WhyNotFound {
+	severity: DiagnosisSeverity!
+	"""
+	The most likely reason, in one line.
+	"""
+	headline: String!
+	"""
+	What was found, in order.
+	"""
+	details: [String!]!
+	"""
+	What a person could try.
+	"""
+	suggestions: [String!]!
+	"""
+	The last search's numbers. `null` if it predates reports or never ran.
+	"""
+	funnel: ScrapeFunnel
+	"""
+	Releases attached to the item / still usable / blacklisted for it.
+	"""
+	linkedStreams: Int!
+	usableStreams: Int!
+	blacklistedStreams: Int!
+	failedAttempts: Int!
+	"""
+	Failed searches before Riven gives up; `0` means no limit.
+	"""
+	maxAttempts: Int!
 }
 
 type YearRelease {

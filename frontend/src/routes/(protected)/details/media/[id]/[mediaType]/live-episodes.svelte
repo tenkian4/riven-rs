@@ -285,7 +285,7 @@
         {/if}
         <WhyNotFound
             itemId={rivenEpisode?.id}
-            state={rivenEpisode?.state}
+            itemState={rivenEpisode?.state}
             title={`${showTitle ?? "Episode"} S${episode.seasonNumber}E${episode.number}`} />
         <BlacklistLink
             itemId={rivenEpisode?.id}
@@ -644,7 +644,7 @@
         {/if}
         <WhyNotFound
             itemId={rivenEpisode?.id}
-            state={rivenEpisode?.state}
+            itemState={rivenEpisode?.state}
             title={`${showTitle ?? "Episode"} S${episode.seasonNumber}E${episode.number}`} />
         <BlacklistLink
             itemId={rivenEpisode?.id}

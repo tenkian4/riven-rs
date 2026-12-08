@@ -945,7 +945,7 @@
                                 <WhyNotFound
                                     size="default"
                                     itemId={riven?.id}
-                                    state={riven?.state}
+                                    itemState={riven?.state}
                                     title={data.mediaDetails?.details.title}
                                     label="Why not found?" />
                                 <BlacklistLink
@@ -1204,7 +1204,7 @@
                             <div class="flex flex-wrap items-center justify-end gap-2">
                                 <WhyNotFound
                                     itemId={selectedRivenSeason?.id}
-                                    state={selectedRivenSeason?.state}
+                                    itemState={selectedRivenSeason?.state}
                                     title={`${data.mediaDetails.details.title} · Season ${selectedSeason}`}
                                     label="Why not found?" />
                                 <BlacklistLink

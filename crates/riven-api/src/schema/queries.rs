@@ -51,4 +51,5 @@ pub struct CoreQuery(
     QueuesQuery,
     BlacklistQuery,
     ActivityQuery,
+    DiagnosticsQuery,
 );

@@ -22,14 +22,14 @@
         /** Shown in the dialog title; display only. */
         title: string | null | undefined;
         /** The item's state; a completed item has nothing to explain. */
-        state?: string | null;
+        itemState?: string | null;
         /** Button text; omit for an icon-only button. */
         label?: string;
         size?: ButtonSize;
         class?: string;
     }
 
-    let { itemId, title, state, label, size = "sm", class: className = "" }: Props = $props();
+    let { itemId, title, itemState, label, size = "sm", class: className = "" }: Props = $props();
 
     const QUERY = `
         query WhyNotFound($id: Int!) {
@@ -95,7 +95,7 @@
     const visible = $derived(
         itemId != null &&
             can(page.data.permissions, "RETRY_ITEMS") &&
-            state?.toLowerCase() !== "completed"
+            itemState?.toLowerCase() !== "completed"
     );
 </script>
 

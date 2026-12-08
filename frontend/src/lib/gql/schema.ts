@@ -287,6 +287,14 @@ export type DebridUserInfo = {
   username?: Maybe<Scalars['String']['output']>;
 };
 
+export type DiagnosisSeverity =
+  /** Nothing wrong: fine, or not time yet. */
+  | 'INFO'
+  /** Something is broken or Riven has given up. */
+  | 'PROBLEM'
+  /** Something a person can probably change is stopping it. */
+  | 'WARNING';
+
 export type DiscoveredStream = {
   episodeNumber?: Maybe<Scalars['Int']['output']>;
   fileSizeBytes?: Maybe<Scalars['Int']['output']>;
@@ -1540,6 +1548,8 @@ export type QueryRoot = {
    */
   usenetTraffic: UsenetTraffic;
   viewer: Viewer;
+  /** Why an item hasn't downloaded. `null` if there is no such item. */
+  whyNotFound?: Maybe<WhyNotFound>;
   /** Count of movies and shows per release year. */
   yearReleases: Array<YearRelease>;
 };
@@ -1739,6 +1749,11 @@ export type QueryRootTrendingTmdbArgs = {
   type: Scalars['String']['input'];
 };
 
+
+export type QueryRootWhyNotFoundArgs = {
+  mediaItemId: Scalars['Int']['input'];
+};
+
 /** One job in a queue. */
 export type QueueJob = {
   /** How many times the job has run. */
@@ -1867,6 +1882,19 @@ export type RivenNotification = {
   tmdbId?: Maybe<Scalars['String']['output']>;
   tvdbId?: Maybe<Scalars['String']['output']>;
   year?: Maybe<Scalars['Int']['output']>;
+};
+
+/** Where the last search's candidates went. */
+export type ScrapeFunnel = {
+  accepted: Scalars['Int']['output'];
+  /** Releases returned, how many passed ranking for this item, how many were new. */
+  candidates: Scalars['Int']['output'];
+  newStreams: Scalars['Int']['output'];
+  scrapedAt?: Maybe<Scalars['DateTime']['output']>;
+  /** Scraper plugins asked, how many never answered, how many had results. */
+  scrapersAsked: Scalars['Int']['output'];
+  scrapersFailed: Scalars['Int']['output'];
+  scrapersWithResults: Scalars['Int']['output'];
 };
 
 /** Season with its episodes and their file info. */
@@ -2256,6 +2284,25 @@ export type VideoMetadata = {
 export type Viewer = {
   capabilities: Array<Capability>;
   role: UserRole;
+};
+
+export type WhyNotFound = {
+  blacklistedStreams: Scalars['Int']['output'];
+  /** What was found, in order. */
+  details: Array<Scalars['String']['output']>;
+  failedAttempts: Scalars['Int']['output'];
+  /** The last search's numbers. `null` if it predates reports or never ran. */
+  funnel?: Maybe<ScrapeFunnel>;
+  /** The most likely reason, in one line. */
+  headline: Scalars['String']['output'];
+  /** Releases attached to the item / still usable / blacklisted for it. */
+  linkedStreams: Scalars['Int']['output'];
+  /** Failed searches before Riven gives up; `0` means no limit. */
+  maxAttempts: Scalars['Int']['output'];
+  severity: DiagnosisSeverity;
+  /** What a person could try. */
+  suggestions: Array<Scalars['String']['output']>;
+  usableStreams: Scalars['Int']['output'];
 };
 
 export type YearRelease = {
