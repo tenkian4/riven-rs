@@ -12,6 +12,7 @@
     import FileClock from "@lucide/svelte/icons/file-clock";
     import Activity from "@lucide/svelte/icons/activity";
     import Ban from "@lucide/svelte/icons/ban";
+    import History from "@lucide/svelte/icons/history";
     import Home from "@lucide/svelte/icons/home";
     import LayoutDashboard from "@lucide/svelte/icons/layout-dashboard";
     import LogOut from "@lucide/svelte/icons/log-out";
@@ -43,6 +44,7 @@
         { href: "auth", icon: User, label: "Profile" },
         { href: "settings", icon: Settings, label: "Settings", adminOnly: true },
         { href: "queues", icon: Activity, label: "Queues", adminOnly: true },
+        { href: "activity", icon: History, label: "Activity", capability: "RETRY_ITEMS" },
         { href: "blacklist", icon: Ban, label: "Blacklist", capability: "DELETE_ITEMS" },
         { href: "logs", icon: FileClock, label: "Logs", adminOnly: true }
     ];

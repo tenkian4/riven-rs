@@ -19,6 +19,79 @@ type ActivePlaybackSession {
 	imageUrl: String
 }
 
+"""
+One thing that happened to an item.
+"""
+type ActivityEvent {
+	id: Int!
+	at: DateTime!
+	kind: ActivityKind!
+	mediaItemId: Int!
+	"""
+	`movie`, `show`, `season` or `episode`.
+	"""
+	itemType: String!
+	"""
+	The title to show: the show's for a season or episode. Pair it with
+	`seasonNumber` / `episodeNumber`.
+	"""
+	title: String!
+	seasonNumber: Int
+	episodeNumber: Int
+	"""
+	What happened in words (an error message, "Found 12 releases", …).
+	"""
+	detail: String
+	"""
+	`movie` or `show`: the details page this links to. `null` once the item
+	has been removed.
+	"""
+	linkType: String
+	tmdbId: String
+	tvdbId: String
+}
+
+"""
+What happened.
+"""
+enum ActivityKind {
+	"""
+	Someone asked for the item.
+	"""
+	REQUESTED
+	"""
+	A scrape found releases.
+	"""
+	SCRAPED
+	"""
+	A scrape found nothing new.
+	"""
+	NO_RELEASES
+	"""
+	A scrape errored.
+	"""
+	SCRAPE_FAILED
+	"""
+	A download finished.
+	"""
+	DOWNLOADED
+	"""
+	A download failed.
+	"""
+	DOWNLOAD_FAILED
+	"""
+	Looking the item up in the metadata source failed.
+	"""
+	INDEX_FAILED
+}
+
+type ActivityPage {
+	items: [ActivityEvent!]!
+	total: Int!
+	page: Int!
+	pageSize: Int!
+}
+
 type AnilistListItem {
 	id: Int!
 	title: String!
@@ -1411,6 +1484,12 @@ type QueryRoot {
 	individual entries (pass its `streamId` in `streamIds`).
 	"""
 	blacklistedReleases(search: String, permanent: Boolean, source: StreamSource, mediaItemId: Int, page: Int! = 1, pageSize: Int): BlacklistedReleasePage!
+	"""
+	Library history, newest first. `kinds` limits to those events (none = all);
+	`search` matches the title, the detail text or an `S01E02` tag;
+	`mediaItemId` limits to one item and everything beneath it.
+	"""
+	activityEvents(kinds: [ActivityKind!], search: String, mediaItemId: Int, page: Int! = 1, pageSize: Int): ActivityPage!
 	stats: LibraryStats!
 	"""
 	Get completed-item activity counts grouped by date (past year).

@@ -48,6 +48,56 @@ export type ActivePlaybackSession = {
   userName?: Maybe<Scalars['String']['output']>;
 };
 
+/** One thing that happened to an item. */
+export type ActivityEvent = {
+  at: Scalars['DateTime']['output'];
+  /** What happened in words (an error message, "Found 12 releases", …). */
+  detail?: Maybe<Scalars['String']['output']>;
+  episodeNumber?: Maybe<Scalars['Int']['output']>;
+  id: Scalars['Int']['output'];
+  /** `movie`, `show`, `season` or `episode`. */
+  itemType: Scalars['String']['output'];
+  kind: ActivityKind;
+  /**
+   * `movie` or `show`: the details page this links to. `null` once the item
+   * has been removed.
+   */
+  linkType?: Maybe<Scalars['String']['output']>;
+  mediaItemId: Scalars['Int']['output'];
+  seasonNumber?: Maybe<Scalars['Int']['output']>;
+  /**
+   * The title to show: the show's for a season or episode. Pair it with
+   * `seasonNumber` / `episodeNumber`.
+   */
+  title: Scalars['String']['output'];
+  tmdbId?: Maybe<Scalars['String']['output']>;
+  tvdbId?: Maybe<Scalars['String']['output']>;
+};
+
+/** What happened. */
+export type ActivityKind =
+  /** A download finished. */
+  | 'DOWNLOADED'
+  /** A download failed. */
+  | 'DOWNLOAD_FAILED'
+  /** Looking the item up in the metadata source failed. */
+  | 'INDEX_FAILED'
+  /** A scrape found nothing new. */
+  | 'NO_RELEASES'
+  /** Someone asked for the item. */
+  | 'REQUESTED'
+  /** A scrape found releases. */
+  | 'SCRAPED'
+  /** A scrape errored. */
+  | 'SCRAPE_FAILED';
+
+export type ActivityPage = {
+  items: Array<ActivityEvent>;
+  page: Scalars['Int']['output'];
+  pageSize: Scalars['Int']['output'];
+  total: Scalars['Int']['output'];
+};
+
 export type AnilistListItem = {
   id: Scalars['Int']['output'];
   mediaType: Scalars['String']['output'];
@@ -1321,6 +1371,12 @@ export type QueryRoot = {
    */
   activity: Scalars['JSON']['output'];
   /**
+   * Library history, newest first. `kinds` limits to those events (none = all);
+   * `search` matches the title, the detail text or an `S01E02` tag;
+   * `mediaItemId` limits to one item and everything beneath it.
+   */
+  activityEvents: ActivityPage;
+  /**
    * The blacklist grouped by release: one row per release, however many items
    * it is blacklisted for (a season pack for nine episodes is one row). Takes
    * the same filters as `blacklistedStreams`, which lists a release's
@@ -1486,6 +1542,15 @@ export type QueryRoot = {
   viewer: Viewer;
   /** Count of movies and shows per release year. */
   yearReleases: Array<YearRelease>;
+};
+
+
+export type QueryRootActivityEventsArgs = {
+  kinds?: InputMaybe<Array<ActivityKind>>;
+  mediaItemId?: InputMaybe<Scalars['Int']['input']>;
+  page?: Scalars['Int']['input'];
+  pageSize?: InputMaybe<Scalars['Int']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
