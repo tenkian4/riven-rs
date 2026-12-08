@@ -28,8 +28,8 @@ anything outside the markers survives regeneration. -->
 
 | Variable | Kind | Read at |
 | --- | --- | --- |
-| `RIVEN_SETTING__SETUP_COMPLETED` | variable | `crates/riven-api/src/schema/queries/settings.rs:111` |
-| `RIVEN_STATIC_DIR` | variable | `crates/riven-api/src/server.rs:159` |
+| `RIVEN_SETTING__SETUP_COMPLETED` | variable | `crates/riven-api/src/schema/queries/settings.rs:135` |
+| `RIVEN_STATIC_DIR` | variable | `crates/riven-api/src/server.rs:160` |
 
 ### `riven-app`
 
