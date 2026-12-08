@@ -216,7 +216,13 @@ pub async fn persist_season(
             title = %item.title,
             "season pack matched episodes but no entries were persisted — blacklisting stream"
         );
-        blacklist_stream(id, info_hash, &item.title).await;
+        blacklist_stream(
+            id,
+            info_hash,
+            &item.title,
+            repo::blacklist::reason::PACK_NO_ENTRIES,
+        )
+        .await;
         return SeasonPersistOutcome::Failed;
     }
 
@@ -381,7 +387,13 @@ pub async fn persist_show(
             title = %item.title,
             "show pack matched no episodes — blacklisting stream"
         );
-        blacklist_stream(id, info_hash, &item.title).await;
+        blacklist_stream(
+            id,
+            info_hash,
+            &item.title,
+            repo::blacklist::reason::SHOW_PACK_NO_MATCH,
+        )
+        .await;
         queue
             .notify(RivenEvent::MediaItemDownloadPartialSuccess { id })
             .await;

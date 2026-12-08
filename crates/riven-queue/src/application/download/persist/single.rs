@@ -52,7 +52,13 @@ pub async fn persist_movie(
             title = %item.title,
             "no movie-typed video file found — blacklisting stream"
         );
-        blacklist_stream(id, info_hash, &item.title).await;
+        blacklist_stream(
+            id,
+            info_hash,
+            &item.title,
+            repo::blacklist::reason::NO_MOVIE_FILE,
+        )
+        .await;
         return false;
     };
 
@@ -79,7 +85,13 @@ pub async fn persist_movie(
             id, info_hash = %info_hash, filename = %file.filename,
             "matched movie file has no playable URL — blacklisting stream"
         );
-        blacklist_stream(id, info_hash, &item.title).await;
+        blacklist_stream(
+            id,
+            info_hash,
+            &item.title,
+            repo::blacklist::reason::NO_PLAYABLE_URL,
+        )
+        .await;
         return false;
     }
 
@@ -270,7 +282,13 @@ pub async fn persist_episode(
             title = %item.title,
             "no playable torrent file matched episode — blacklisting stream"
         );
-        blacklist_stream(id, info_hash, &item.title).await;
+        blacklist_stream(
+            id,
+            info_hash,
+            &item.title,
+            repo::blacklist::reason::NO_EPISODE_MATCH,
+        )
+        .await;
         return false;
     }
 

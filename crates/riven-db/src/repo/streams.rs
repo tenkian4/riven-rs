@@ -264,8 +264,9 @@ pub async fn clear_blacklisted_streams(media_item_id: i64) -> Result<()> {
 pub async fn blacklist_stream_permanent_by_hash(
     media_item_id: i64,
     info_hash: &str,
+    reason: &str,
 ) -> Result<bool> {
-    Ok(blacklist_streams_permanent_by_hashes(media_item_id, &[info_hash]).await? > 0)
+    Ok(blacklist_streams_permanent_by_hashes(media_item_id, &[info_hash], reason).await? > 0)
 }
 
 /// Permanently blacklist every matching stream in one lookup and one upsert.
@@ -275,6 +276,7 @@ pub async fn blacklist_stream_permanent_by_hash(
 pub async fn blacklist_streams_permanent_by_hashes(
     media_item_id: i64,
     info_hashes: &[&str],
+    reason: &str,
 ) -> Result<usize> {
     if info_hashes.is_empty() {
         return Ok(0);
@@ -297,6 +299,7 @@ pub async fn blacklist_streams_permanent_by_hashes(
             media_item_id: Set(media_item_id),
             stream_id: Set(stream_id),
             permanent: Set(true),
+            reason: Set(Some(reason.to_owned())),
         });
     media_item_blacklisted_streams::Entity::insert_many(models)
         .on_conflict(
@@ -304,7 +307,10 @@ pub async fn blacklist_streams_permanent_by_hashes(
                 media_item_blacklisted_streams::Column::MediaItemId,
                 media_item_blacklisted_streams::Column::StreamId,
             ])
-            .update_column(media_item_blacklisted_streams::Column::Permanent)
+            .update_columns([
+                media_item_blacklisted_streams::Column::Permanent,
+                media_item_blacklisted_streams::Column::Reason,
+            ])
             .to_owned(),
         )
         .exec_without_returning(orm())
@@ -1028,7 +1034,12 @@ pub async fn blacklist_and_remove_filesystem_entry(entry_id: i64) -> Result<bool
     if let Some(stream_id) = entry.stream_id
         && let Some(stream) = streams::Entity::find_by_id(stream_id).one(orm()).await?
     {
-        blacklist_stream_permanent_by_hash(entry.media_item_id, &stream.info_hash).await?;
+        blacklist_stream_permanent_by_hash(
+            entry.media_item_id,
+            &stream.info_hash,
+            super::blacklist::reason::REJECTED_BY_USER,
+        )
+        .await?;
 
         // A season/show-pack release is linked to (and selected as a
         // candidate against) the *season's or show's* own media_item_id —
@@ -1042,10 +1053,20 @@ pub async fn blacklist_and_remove_filesystem_entry(entry_id: i64) -> Result<bool
             super::hierarchy::get_media_item_hierarchy(entry.media_item_id).await?
         {
             if let Some(season_id) = hierarchy.resolved_season_id {
-                blacklist_stream_permanent_by_hash(season_id, &stream.info_hash).await?;
+                blacklist_stream_permanent_by_hash(
+                    season_id,
+                    &stream.info_hash,
+                    super::blacklist::reason::REJECTED_PACK,
+                )
+                .await?;
             }
             if let Some(show_id) = hierarchy.resolved_show_id {
-                blacklist_stream_permanent_by_hash(show_id, &stream.info_hash).await?;
+                blacklist_stream_permanent_by_hash(
+                    show_id,
+                    &stream.info_hash,
+                    super::blacklist::reason::REJECTED_PACK,
+                )
+                .await?;
             }
         }
     }

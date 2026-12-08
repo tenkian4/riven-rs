@@ -184,8 +184,12 @@ async fn run_once(
                 consecutive_failures = new_failures,
                 "usenet health check: failure threshold breached; removing entry"
             );
-            if let Err(error) =
-                riven_db::repo::blacklist_stream_by_hash(media_item_id, &info_hash).await
+            if let Err(error) = riven_db::repo::blacklist_stream_by_hash(
+                media_item_id,
+                &info_hash,
+                riven_db::repo::blacklist::reason::HEALTH_CHECK,
+            )
+            .await
             {
                 tracing::warn!(
                     entry_id,

@@ -83,9 +83,16 @@ export type BlacklistedStream = {
   /** Survives the item's next scrape. Temporary entries are cleared by it. */
   permanent: Scalars['Boolean']['output'];
   rank?: Maybe<Scalars['Int']['output']>;
+  /**
+   * Why it was blacklisted, in plain words. `null` for entries made before
+   * reasons were recorded.
+   */
+  reason?: Maybe<Scalars['String']['output']>;
   /** The release's name as the scraper saw it. */
   releaseTitle?: Maybe<Scalars['String']['output']>;
   seasonNumber?: Maybe<Scalars['Int']['output']>;
+  /** Usenet (NZB) or torrent. */
+  source: StreamSource;
   streamId: Scalars['Int']['output'];
 };
 
@@ -1256,8 +1263,10 @@ export type QueryRoot = {
   activity: Scalars['JSON']['output'];
   /**
    * One page of blacklist entries, permanent ones first. `search` matches the
-   * item title, the release name or the info hash; `permanent` narrows to
-   * permanent (`true`) or temporary (`false`) entries.
+   * item title, the release name, the reason or the info hash; `permanent`
+   * narrows to permanent (`true`) or temporary (`false`) entries; `source`
+   * to usenet or torrent releases; `mediaItemId` to one item and everything
+   * beneath it (a show includes its seasons and episodes).
    */
   blacklistedStreams: BlacklistedStreamPage;
   /**
@@ -1407,10 +1416,12 @@ export type QueryRoot = {
 
 
 export type QueryRootBlacklistedStreamsArgs = {
+  mediaItemId?: InputMaybe<Scalars['Int']['input']>;
   page?: Scalars['Int']['input'];
   pageSize?: InputMaybe<Scalars['Int']['input']>;
   permanent?: InputMaybe<Scalars['Boolean']['input']>;
   search?: InputMaybe<Scalars['String']['input']>;
+  source?: InputMaybe<StreamSource>;
 };
 
 
@@ -1839,6 +1850,11 @@ export type SpokenLanguage = {
   iso6391?: Maybe<Scalars['String']['output']>;
   name?: Maybe<Scalars['String']['output']>;
 };
+
+/** Where a release comes from. */
+export type StreamSource =
+  | 'TORRENT'
+  | 'USENET';
 
 export type SubscriptionRoot = {
   /** Fires when a media item transitions to the completed state. */

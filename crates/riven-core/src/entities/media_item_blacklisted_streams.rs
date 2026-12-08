@@ -11,6 +11,8 @@ pub struct Model {
     #[sea_orm(primary_key, auto_increment = false)]
     pub stream_id: i64,
     pub permanent: bool,
+    /// Why it was blacklisted; `None` for rows from before this was recorded.
+    pub reason: Option<String>,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]

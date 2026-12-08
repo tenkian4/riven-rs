@@ -66,6 +66,15 @@ type BlacklistedStream {
 	Survives the item's next scrape. Temporary entries are cleared by it.
 	"""
 	permanent: Boolean!
+	"""
+	Why it was blacklisted, in plain words. `null` for entries made before
+	reasons were recorded.
+	"""
+	reason: String
+	"""
+	Usenet (NZB) or torrent.
+	"""
+	source: StreamSource!
 }
 
 """
@@ -1314,10 +1323,12 @@ type QueryRoot {
 	queueJob(queue: String!, id: String!): QueueJob
 	"""
 	One page of blacklist entries, permanent ones first. `search` matches the
-	item title, the release name or the info hash; `permanent` narrows to
-	permanent (`true`) or temporary (`false`) entries.
+	item title, the release name, the reason or the info hash; `permanent`
+	narrows to permanent (`true`) or temporary (`false`) entries; `source`
+	to usenet or torrent releases; `mediaItemId` to one item and everything
+	beneath it (a show includes its seasons and episodes).
 	"""
-	blacklistedStreams(search: String, permanent: Boolean, page: Int! = 1, pageSize: Int): BlacklistedStreamPage!
+	blacklistedStreams(search: String, permanent: Boolean, source: StreamSource, mediaItemId: Int, page: Int! = 1, pageSize: Int): BlacklistedStreamPage!
 	stats: LibraryStats!
 	"""
 	Get completed-item activity counts grouped by date (past year).
@@ -1708,6 +1719,14 @@ type SpokenLanguage {
 	englishName: String
 	iso6391: String
 	name: String
+}
+
+"""
+Where a release comes from.
+"""
+enum StreamSource {
+	USENET
+	TORRENT
 }
 
 type SubscriptionRoot {

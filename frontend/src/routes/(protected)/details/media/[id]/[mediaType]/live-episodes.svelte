@@ -23,6 +23,7 @@
     import List from "@lucide/svelte/icons/list";
     import PanelRight from "@lucide/svelte/icons/panel-right";
     import Hint from "#lib/components/hint.svelte";
+    import BlacklistLink from "#lib/components/media/riven/blacklist-link.svelte";
     import * as Table from "#lib/components/ui/table/index.js";
     import ChevronLeft from "@lucide/svelte/icons/chevron-left";
     import ChevronRight from "@lucide/svelte/icons/chevron-right";
@@ -241,6 +242,9 @@
                 </ItemAction>
             </Hint>
         {/if}
+        <BlacklistLink
+            itemId={rivenEpisode?.id}
+            title={`${showTitle ?? "Episode"} S${episode.seasonNumber}E${episode.number}`} />
     </div>
 {/snippet}
 
@@ -593,6 +597,9 @@
                 </ItemAction>
             </Hint>
         {/if}
+        <BlacklistLink
+            itemId={rivenEpisode?.id}
+            title={`${showTitle ?? "Episode"} S${episode.seasonNumber}E${episode.number}`} />
     </div>
 {/snippet}
 

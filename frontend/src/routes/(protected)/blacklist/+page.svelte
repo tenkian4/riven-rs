@@ -1,5 +1,8 @@
 <script lang="ts">
-    import { onMount } from "svelte";
+    import { untrack } from "svelte";
+    import { goto } from "$app/navigation";
+    import { page } from "$app/state";
+    import { resolve } from "$app/paths";
     import { toast } from "svelte-sonner";
     import { gqlClient } from "#lib/graphql-client.js";
     import { formatBytes } from "#lib/helpers.js";
@@ -14,6 +17,7 @@
     import * as Table from "#lib/components/ui/table/index.js";
     import Hint from "#lib/components/hint.svelte";
     import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+    import X from "@lucide/svelte/icons/x";
     import Undo2 from "@lucide/svelte/icons/undo-2";
     import {
         BLACKLISTED_STREAMS_QUERY,
@@ -39,7 +43,23 @@
         }
     ];
 
+    type SourceFilter = "all" | "usenet" | "torrent";
+    const SOURCES: { value: SourceFilter; label: string }[] = [
+        { value: "all", label: "Any source" },
+        { value: "usenet", label: "Usenet" },
+        { value: "torrent", label: "Torrent" }
+    ];
+
+    // `?item=<riven id>&title=<display name>` narrows the list to one title and
+    // everything beneath it; the Blacklist links on the details pages set it.
+    const itemId = $derived.by(() => {
+        const raw = Number(page.url.searchParams.get("item"));
+        return Number.isInteger(raw) && raw > 0 ? raw : null;
+    });
+    const itemName = $derived(page.url.searchParams.get("title") ?? "this title");
+
     let scope = $state<Scope>("all");
+    let sourceFilter = $state<SourceFilter>("all");
     let search = $state("");
     let pageNumber = $state(1);
     let rows = $state<BlacklistedStream[]>([]);
@@ -67,6 +87,8 @@
             const data = await gqlClient<BlacklistedStreamsResponse>(BLACKLISTED_STREAMS_QUERY, {
                 search: search.trim() || null,
                 permanent: scope === "all" ? null : scope === "permanent",
+                source: sourceFilter === "all" ? null : sourceFilter.toUpperCase(),
+                mediaItemId: itemId,
                 page: pageNumber,
                 pageSize: PAGE_SIZE
             });
@@ -99,6 +121,18 @@
         pageNumber = 1;
         selected = {};
         load();
+    }
+
+    function setSource(next: SourceFilter) {
+        if (next === sourceFilter) return;
+        sourceFilter = next;
+        pageNumber = 1;
+        selected = {};
+        load();
+    }
+
+    function clearItem() {
+        goto(resolve("/(protected)/blacklist"), { replaceState: true });
     }
 
     function goToPage(next: number) {
@@ -136,7 +170,8 @@
                         itemTitle: `Item ${mediaItemId}`,
                         itemType: "",
                         infoHash: "",
-                        permanent: false
+                        permanent: false,
+                        source: "TORRENT"
                     } as BlacklistedStream)
                 );
             })
@@ -180,7 +215,17 @@
         return null;
     }
 
-    onMount(load);
+    // Loads on arrival and again whenever the item filter in the URL changes
+    // (e.g. following another title's Blacklist link). `load` is untracked so
+    // its own reads of the filters don't re-run this effect.
+    $effect(() => {
+        void itemId;
+        untrack(() => {
+            pageNumber = 1;
+            selected = {};
+            load();
+        });
+    });
 </script>
 
 <PageShell>
@@ -209,9 +254,23 @@
                 </Hint>
             {/each}
         </div>
+        <div class="bg-muted/40 inline-flex rounded-md border p-0.5">
+            {#each SOURCES as option (option.value)}
+                <button
+                    type="button"
+                    aria-pressed={sourceFilter === option.value}
+                    onclick={() => setSource(option.value)}
+                    class={cn(
+                        "rounded px-3 py-1 text-sm transition-colors",
+                        sourceFilter === option.value
+                            ? "bg-background text-foreground shadow-sm"
+                            : "text-muted-foreground hover:text-foreground"
+                    )}>{option.label}</button>
+            {/each}
+        </div>
         <Input
             type="search"
-            placeholder="Search title, release or hash…"
+            placeholder="Search title, release, reason or hash…"
             class="max-w-sm min-w-48 flex-1"
             aria-label="Search the blacklist"
             bind:value={search}
@@ -223,6 +282,20 @@
             </Button>
         {/if}
     </div>
+
+    {#if itemId !== null}
+        <div class="bg-muted/40 flex w-fit max-w-full items-center gap-2 rounded-md border px-3 py-1.5 text-sm">
+            <span class="truncate">Showing the blacklist for <strong>{itemName}</strong></span>
+            <button
+                type="button"
+                aria-label="Show the whole blacklist"
+                title="Show the whole blacklist"
+                class="text-muted-foreground hover:text-foreground shrink-0"
+                onclick={clearItem}>
+                <X class="h-4 w-4" />
+            </button>
+        </div>
+    {/if}
 
     {#if error}
         <div class="rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-200">
@@ -236,9 +309,11 @@
         </div>
     {:else if rows.length === 0 && !error}
         <div class="text-muted-foreground rounded-lg border border-dashed p-8 text-center text-sm">
-            {search.trim() || scope !== "all"
-                ? "Nothing matches that filter."
-                : "The blacklist is empty. Releases appear here when you reject a download or the health check finds one broken."}
+            {itemId !== null
+                ? `Nothing is blacklisted for ${itemName}.`
+                : search.trim() || scope !== "all" || sourceFilter !== "all"
+                  ? "Nothing matches that filter."
+                  : "The blacklist is empty. Releases appear here when you reject a download or the health check finds one broken."}
         </div>
     {:else}
         <!-- Tablet and up: a table. -->
@@ -254,6 +329,7 @@
                         </Table.Head>
                         <Table.Head>Item</Table.Head>
                         <Table.Head>Release</Table.Head>
+                        <Table.Head>Reason</Table.Head>
                         <Table.Head class="whitespace-nowrap">Size</Table.Head>
                         <Table.Head>Kind</Table.Head>
                         <Table.Head class="text-right">Action</Table.Head>
@@ -283,13 +359,25 @@
                                     {row.infoHash}
                                 </span>
                             </Table.Cell>
+                            <Table.Cell class="max-w-56 text-xs whitespace-normal">
+                                {#if row.reason}
+                                    {row.reason}
+                                {:else}
+                                    <span class="text-muted-foreground">Not recorded</span>
+                                {/if}
+                            </Table.Cell>
                             <Table.Cell class="font-mono text-xs whitespace-nowrap">
                                 {row.fileSizeBytes ? formatBytes(row.fileSizeBytes) : "—"}
                             </Table.Cell>
                             <Table.Cell>
-                                <Badge variant={row.permanent ? "default" : "outline"}>
-                                    {row.permanent ? "Permanent" : "Temporary"}
-                                </Badge>
+                                <div class="flex flex-wrap gap-1">
+                                    <Badge variant="secondary">
+                                        {row.source === "USENET" ? "Usenet" : "Torrent"}
+                                    </Badge>
+                                    <Badge variant={row.permanent ? "default" : "outline"}>
+                                        {row.permanent ? "Permanent" : "Temporary"}
+                                    </Badge>
+                                </div>
                             </Table.Cell>
                             <Table.Cell class="text-right">
                                 <Hint label="Remove from the blacklist so this release can be picked again">
@@ -326,7 +414,14 @@
                         <span class="font-mono text-xs break-all">
                             {row.releaseTitle ?? "Unknown release"}
                         </span>
+                        <span class="text-xs">
+                            <span class="text-muted-foreground">Why:</span>
+                            {row.reason ?? "Not recorded"}
+                        </span>
                         <div class="flex flex-wrap items-center gap-2">
+                            <Badge variant="secondary">
+                                {row.source === "USENET" ? "Usenet" : "Torrent"}
+                            </Badge>
                             <Badge variant={row.permanent ? "default" : "outline"}>
                                 {row.permanent ? "Permanent" : "Temporary"}
                             </Badge>

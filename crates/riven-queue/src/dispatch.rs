@@ -179,8 +179,12 @@ impl JobQueue {
             .collect::<std::collections::BTreeSet<_>>()
             .into_iter()
             .collect();
-        if let Err(error) =
-            riven_db::repo::blacklist_streams_permanent_by_hashes(media_item_id, &info_hashes).await
+        if let Err(error) = riven_db::repo::blacklist_streams_permanent_by_hashes(
+            media_item_id,
+            &info_hashes,
+            riven_db::repo::blacklist::reason::REGRAB,
+        )
+        .await
         {
             tracing::warn!(
                 %error,

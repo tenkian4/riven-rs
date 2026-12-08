@@ -579,7 +579,11 @@ pub async fn transition_unreleased_aired() -> Result<Vec<i64>> {
         .await?)
 }
 
-pub async fn blacklist_stream_by_hash(media_item_id: i64, info_hash: &str) -> Result<()> {
+pub async fn blacklist_stream_by_hash(
+    media_item_id: i64,
+    info_hash: &str,
+    reason: &str,
+) -> Result<()> {
     let stream_id: Option<i64> = streams::Entity::find()
         .filter(streams::Column::InfoHash.eq(info_hash))
         .select_only()
@@ -592,6 +596,7 @@ pub async fn blacklist_stream_by_hash(media_item_id: i64, info_hash: &str) -> Re
             media_item_blacklisted_streams::ActiveModel {
                 media_item_id: Set(media_item_id),
                 stream_id: Set(stream_id),
+                reason: Set(Some(reason.to_owned())),
                 ..Default::default()
             },
         )

@@ -26,6 +26,7 @@
     import ItemRequest from "#lib/components/media/riven/item-request.svelte";
     import ItemAction from "#lib/components/media/riven/item-action.svelte";
     import ItemManualScrape from "#lib/components/media/riven/item-manual-scrape.svelte";
+    import BlacklistLink from "#lib/components/media/riven/blacklist-link.svelte";
     import CollectionSheet from "#lib/components/media/collection-sheet.svelte";
     import StatusBadge from "#lib/components/media/status-badge.svelte";
     import LiveSeasons from "./live-seasons.svelte";
@@ -931,6 +932,11 @@
                                     <RefreshCw class="mr-1.5 h-4 w-4" />
                                     Retry
                                 </ItemAction>
+                                <BlacklistLink
+                                    size="default"
+                                    itemId={riven?.id}
+                                    title={data.mediaDetails?.details.title}
+                                    label="Blacklist" />
 
                                 {#if data.mediaDetails?.type === "tv"}
                                     <ItemRequest
@@ -1176,7 +1182,13 @@
                     <section
                         class="mt-8 md:mt-12"
                         in:fly|global={{ y: 20, duration: 400, delay: 500, easing: cubicOut }}>
-                        {@render sectionHeading("Episodes")}
+                        <div class="mb-4 flex items-center justify-between gap-3">
+                            <div class="[&>div]:mb-0">{@render sectionHeading("Episodes")}</div>
+                            <BlacklistLink
+                                itemId={selectedRivenSeason?.id}
+                                title={`${data.mediaDetails.details.title} · Season ${selectedSeason}`}
+                                label="Season {selectedSeason} blacklist" />
+                        </div>
                         <LiveEpisodes
                             episodes={data.mediaDetails.details.episodes}
                             {selectedSeason}

@@ -837,7 +837,12 @@ async fn run_downloads(
             // retry cycle — a temporary entry here would be undone before it
             // ever stopped this stream from being re-selected, defeating the
             // point of blacklisting it at all.
-            if let Err(err) = repo::blacklist_stream_permanent_by_hash(id, &stream.info_hash).await
+            if let Err(err) = repo::blacklist_stream_permanent_by_hash(
+                id,
+                &stream.info_hash,
+                repo::blacklist::reason::NO_USABLE_PROVIDER,
+            )
+            .await
             {
                 tracing::warn!(
                     id,

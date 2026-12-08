@@ -13,6 +13,36 @@ use sea_orm::{
 
 use crate::orm;
 
+/// Why a release was blacklisted, as shown on the Blacklist page. Stored as the
+/// text itself, so these are what a person reads; rows written before reasons
+/// were recorded have none.
+pub mod reason {
+    /// The person rejected the downloaded file.
+    pub const REJECTED_BY_USER: &str = "Rejected from the file panel";
+    /// The same release, blacklisted at season/show level because it is a pack
+    /// shared with the episode that was rejected.
+    pub const REJECTED_PACK: &str = "Rejected for an episode that shares this pack";
+    /// The usenet availability scanner kept finding articles missing.
+    pub const HEALTH_CHECK: &str = "Usenet health check: too many missing articles";
+    /// A usenet release failed ingest/verification when downloaded.
+    pub const USENET_VERIFY_FAILED: &str = "Usenet download failed verification";
+    /// A re-grab replaced the item's existing releases.
+    pub const REGRAB: &str = "Replaced by a re-grab";
+    /// Every configured provider either didn't have it cached or failed.
+    pub const NO_USABLE_PROVIDER: &str =
+        "No provider could use this release (not cached or failed)";
+    pub const NO_MOVIE_FILE: &str = "No movie video file found in the release";
+    pub const NO_PLAYABLE_URL: &str = "The matched file has no playable link";
+    pub const NO_EPISODE_MATCH: &str = "No file in the release matched this episode";
+    pub const PACK_NO_ENTRIES: &str = "Season pack matched episodes but none could be saved";
+    pub const SHOW_PACK_NO_MATCH: &str = "Show pack matched no episodes";
+}
+
+/// Where a release comes from. Usenet releases are keyed by an `nzb-` hash; every
+/// other hash is a torrent info hash.
+pub const USENET: &str = "usenet";
+pub const TORRENT: &str = "torrent";
+
 /// One blacklist entry joined with the item and release it names.
 #[derive(Debug, Clone, FromQueryResult)]
 pub struct BlacklistedStreamRow {
@@ -32,6 +62,10 @@ pub struct BlacklistedStreamRow {
     pub rank: Option<i64>,
     pub file_size_bytes: Option<i64>,
     pub permanent: bool,
+    /// Why it was blacklisted; `None` for rows from before reasons were kept.
+    pub reason: Option<String>,
+    /// [`USENET`] or [`TORRENT`], from the release's hash.
+    pub source: String,
 }
 
 #[derive(Debug, Default, Clone)]
@@ -40,6 +74,11 @@ pub struct BlacklistFilter {
     pub search: Option<String>,
     /// `Some(true)` permanent only, `Some(false)` temporary only, `None` both.
     pub permanent: Option<bool>,
+    /// Only entries for this item and the items beneath it (a show brings its
+    /// seasons and episodes; a season its episodes).
+    pub media_item_id: Option<i64>,
+    /// [`USENET`] or [`TORRENT`].
+    pub source: Option<&'static str>,
 }
 
 /// `ILIKE` pattern matching `search` literally anywhere in a column.
@@ -64,8 +103,12 @@ const FROM_WHERE: &str = r#"
            OR COALESCE(g.title, p.title, m.title) ILIKE $1
            OR m.title ILIKE $1
            OR s.parsed_data->>'raw_title' ILIKE $1
-           OR s.info_hash ILIKE $1)
+           OR s.info_hash ILIKE $1
+           OR b.reason ILIKE $1)
       AND ($2::bool IS NULL OR b.permanent = $2)
+      AND ($3::bigint IS NULL OR m.id = $3 OR m.parent_id = $3 OR p.parent_id = $3)
+      AND ($4::text IS NULL
+           OR (CASE WHEN s.info_hash LIKE 'nzb-%' THEN 'usenet' ELSE 'torrent' END) = $4)
 "#;
 
 /// One page of blacklist entries (permanent first, then newest streams), plus
@@ -102,15 +145,19 @@ pub async fn list_blacklisted_streams(
                    s.parsed_data->>'raw_title' AS release_title,
                    s.rank,
                    s.file_size_bytes,
-                   b.permanent
+                   b.permanent,
+                   b.reason,
+                   CASE WHEN s.info_hash LIKE 'nzb-%' THEN 'usenet' ELSE 'torrent' END AS source
             {FROM_WHERE}
             ORDER BY b.permanent DESC, s.created_at DESC, b.stream_id DESC, b.media_item_id
-            LIMIT $3 OFFSET $4
+            LIMIT $5 OFFSET $6
             "#
         ),
         [
             search.clone().into(),
             filter.permanent.into(),
+            filter.media_item_id.into(),
+            filter.source.into(),
             limit.into(),
             offset.into(),
         ],
@@ -125,7 +172,12 @@ pub async fn list_blacklisted_streams(
     let total = Total::find_by_statement(Statement::from_sql_and_values(
         DbBackend::Postgres,
         format!("SELECT COUNT(*) AS total {FROM_WHERE}"),
-        [search.into(), filter.permanent.into()],
+        [
+            search.into(),
+            filter.permanent.into(),
+            filter.media_item_id.into(),
+            filter.source.into(),
+        ],
     ))
     .one(orm())
     .await?

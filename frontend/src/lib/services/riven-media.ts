@@ -77,7 +77,7 @@ export type GqlEpisodeFull = Pick<
 
 export type GqlSeasonFull = Pick<
 	SeasonFull,
-	"seasonNumber" | "state" | "isRequested"
+	"id" | "seasonNumber" | "state" | "isRequested"
 > & {
 	episodes?: GqlEpisodeFull[];
 };

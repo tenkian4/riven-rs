@@ -3,8 +3,22 @@ import type { BlacklistedStreamPage } from "#lib/gql/schema.js";
 export type { BlacklistedStream } from "#lib/gql/schema.js";
 
 export const BLACKLISTED_STREAMS_QUERY = `
-    query BlacklistedStreams($search: String, $permanent: Boolean, $page: Int!, $pageSize: Int) {
-        blacklistedStreams(search: $search, permanent: $permanent, page: $page, pageSize: $pageSize) {
+    query BlacklistedStreams(
+        $search: String
+        $permanent: Boolean
+        $source: StreamSource
+        $mediaItemId: Int
+        $page: Int!
+        $pageSize: Int
+    ) {
+        blacklistedStreams(
+            search: $search
+            permanent: $permanent
+            source: $source
+            mediaItemId: $mediaItemId
+            page: $page
+            pageSize: $pageSize
+        ) {
             total
             items {
                 mediaItemId
@@ -18,6 +32,8 @@ export const BLACKLISTED_STREAMS_QUERY = `
                 rank
                 fileSizeBytes
                 permanent
+                reason
+                source
             }
         }
     }

@@ -5,13 +5,38 @@
 //! permanent entry (rejecting a downloaded file), so whoever can blacklist can
 //! also see and undo it.
 
-use async_graphql::{Context, Object, Result, SimpleObject};
+use async_graphql::{Context, Enum, Object, Result, SimpleObject};
+use riven_db::repo::blacklist::{TORRENT, USENET};
 use riven_db::repo::{self, BlacklistFilter, BlacklistedStreamRow};
 
 use crate::schema::auth::{Capability, require};
 
 const DEFAULT_PAGE_SIZE: i64 = 50;
 const MAX_PAGE_SIZE: i64 = 200;
+
+/// Where a release comes from.
+#[derive(Enum, Copy, Clone, Eq, PartialEq)]
+pub enum StreamSource {
+    Usenet,
+    Torrent,
+}
+
+impl StreamSource {
+    const fn as_str(self) -> &'static str {
+        match self {
+            Self::Usenet => USENET,
+            Self::Torrent => TORRENT,
+        }
+    }
+
+    fn parse(value: &str) -> Self {
+        if value == USENET {
+            Self::Usenet
+        } else {
+            Self::Torrent
+        }
+    }
+}
 
 /// One blacklisted release for one item.
 #[derive(SimpleObject)]
@@ -32,6 +57,11 @@ pub struct BlacklistedStream {
     pub file_size_bytes: Option<i64>,
     /// Survives the item's next scrape. Temporary entries are cleared by it.
     pub permanent: bool,
+    /// Why it was blacklisted, in plain words. `null` for entries made before
+    /// reasons were recorded.
+    pub reason: Option<String>,
+    /// Usenet (NZB) or torrent.
+    pub source: StreamSource,
 }
 
 impl From<BlacklistedStreamRow> for BlacklistedStream {
@@ -48,6 +78,8 @@ impl From<BlacklistedStreamRow> for BlacklistedStream {
             rank: row.rank,
             file_size_bytes: row.file_size_bytes,
             permanent: row.permanent,
+            reason: row.reason,
+            source: StreamSource::parse(&row.source),
         }
     }
 }
@@ -66,13 +98,17 @@ pub struct BlacklistQuery;
 #[Object]
 impl BlacklistQuery {
     /// One page of blacklist entries, permanent ones first. `search` matches the
-    /// item title, the release name or the info hash; `permanent` narrows to
-    /// permanent (`true`) or temporary (`false`) entries.
+    /// item title, the release name, the reason or the info hash; `permanent`
+    /// narrows to permanent (`true`) or temporary (`false`) entries; `source`
+    /// to usenet or torrent releases; `mediaItemId` to one item and everything
+    /// beneath it (a show includes its seasons and episodes).
     async fn blacklisted_streams(
         &self,
         ctx: &Context<'_>,
         search: Option<String>,
         permanent: Option<bool>,
+        source: Option<StreamSource>,
+        media_item_id: Option<i64>,
         #[graphql(default = 1)] page: i32,
         page_size: Option<i32>,
     ) -> Result<BlacklistedStreamPage> {
@@ -83,7 +119,12 @@ impl BlacklistQuery {
             .clamp(1, MAX_PAGE_SIZE);
 
         let (rows, total) = repo::list_blacklisted_streams(
-            &BlacklistFilter { search, permanent },
+            &BlacklistFilter {
+                search,
+                permanent,
+                media_item_id,
+                source: source.map(StreamSource::as_str),
+            },
             page_size,
             (page - 1) * page_size,
         )
