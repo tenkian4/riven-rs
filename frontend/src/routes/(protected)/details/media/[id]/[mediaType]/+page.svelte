@@ -189,6 +189,10 @@
     }
 
     function selectSeason(season: string | undefined) {
+        // Shallow routing doesn't update `page.url`, so the selection is held
+        // locally (it re-derives from the URL on a real navigation) and the URL
+        // just mirrors it.
+        selectedSeason = season;
         updateQuery({ season: season ?? null, episode: null });
     }
 
