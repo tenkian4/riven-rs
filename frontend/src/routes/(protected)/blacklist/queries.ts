@@ -52,3 +52,26 @@ export const REMOVE_BLACKLISTED_STREAMS_MUTATION = `
 export interface RemoveBlacklistedStreamsResponse {
 	removeBlacklistedStreams: number;
 }
+
+/** Removes every entry matching a filter: the "select all N" behind the page. */
+export const REMOVE_BLACKLISTED_STREAMS_MATCHING_MUTATION = `
+    mutation RemoveBlacklistedStreamsMatching(
+        $search: String
+        $permanent: Boolean
+        $source: StreamSource
+        $mediaItemId: Int
+        $retry: Boolean!
+    ) {
+        removeBlacklistedStreamsMatching(
+            search: $search
+            permanent: $permanent
+            source: $source
+            mediaItemId: $mediaItemId
+            retry: $retry
+        )
+    }
+`;
+
+export interface RemoveBlacklistedStreamsMatchingResponse {
+	removeBlacklistedStreamsMatching: number;
+}

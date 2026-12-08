@@ -899,6 +899,15 @@ export type MutationRoot = {
    * cooldown. Returns how many entries were removed.
    */
   removeBlacklistedStreams: Scalars['Int']['output'];
+  /**
+   * Take every blacklist entry matching a filter off the blacklist in one go —
+   * the "select all N" behind the Blacklist page, which can span thousands of
+   * entries. The filter is the one `blacklistedStreams` takes and matches the
+   * same rows; leave every argument empty to clear the whole blacklist.
+   * `retry` works as for `removeBlacklistedStreams`. Returns how many entries
+   * were removed.
+   */
+  removeBlacklistedStreamsMatching: Scalars['Int']['output'];
   /** Remove items by ID. */
   removeItems: Scalars['Int']['output'];
   /**
@@ -1072,6 +1081,15 @@ export type MutationRootRegrabUsenetTitleArgs = {
 export type MutationRootRemoveBlacklistedStreamsArgs = {
   entries: Array<BlacklistedStreamKey>;
   retry?: Scalars['Boolean']['input'];
+};
+
+
+export type MutationRootRemoveBlacklistedStreamsMatchingArgs = {
+  mediaItemId?: InputMaybe<Scalars['Int']['input']>;
+  permanent?: InputMaybe<Scalars['Boolean']['input']>;
+  retry?: Scalars['Boolean']['input'];
+  search?: InputMaybe<Scalars['String']['input']>;
+  source?: InputMaybe<StreamSource>;
 };
 
 

@@ -5,6 +5,8 @@ use riven_queue::JobQueue;
 use std::sync::Arc;
 
 use crate::schema::auth::{Capability, require, require_settings_access};
+use crate::schema::queries::StreamSource;
+use riven_db::repo::BlacklistFilter;
 
 /// Identifies one blacklist entry: a release blacklisted for an item.
 #[derive(InputObject)]
@@ -62,6 +64,36 @@ impl LibraryMutations {
             let mut item_ids: Vec<i64> = pairs.iter().map(|&(item_id, _)| item_id).collect();
             item_ids.sort_unstable();
             item_ids.dedup();
+            repo::retry_items_by_ids(item_ids).await?;
+        }
+        Ok(i64::try_from(removed).unwrap_or(i64::MAX))
+    }
+
+    /// Take every blacklist entry matching a filter off the blacklist in one go —
+    /// the "select all N" behind the Blacklist page, which can span thousands of
+    /// entries. The filter is the one `blacklistedStreams` takes and matches the
+    /// same rows; leave every argument empty to clear the whole blacklist.
+    /// `retry` works as for `removeBlacklistedStreams`. Returns how many entries
+    /// were removed.
+    async fn remove_blacklisted_streams_matching(
+        &self,
+        ctx: &Context<'_>,
+        search: Option<String>,
+        permanent: Option<bool>,
+        source: Option<StreamSource>,
+        media_item_id: Option<i64>,
+        #[graphql(default = true)] retry: bool,
+    ) -> Result<i64> {
+        require(ctx, Capability::DeleteItems)?;
+        require(ctx, Capability::RetryItems)?;
+        let (removed, item_ids) = repo::remove_blacklisted_streams_matching(&BlacklistFilter {
+            search,
+            permanent,
+            media_item_id,
+            source: source.map(StreamSource::as_str),
+        })
+        .await?;
+        if retry && removed > 0 {
             repo::retry_items_by_ids(item_ids).await?;
         }
         Ok(i64::try_from(removed).unwrap_or(i64::MAX))

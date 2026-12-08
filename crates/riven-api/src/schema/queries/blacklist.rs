@@ -22,7 +22,7 @@ pub enum StreamSource {
 }
 
 impl StreamSource {
-    const fn as_str(self) -> &'static str {
+    pub(crate) const fn as_str(self) -> &'static str {
         match self {
             Self::Usenet => USENET,
             Self::Torrent => TORRENT,

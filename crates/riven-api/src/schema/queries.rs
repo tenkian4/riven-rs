@@ -15,7 +15,7 @@ mod usenet_health;
 use async_graphql::MergedObject;
 
 pub use anilist::CoreAnilistQuery;
-pub use blacklist::BlacklistQuery;
+pub use blacklist::{BlacklistQuery, StreamSource};
 pub use external_ids::CoreExternalIdsQuery;
 pub use indexer_stats::IndexerStatsQuery;
 pub use logs::LogsQuery;

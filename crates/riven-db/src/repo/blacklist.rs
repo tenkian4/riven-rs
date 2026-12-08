@@ -186,6 +186,61 @@ pub async fn list_blacklisted_streams(
     Ok((rows, total))
 }
 
+/// Items whose blacklist entries a bulk removal lifted.
+#[derive(FromQueryResult)]
+struct RemovedItem {
+    media_item_id: i64,
+}
+
+/// Lift every entry matching `filter` in one statement — the "select all N" of
+/// the Blacklist page, which can span thousands of rows across many pages. The
+/// match is the same `FROM_WHERE` the listing uses, so what is removed is exactly
+/// what the filter showed. Returns the number removed and the (distinct) items
+/// they belonged to; their state is recomputed, as for [`remove_blacklisted_streams`].
+pub async fn remove_blacklisted_streams_matching(
+    filter: &BlacklistFilter,
+) -> Result<(u64, Vec<i64>)> {
+    let search = filter
+        .search
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+        .map(like_pattern);
+
+    // Raw statement: a CTE reuses the listing's joins and filters, then deletes
+    // the matched pairs and reports each one's item.
+    let removed = RemovedItem::find_by_statement(Statement::from_sql_and_values(
+        DbBackend::Postgres,
+        format!(
+            r#"
+            WITH matched AS (
+                SELECT b.media_item_id, b.stream_id
+                {FROM_WHERE}
+            )
+            DELETE FROM media_item_blacklisted_streams t
+            USING matched
+            WHERE t.media_item_id = matched.media_item_id
+              AND t.stream_id = matched.stream_id
+            RETURNING t.media_item_id
+            "#
+        ),
+        [
+            search.into(),
+            filter.permanent.into(),
+            filter.media_item_id.into(),
+            filter.source.into(),
+        ],
+    ))
+    .all(orm())
+    .await?;
+
+    let count = removed.len() as u64;
+    let mut item_ids: Vec<i64> = removed.into_iter().map(|r| r.media_item_id).collect();
+    item_ids.sort_unstable();
+    item_ids.dedup();
+    super::state::recompute(&item_ids).await?;
+    Ok((count, item_ids))
+}
+
 /// Lift the given `(media_item_id, stream_id)` blacklist entries and recompute
 /// the affected items' state (taking a release off the blacklist can move an
 /// item back to `Scraped`). Returns how many entries were removed.

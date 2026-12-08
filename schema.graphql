@@ -963,6 +963,15 @@ type MutationRoot {
 	cooldown. Returns how many entries were removed.
 	"""
 	removeBlacklistedStreams(entries: [BlacklistedStreamKey!]!, retry: Boolean! = true): Int!
+	"""
+	Take every blacklist entry matching a filter off the blacklist in one go —
+	the "select all N" behind the Blacklist page, which can span thousands of
+	entries. The filter is the one `blacklistedStreams` takes and matches the
+	same rows; leave every argument empty to clear the whole blacklist.
+	`retry` works as for `removeBlacklistedStreams`. Returns how many entries
+	were removed.
+	"""
+	removeBlacklistedStreamsMatching(search: String, permanent: Boolean, source: StreamSource, mediaItemId: Int, retry: Boolean! = true): Int!
 	resetLibrary: Int!
 	"""
 	Reset items to Indexed state and clear failed_attempts.

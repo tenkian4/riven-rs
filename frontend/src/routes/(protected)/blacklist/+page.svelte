@@ -21,9 +21,11 @@
     import Undo2 from "@lucide/svelte/icons/undo-2";
     import {
         BLACKLISTED_STREAMS_QUERY,
+        REMOVE_BLACKLISTED_STREAMS_MATCHING_MUTATION,
         REMOVE_BLACKLISTED_STREAMS_MUTATION,
         type BlacklistedStream,
         type BlacklistedStreamsResponse,
+        type RemoveBlacklistedStreamsMatchingResponse,
         type RemoveBlacklistedStreamsResponse
     } from "./queries.js";
 
@@ -71,15 +73,36 @@
     // dropped when the filter changes, so "remove selected" never reaches rows
     // the person can no longer see.
     let selected = $state<Record<string, true>>({});
+    // "Select all N" (every entry matching the current filter, across pages). The
+    // removal then runs on the server against the filter, not a list of ids.
+    let allMatching = $state(false);
     let confirm = $state<BlacklistedStream[] | null>(null);
-    let retryAfter = $state(true);
+    let confirmAllMatching = $state(false);
+    let retryAfter = $state(false);
     let removing = $state(false);
 
     const totalPages = $derived(Math.max(1, Math.ceil(total / PAGE_SIZE)));
     const keyOf = (row: Pick<BlacklistedStream, "mediaItemId" | "streamId">) =>
         `${row.mediaItemId}:${row.streamId}`;
-    const selectedCount = $derived(Object.keys(selected).length);
-    const pageSelected = $derived(rows.length > 0 && rows.every((row) => keyOf(row) in selected));
+    const selectedCount = $derived(allMatching ? total : Object.keys(selected).length);
+    const isSelected = (row: BlacklistedStream) => allMatching || keyOf(row) in selected;
+    const pageSelected = $derived(rows.length > 0 && rows.every(isSelected));
+    // Offer "select all N" once a whole page is ticked and there is more than a page.
+    const canSelectAllMatching = $derived(!allMatching && pageSelected && total > rows.length);
+    const hasFilter = $derived(
+        itemId !== null || scope !== "all" || sourceFilter !== "all" || search.trim() !== ""
+    );
+    /** The current filter in words, for the confirmation. */
+    const filterSummary = $derived(
+        [
+            itemId !== null ? `for ${itemName}` : null,
+            scope !== "all" ? scope : null,
+            sourceFilter !== "all" ? sourceFilter : null,
+            search.trim() ? `matching “${search.trim()}”` : null
+        ]
+            .filter(Boolean)
+            .join(", ")
+    );
 
     async function load() {
         loading = true;
@@ -110,7 +133,7 @@
         clearTimeout(searchTimer);
         searchTimer = setTimeout(() => {
             pageNumber = 1;
-            selected = {};
+            clearSelection();
             load();
         }, 300);
     }
@@ -119,7 +142,7 @@
         if (next === scope) return;
         scope = next;
         pageNumber = 1;
-        selected = {};
+        clearSelection();
         load();
     }
 
@@ -127,7 +150,7 @@
         if (next === sourceFilter) return;
         sourceFilter = next;
         pageNumber = 1;
-        selected = {};
+        clearSelection();
         load();
     }
 
@@ -141,22 +164,49 @@
     }
 
     function toggleRow(row: BlacklistedStream, on: boolean) {
+        if (allMatching) {
+            // Leaving "all matching" mode: fall back to the rows on this page, minus this one.
+            allMatching = false;
+            selected = {};
+            for (const r of rows) if (r !== row) selected[keyOf(r)] = true;
+            if (on) selected[keyOf(row)] = true;
+            return;
+        }
         const key = keyOf(row);
         if (on) selected[key] = true;
         else delete selected[key];
     }
 
     function togglePage(on: boolean) {
+        allMatching = false;
+        if (!on) selected = {};
         for (const row of rows) toggleRow(row, on);
+    }
+
+    function selectAllMatching() {
+        allMatching = true;
+        selected = {};
+    }
+
+    function clearSelection() {
+        allMatching = false;
+        selected = {};
     }
 
     function askRemove(targets: BlacklistedStream[]) {
         if (targets.length === 0) return;
         confirm = targets;
-        retryAfter = true;
+        confirmAllMatching = false;
+        retryAfter = false;
     }
 
     function askRemoveSelected() {
+        if (allMatching) {
+            confirm = [];
+            confirmAllMatching = true;
+            retryAfter = false;
+            return;
+        }
         // Selected rows on other pages aren't loaded, so name them by key only.
         askRemove(
             Object.keys(selected).map((key) => {
@@ -182,6 +232,29 @@
         if (!confirm) return;
         removing = true;
         try {
+            if (confirmAllMatching) {
+                const result = await gqlClient<RemoveBlacklistedStreamsMatchingResponse>(
+                    REMOVE_BLACKLISTED_STREAMS_MATCHING_MUTATION,
+                    {
+                        search: search.trim() || null,
+                        permanent: scope === "all" ? null : scope === "permanent",
+                        source: sourceFilter === "all" ? null : sourceFilter.toUpperCase(),
+                        mediaItemId: itemId,
+                        retry: retryAfter
+                    }
+                );
+                const count = result.removeBlacklistedStreamsMatching;
+                toast.success(
+                    `Removed ${count.toLocaleString()} ${count === 1 ? "entry" : "entries"} from the blacklist` +
+                        (retryAfter && count > 0 ? "; retrying those items" : "")
+                );
+                clearSelection();
+                confirm = null;
+                confirmAllMatching = false;
+                pageNumber = 1;
+                await load();
+                return;
+            }
             const result = await gqlClient<RemoveBlacklistedStreamsResponse>(
                 REMOVE_BLACKLISTED_STREAMS_MUTATION,
                 {
@@ -222,7 +295,7 @@
         void itemId;
         untrack(() => {
             pageNumber = 1;
-            selected = {};
+            clearSelection();
             load();
         });
     });
@@ -278,8 +351,9 @@
         {#if selectedCount > 0}
             <Button size="sm" onclick={askRemoveSelected}>
                 <Undo2 class="mr-1.5 h-4 w-4" />
-                Remove {selectedCount} selected
+                Remove {selectedCount.toLocaleString()} selected
             </Button>
+            <Button size="sm" variant="ghost" onclick={clearSelection}>Clear selection</Button>
         {/if}
     </div>
 
@@ -316,6 +390,26 @@
                   : "The blacklist is empty. Releases appear here when you reject a download or the health check finds one broken."}
         </div>
     {:else}
+        {#if canSelectAllMatching || allMatching}
+            <div
+                class="bg-muted/40 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border px-3 py-2 text-sm">
+                {#if allMatching}
+                    <span>
+                        All <strong>{total.toLocaleString()}</strong>
+                        {total === 1 ? "entry" : "entries"} matching this filter are selected.
+                    </span>
+                    <button type="button" class="text-primary underline" onclick={clearSelection}>
+                        Clear selection
+                    </button>
+                {:else}
+                    <span>All {rows.length} on this page are selected.</span>
+                    <button type="button" class="text-primary underline" onclick={selectAllMatching}>
+                        Select all {total.toLocaleString()} {hasFilter ? "matching this filter" : "entries"}
+                    </button>
+                {/if}
+            </div>
+        {/if}
+
         <!-- Tablet and up: a table. -->
         <div class="hidden overflow-x-auto rounded-lg border md:block">
             <Table.Root>
@@ -338,11 +432,11 @@
                 <Table.Body>
                     {#each rows as row (keyOf(row))}
                         {const tag = episodeTag(row)}
-                        <Table.Row data-state={keyOf(row) in selected ? "selected" : undefined}>
+                        <Table.Row data-state={isSelected(row) ? "selected" : undefined}>
                             <Table.Cell>
                                 <Checkbox
                                     aria-label="Select {row.itemTitle}"
-                                    checked={keyOf(row) in selected}
+                                    checked={isSelected(row)}
                                     onCheckedChange={(on: boolean) => toggleRow(row, !!on)} />
                             </Table.Cell>
                             <Table.Cell class="max-w-64 whitespace-normal">
@@ -404,7 +498,7 @@
                     <Checkbox
                         class="mt-0.5"
                         aria-label="Select {row.itemTitle}"
-                        checked={keyOf(row) in selected}
+                        checked={isSelected(row)}
                         onCheckedChange={(on: boolean) => toggleRow(row, !!on)} />
                     <div class="flex min-w-0 flex-1 flex-col gap-1.5">
                         <span class="text-sm font-medium break-words">
@@ -465,19 +559,32 @@
 <Dialog.Root
     open={confirm !== null}
     onOpenChange={(isOpen) => {
-        if (!isOpen && !removing) confirm = null;
+        if (!isOpen && !removing) {
+            confirm = null;
+            confirmAllMatching = false;
+        }
     }}>
     <Dialog.Content class="sm:max-w-md">
         <Dialog.Header>
             <Dialog.Title>
-                Remove {confirm?.length ?? 0}
-                {confirm?.length === 1 ? "release" : "releases"} from the blacklist?
+                {#if confirmAllMatching}
+                    Remove {total.toLocaleString()}
+                    {total === 1 ? "release" : "releases"} from the blacklist?
+                {:else}
+                    Remove {confirm?.length ?? 0}
+                    {confirm?.length === 1 ? "release" : "releases"} from the blacklist?
+                {/if}
             </Dialog.Title>
             <Dialog.Description>
+                {#if confirmAllMatching}
+                    {hasFilter
+                        ? `Every entry ${filterSummary} will be removed, not just the ones on this page.`
+                        : "No filter is applied, so this clears the entire blacklist."}
+                {/if}
                 They can be picked again the next time the affected items are scraped.
             </Dialog.Description>
         </Dialog.Header>
-        {#if confirm && confirm.length <= 5}
+        {#if confirm && !confirmAllMatching && confirm.length <= 5}
             <ul class="text-muted-foreground flex flex-col gap-1 text-sm">
                 {#each confirm as target (keyOf(target))}
                     <li class="truncate">{target.releaseTitle ?? target.itemTitle}</li>
@@ -489,7 +596,13 @@
             <Label for="retry-after" class="text-sm">Also retry these items now</Label>
         </div>
         <Dialog.Footer>
-            <Button variant="outline" disabled={removing} onclick={() => (confirm = null)}>
+            <Button
+                variant="outline"
+                disabled={removing}
+                onclick={() => {
+                    confirm = null;
+                    confirmAllMatching = false;
+                }}>
                 Cancel
             </Button>
             <Button disabled={removing} onclick={remove}>
