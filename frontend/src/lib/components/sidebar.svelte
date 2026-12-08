@@ -10,7 +10,7 @@
     import { getInitials } from "#lib/utils.js";
     import CalendarDays from "@lucide/svelte/icons/calendar-days";
     import FileClock from "@lucide/svelte/icons/file-clock";
-    import Layers from "@lucide/svelte/icons/layers";
+    import Activity from "@lucide/svelte/icons/activity";
     import Home from "@lucide/svelte/icons/home";
     import LayoutDashboard from "@lucide/svelte/icons/layout-dashboard";
     import LogOut from "@lucide/svelte/icons/log-out";
@@ -39,7 +39,7 @@
         { href: "calendar", icon: CalendarDays, label: "Calendar" },
         { href: "auth", icon: User, label: "Profile" },
         { href: "settings", icon: Settings, label: "Settings", adminOnly: true },
-        { href: "queues", icon: Layers, label: "Queues", adminOnly: true },
+        { href: "queues", icon: Activity, label: "Queues", adminOnly: true },
         { href: "logs", icon: FileClock, label: "Logs", adminOnly: true }
     ];
 
