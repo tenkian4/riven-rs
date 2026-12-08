@@ -72,7 +72,10 @@ export type BlacklistedStream = {
   episodeNumber?: Maybe<Scalars['Int']['output']>;
   fileSizeBytes?: Maybe<Scalars['Int']['output']>;
   infoHash: Scalars['String']['output'];
-  /** The item's title (the full "Show - S01E02" form for episodes). */
+  /**
+   * The title to show: the show's for a season or episode, else the movie's
+   * or show's own. Pair it with `seasonNumber` / `episodeNumber`.
+   */
   itemTitle: Scalars['String']['output'];
   /** `movie`, `show`, `season` or `episode`. */
   itemType: Scalars['String']['output'];

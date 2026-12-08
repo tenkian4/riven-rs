@@ -18,7 +18,8 @@ const MAX_PAGE_SIZE: i64 = 200;
 pub struct BlacklistedStream {
     pub media_item_id: i64,
     pub stream_id: i64,
-    /// The item's title (the full "Show - S01E02" form for episodes).
+    /// The title to show: the show's for a season or episode, else the movie's
+    /// or show's own. Pair it with `seasonNumber` / `episodeNumber`.
     pub item_title: String,
     /// `movie`, `show`, `season` or `episode`.
     pub item_type: String,

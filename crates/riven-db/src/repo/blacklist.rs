@@ -18,7 +18,9 @@ use crate::orm;
 pub struct BlacklistedStreamRow {
     pub media_item_id: i64,
     pub stream_id: i64,
-    /// `full_title` when the item has one (shows/episodes), else its `title`.
+    /// What the person would call the item: the show's title for a season or
+    /// episode (an episode's own `title` is just its name, e.g. "Episode 5"),
+    /// else the movie or show's own title.
     pub item_title: String,
     /// `movie`, `show`, `season` or `episode`.
     pub item_type: String,
@@ -50,12 +52,17 @@ fn like_pattern(search: &str) -> String {
     format!("%{escaped}%")
 }
 
+// An episode's parent is its season and the season's parent is the show, so the
+// show title is two hops up for an episode and one for a season.
 const FROM_WHERE: &str = r#"
     FROM media_item_blacklisted_streams b
     JOIN media_items m ON m.id = b.media_item_id
+    LEFT JOIN media_items p ON p.id = m.parent_id
+    LEFT JOIN media_items g ON g.id = p.parent_id
     JOIN streams s ON s.id = b.stream_id
     WHERE ($1::text IS NULL
-           OR COALESCE(m.full_title, m.title) ILIKE $1
+           OR COALESCE(g.title, p.title, m.title) ILIKE $1
+           OR m.title ILIKE $1
            OR s.parsed_data->>'raw_title' ILIKE $1
            OR s.info_hash ILIKE $1)
       AND ($2::bool IS NULL OR b.permanent = $2)
@@ -83,7 +90,11 @@ pub async fn list_blacklisted_streams(
             r#"
             SELECT b.media_item_id,
                    b.stream_id,
-                   COALESCE(m.full_title, m.title) AS item_title,
+                   CASE m.item_type::text
+                       WHEN 'episode' THEN COALESCE(g.title, m.title)
+                       WHEN 'season' THEN COALESCE(p.title, m.title)
+                       ELSE m.title
+                   END AS item_title,
                    m.item_type::text AS item_type,
                    m.season_number,
                    m.episode_number,
