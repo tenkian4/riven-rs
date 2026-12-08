@@ -10,6 +10,7 @@
     import { Switch } from "#lib/components/ui/switch/index.js";
     import { Label } from "#lib/components/ui/label/index.js";
     import ChevronRight from "@lucide/svelte/icons/chevron-right";
+    import MoveDiagonal2 from "@lucide/svelte/icons/move-diagonal-2";
     import QueueThroughputCard from "#lib/components/dashboard/queue-throughput-card.svelte";
     import type {
         QueueJobState,
@@ -126,6 +127,78 @@
 
     function when(unixSeconds: number | null | undefined) {
         return unixSeconds ? relativeTime(unixSeconds * 1000) : "—";
+    }
+
+    /** Pretty-prints a JSON string for reading; anything that isn't JSON is shown as stored. */
+    function pretty(raw: unknown): string {
+        if (raw == null || raw === "") return "";
+        try {
+            return JSON.stringify(typeof raw === "string" ? JSON.parse(raw) : raw, null, 2);
+        } catch {
+            return String(raw);
+        }
+    }
+
+    // Scrollbars are hidden app-wide; the JSON panes need visible ones.
+    const SCROLL_PANE =
+        "overflow-auto rounded-lg bg-black/30 p-3 font-mono text-xs break-words whitespace-pre-wrap " +
+        "[&::-webkit-scrollbar]:block [&::-webkit-scrollbar]:h-2 [&::-webkit-scrollbar]:w-2 " +
+        "[&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-white/25 " +
+        "[&::-webkit-scrollbar-track]:bg-white/5";
+
+    // The job dialog is resizable; the size is remembered across openings.
+    const SIZE_KEY = "riven.queues.jobDialogSize";
+    const MIN_W = 360;
+    const MIN_H = 320;
+    const MARGIN = 32;
+    let dialogSize = $state(loadDialogSize());
+
+    function loadDialogSize() {
+        const fallback = { w: 720, h: 640 };
+        if (typeof localStorage === "undefined") return fallback;
+        try {
+            const saved = JSON.parse(localStorage.getItem(SIZE_KEY) ?? "null");
+            if (saved && Number.isFinite(saved.w) && Number.isFinite(saved.h)) return saved;
+        } catch {
+            // Fall through to the default.
+        }
+        return fallback;
+    }
+
+    const clamp = (value: number, min: number, max: number) =>
+        Math.min(Math.max(value, min), Math.max(min, max));
+
+    /**
+     * The dialog is centred, so it grows by half the drag distance on each side:
+     * doubling the pointer's travel keeps the corner handle under the cursor.
+     */
+    function startResize(event: PointerEvent) {
+        event.preventDefault();
+        const handle = event.currentTarget as HTMLElement;
+        handle.setPointerCapture(event.pointerId);
+        const startX = event.clientX;
+        const startY = event.clientY;
+        const start = { ...dialogSize };
+
+        const move = (e: PointerEvent) => {
+            dialogSize = {
+                w: clamp(start.w + 2 * (e.clientX - startX), MIN_W, window.innerWidth - MARGIN),
+                h: clamp(start.h + 2 * (e.clientY - startY), MIN_H, window.innerHeight - MARGIN)
+            };
+        };
+        const end = () => {
+            handle.removeEventListener("pointermove", move);
+            handle.removeEventListener("pointerup", end);
+            handle.removeEventListener("pointercancel", end);
+            try {
+                localStorage.setItem(SIZE_KEY, JSON.stringify(dialogSize));
+            } catch {
+                // Storage unavailable: the size just won't persist.
+            }
+        };
+        handle.addEventListener("pointermove", move);
+        handle.addEventListener("pointerup", end);
+        handle.addEventListener("pointercancel", end);
     }
 
     function resultText(job: QueueJob) {
@@ -465,18 +538,22 @@
     </div>
 </PageShell>
 
-<Dialog.Root open={openJob !== null} onOpenChange={(isOpen) => {
+<Dialog.Root
+    open={openJob !== null}
+    onOpenChange={(isOpen) => {
         if (!isOpen) openJob = null;
     }}>
-    <Dialog.Content class="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
+    <Dialog.Content
+        class="flex flex-col sm:max-w-none"
+        style="width: {dialogSize.w}px; height: {dialogSize.h}px; max-width: calc(100vw - 2rem); max-height: calc(100vh - 2rem);">
         {#if openJob}
-            <Dialog.Header>
+            <Dialog.Header class="shrink-0">
                 <Dialog.Title>{summarize(openJob.payload) || "Job"}</Dialog.Title>
-                <Dialog.Description class="font-mono text-xs">
+                <Dialog.Description class="font-mono text-xs break-all">
                     {openJob.queue} · {openJob.id}
                 </Dialog.Description>
             </Dialog.Header>
-            <dl class="grid grid-cols-[8rem_1fr] gap-x-4 gap-y-1.5 text-sm">
+            <dl class="grid shrink-0 grid-cols-[8rem_1fr] gap-x-4 gap-y-1.5 text-sm">
                 <dt class="text-muted-foreground">State</dt>
                 <dd>{openJob.state}</dd>
                 <dt class="text-muted-foreground">Attempts</dt>
@@ -487,7 +564,7 @@
                 {/if}
                 {#if openJob.lockedBy}
                     <dt class="text-muted-foreground">Worker</dt>
-                    <dd class="font-mono text-xs">{openJob.lockedBy}</dd>
+                    <dd class="font-mono text-xs break-all">{openJob.lockedBy}</dd>
                 {/if}
                 {#if openJob.lockedAt}
                     <dt class="text-muted-foreground">Started</dt>
@@ -499,17 +576,22 @@
                 {/if}
             </dl>
             {#if openJob.result}
-                <div>
-                    <p class="text-muted-foreground mb-1 text-xs uppercase">Result</p>
-                    <pre
-                        class="max-h-48 overflow-auto rounded-lg bg-black/30 p-3 font-mono text-xs break-all whitespace-pre-wrap">{openJob.result}</pre>
+                <div class="flex min-h-20 flex-[2] flex-col gap-1">
+                    <p class="text-muted-foreground shrink-0 text-xs uppercase">Result</p>
+                    <pre class="{SCROLL_PANE} min-h-0 flex-1">{pretty(openJob.result)}</pre>
                 </div>
             {/if}
-            <div>
-                <p class="text-muted-foreground mb-1 text-xs uppercase">Payload</p>
-                <pre
-                    class="max-h-72 overflow-auto rounded-lg bg-black/30 p-3 font-mono text-xs break-all whitespace-pre-wrap">{JSON.stringify(openJob.payload, null, 2)}</pre>
+            <div class="flex min-h-20 flex-1 flex-col gap-1">
+                <p class="text-muted-foreground shrink-0 text-xs uppercase">Payload</p>
+                <pre class="{SCROLL_PANE} min-h-0 flex-1">{pretty(openJob.payload)}</pre>
             </div>
+            <button
+                type="button"
+                aria-label="Resize dialog"
+                class="text-muted-foreground hover:text-foreground absolute right-1 bottom-1 cursor-nwse-resize touch-none rounded p-0.5"
+                onpointerdown={startResize}>
+                <MoveDiagonal2 class="size-4" />
+            </button>
         {/if}
     </Dialog.Content>
 </Dialog.Root>
