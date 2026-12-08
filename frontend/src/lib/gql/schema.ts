@@ -2197,7 +2197,7 @@ export type ThroughputWindow =
   | 'WEEK';
 
 export type TimeToAvailable = {
-  /** New items whose first file arrived in the last 30 days. */
+  /** Items added in the last 30 days that have a file. */
   items: Scalars['Int']['output'];
   medianHours?: Maybe<Scalars['Float']['output']>;
   p90Hours?: Maybe<Scalars['Float']['output']>;
