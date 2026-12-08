@@ -116,6 +116,8 @@ pub struct StremthruTorznabItem {
     pub title: String,
     #[serde(default)]
     pub size: Option<u64>,
+    #[serde(default, rename = "pubDate")]
+    pub pub_date: Option<String>,
     #[serde(default)]
     pub attr: Vec<StremthruTorznabAttr>,
 }

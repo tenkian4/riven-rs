@@ -172,4 +172,7 @@ pub struct DiscoveredStream {
     pub item_type: MediaItemType,
     pub season_number: Option<i32>,
     pub episode_number: Option<i32>,
+    /// When the indexer published the release; `None` for sources that don't
+    /// report it (torrent addons, manually-pasted magnets/NZBs).
+    pub published_at: Option<chrono::DateTime<chrono::Utc>>,
 }

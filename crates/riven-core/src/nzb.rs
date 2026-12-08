@@ -331,6 +331,18 @@ pub struct NewznabItem {
     pub title: String,
     pub nzb_url: String,
     pub size: Option<u64>,
+    /// When the indexer says the release was published (`<pubDate>`).
+    pub published_at: Option<chrono::DateTime<chrono::Utc>>,
+}
+
+/// Parses an RSS `<pubDate>` (RFC 2822, as every Newznab indexer sends it),
+/// falling back to RFC 3339 for indexers that deviate.
+pub fn parse_pub_date(raw: &str) -> Option<chrono::DateTime<chrono::Utc>> {
+    let raw = raw.trim();
+    chrono::DateTime::parse_from_rfc2822(raw)
+        .or_else(|_| chrono::DateTime::parse_from_rfc3339(raw))
+        .ok()
+        .map(|d| d.with_timezone(&chrono::Utc))
 }
 
 /// Hand-rolled lightweight parser for Newznab RSS. Avoids adding a heavy XML
@@ -355,6 +367,7 @@ pub fn parse_newznab_xml(body: &str) -> Vec<NewznabItem> {
                 match local {
                     "item" => current = Some(NewznabItem::default()),
                     "title" if current.is_some() => text_target = Some("title"),
+                    "pubDate" if current.is_some() => text_target = Some("pubDate"),
                     _ => {}
                 }
             }
@@ -419,6 +432,8 @@ pub fn parse_newznab_xml(body: &str) -> Vec<NewznabItem> {
                     let text = t.as_ref().to_owned();
                     if target == "title" && item.title.is_empty() {
                         item.title = text;
+                    } else if target == "pubDate" && item.published_at.is_none() {
+                        item.published_at = parse_pub_date(&text);
                     }
                 }
             }
@@ -427,6 +442,8 @@ pub fn parse_newznab_xml(body: &str) -> Vec<NewznabItem> {
                     let text = t.as_ref().to_owned();
                     if target == "title" && item.title.is_empty() {
                         item.title = text;
+                    } else if target == "pubDate" && item.published_at.is_none() {
+                        item.published_at = parse_pub_date(&text);
                     }
                 }
             }
@@ -601,6 +618,7 @@ mod tests {
           <title>Example.Movie.2024.1080p.WEB.x264</title>
           <enclosure url="https://idx.example/get/abc.nzb" length="1234" type="application/x-nzb"/>
           <newznab:attr name="size" value="2147483648"/>
+          <pubDate>Mon, 02 Dec 2024 10:30:00 +0000</pubDate>
         </item>
         </channel></rss>"#;
         let items = parse_newznab_xml(body);
@@ -608,6 +626,10 @@ mod tests {
         assert_eq!(items[0].title, "Example.Movie.2024.1080p.WEB.x264");
         assert_eq!(items[0].nzb_url, "https://idx.example/get/abc.nzb");
         assert_eq!(items[0].size, Some(2147483648));
+        assert_eq!(
+            items[0].published_at.map(|d| d.to_rfc3339()),
+            Some("2024-12-02T10:30:00+00:00".to_string())
+        );
     }
 
     fn request(

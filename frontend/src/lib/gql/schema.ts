@@ -165,6 +165,11 @@ export type DiscoveredStream = {
   key: Scalars['String']['output'];
   magnet: Scalars['String']['output'];
   parsedData?: Maybe<Scalars['JSON']['output']>;
+  /**
+   * When the indexer published the release; `None` for sources that don't
+   * report it (torrent addons, manually-pasted magnets/NZBs).
+   */
+  publishedAt?: Maybe<Scalars['DateTime']['output']>;
   rank?: Maybe<Scalars['Int']['output']>;
   seasonNumber?: Maybe<Scalars['Int']['output']>;
   title: Scalars['String']['output'];

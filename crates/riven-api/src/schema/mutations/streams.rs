@@ -431,6 +431,7 @@ impl StreamsMutations {
             item_type,
             season_number,
             episode_number,
+            published_at: None,
         };
         apply_cache_status(registry.as_ref(), std::slice::from_mut(&mut stream)).await;
 
@@ -495,6 +496,7 @@ impl StreamsMutations {
             item_type,
             season_number,
             episode_number,
+            published_at: None,
         })
     }
 }

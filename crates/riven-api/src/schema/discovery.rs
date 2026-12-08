@@ -351,6 +351,7 @@ pub async fn discover_streams(
             item_type: target.item_type,
             season_number: target.season_number,
             episode_number: target.episode_number,
+            published_at: candidate.published_at,
         }));
     }
 

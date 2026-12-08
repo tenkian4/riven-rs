@@ -160,6 +160,11 @@ type DiscoveredStream {
 	itemType: MediaItemType!
 	seasonNumber: Int
 	episodeNumber: Int
+	"""
+	When the indexer published the release; `None` for sources that don't
+	report it (torrent addons, manually-pasted magnets/NZBs).
+	"""
+	publishedAt: DateTime
 }
 
 """

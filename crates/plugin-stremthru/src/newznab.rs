@@ -144,6 +144,7 @@ pub async fn scrape_newznab(
         if let Some(size) = item.size {
             entry.file_size_bytes = Some(size);
         }
+        entry.published_at = item.published_at;
         entry.source_url = Some(item.nzb_url);
         results.insert(info_hash, entry);
     }

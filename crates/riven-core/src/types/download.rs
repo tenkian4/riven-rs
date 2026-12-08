@@ -17,6 +17,10 @@ pub struct ScrapeEntry {
     /// release and gets blacklisted for good. `None` for torrents, whose
     /// info_hash is the handle.
     pub source_url: Option<String>,
+    /// When the release was published, if the source reports it (indexers
+    /// do; Stremio addons don't). Shown as the release's age in Manual Scrape.
+    #[serde(default)]
+    pub published_at: Option<chrono::DateTime<chrono::Utc>>,
 }
 
 impl ScrapeEntry {
@@ -25,6 +29,7 @@ impl ScrapeEntry {
             title: title.into(),
             file_size_bytes: None,
             source_url: None,
+            published_at: None,
         }
     }
 
@@ -33,6 +38,7 @@ impl ScrapeEntry {
             title: title.into(),
             file_size_bytes: Some(size),
             source_url: None,
+            published_at: None,
         }
     }
 }

@@ -83,10 +83,15 @@ pub async fn scrape_torznab(
                 }
             })
         });
-        let entry = match file_size_bytes {
+        let published_at = item
+            .pub_date
+            .as_deref()
+            .and_then(riven_core::nzb::parse_pub_date);
+        let mut entry = match file_size_bytes {
             Some(size) => riven_core::types::ScrapeEntry::with_size(item.title, size),
             None => riven_core::types::ScrapeEntry::new(item.title),
         };
+        entry.published_at = published_at;
         results.insert(info_hash, entry);
     }
 

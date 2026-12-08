@@ -123,6 +123,8 @@ pub struct RankedStreamCandidate {
     /// handle for sources whose info_hash is synthetic, carried through to
     /// the stream row.
     pub source_url: Option<String>,
+    /// See [`riven_core::types::ScrapeEntry::published_at`].
+    pub published_at: Option<chrono::DateTime<chrono::Utc>>,
     /// Set when the release names another episode of the show by title: the
     /// stream belongs to that episode, not the one being scraped.
     pub reassign_to: Option<i64>,
@@ -443,6 +445,7 @@ pub fn rank_streams(
                 rank,
                 file_size_bytes: entry.file_size_bytes,
                 source_url: entry.source_url.clone(),
+                published_at: entry.published_at,
                 reassign_to,
             })
         })

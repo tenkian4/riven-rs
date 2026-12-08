@@ -1,6 +1,6 @@
 <script lang="ts">
     import { can } from "#lib/permissions.js";
-    import { formatBytes } from "#lib/helpers.js";
+    import { formatBytes, relativeTime } from "#lib/helpers.js";
     import { refreshAll } from "$app/navigation";
     import { gqlClient } from "#lib/graphql-client.js";
     import { toast } from "svelte-sonner";
@@ -19,6 +19,8 @@
     import Newspaper from "@lucide/svelte/icons/newspaper";
     import Magnet from "@lucide/svelte/icons/magnet";
     import Filter from "@lucide/svelte/icons/filter";
+    import ArrowUpDown from "@lucide/svelte/icons/arrow-up-down";
+    import Clock from "@lucide/svelte/icons/clock";
     import SeasonSelector, { type SeasonInfo } from "./season-selector.svelte";
     import { page } from "$app/state";
 
@@ -52,6 +54,9 @@
         } | null;
         rank?: number | null;
         fileSizeBytes?: number | null;
+        /** ISO timestamp the indexer published the release; absent for
+         * sources that report none (torrent addons, pasted magnets/NZBs). */
+        publishedAt?: string | null;
         isCached: boolean;
         itemType: "MOVIE" | "SEASON" | "EPISODE";
         seasonNumber?: number | null;
@@ -84,6 +89,7 @@
             parsedData
             rank
             fileSizeBytes
+            publishedAt
             isCached
             itemType
             seasonNumber
@@ -108,6 +114,7 @@
             parsedData
             rank
             fileSizeBytes
+            publishedAt
             isCached
             itemType
             seasonNumber
@@ -124,6 +131,7 @@
             parsedData
             rank
             fileSizeBytes
+            publishedAt
             isCached
             itemType
             seasonNumber
@@ -170,6 +178,8 @@
     const excludedResolutions = new SvelteSet<string>();
     const excludedQualities = new SvelteSet<string>();
     let streams = $state.raw<StreamCandidate[]>([]);
+    type SortBy = "rank" | "newest" | "oldest";
+    let sortBy = $state<SortBy>("rank");
     let downloadingKey = $state<string | null>(null);
 
     const isEpisodeMode = $derived(mediaType === "tv" && episodeNumber != null);
@@ -179,7 +189,7 @@
     const visibleStreams = $derived(
         (() => {
             const query = searchQuery.trim().toLowerCase();
-            return streams
+            const filtered = streams
                 .filter((stream) => !cachedOnly || stream.isCached)
                 .filter((stream) => !query || stream.title.toLowerCase().includes(query))
                 .filter((stream) =>
@@ -195,6 +205,23 @@
                         !stream.parsedData?.quality ||
                         !excludedQualities.has(stream.parsedData.quality)
                 );
+            if (sortBy === "rank") return filtered;
+            // Releases with no known age always sink to the bottom, whichever
+            // direction is chosen, so they never masquerade as the newest/oldest.
+            const dir = sortBy === "newest" ? -1 : 1;
+            const ageOf = (stream: StreamCandidate) =>
+                stream.publishedAt ? Date.parse(stream.publishedAt) : NaN;
+            return [...filtered].sort((a, b) => {
+                const aAge = ageOf(a);
+                const bAge = ageOf(b);
+                if (Number.isNaN(aAge) || Number.isNaN(bAge))
+                    return Number.isNaN(aAge) === Number.isNaN(bAge)
+                        ? 0
+                        : Number.isNaN(aAge)
+                          ? 1
+                          : -1;
+                return (aAge - bAge) * dir;
+            });
         })()
     );
     const disabledProviderCount = $derived(
@@ -276,6 +303,7 @@
     }
 
     function reset() {
+        sortBy = "rank";
         loading = false;
         error = null;
         streams = [];
@@ -797,6 +825,30 @@
                                     <DropdownMenu.Trigger>
                                         {#snippet child({ props })}
                                             <Button {...props} variant="outline" class="shrink-0">
+                                                <ArrowUpDown class="h-3.5 w-3.5" />
+                                                Sort
+                                            </Button>
+                                        {/snippet}
+                                    </DropdownMenu.Trigger>
+                                    <DropdownMenu.Content
+                                        align="end"
+                                        class="rounded-2xl border border-white/10 bg-zinc-950/95 shadow-2xl shadow-black/50 backdrop-blur-2xl">
+                                        <DropdownMenu.Label>Sort by</DropdownMenu.Label>
+                                        <DropdownMenu.Separator />
+                                        <DropdownMenu.RadioGroup bind:value={sortBy}>
+                                            <DropdownMenu.RadioItem value="rank"
+                                                >Rank (best first)</DropdownMenu.RadioItem>
+                                            <DropdownMenu.RadioItem value="newest"
+                                                >Age (newest first)</DropdownMenu.RadioItem>
+                                            <DropdownMenu.RadioItem value="oldest"
+                                                >Age (oldest first)</DropdownMenu.RadioItem>
+                                        </DropdownMenu.RadioGroup>
+                                    </DropdownMenu.Content>
+                                </DropdownMenu.Root>
+                                <DropdownMenu.Root>
+                                    <DropdownMenu.Trigger>
+                                        {#snippet child({ props })}
+                                            <Button {...props} variant="outline" class="shrink-0">
                                                 <Filter class="h-3.5 w-3.5" />
                                                 Filter
                                                 {#if activeFilterCount > 0}
@@ -959,6 +1011,16 @@
                                                         <HardDrive class="h-3.5 w-3.5" />
                                                         {stream.fileSizeBytes ? formatBytes(stream.fileSizeBytes) : "Unknown size"}
                                                     </span>
+                                                    {#if stream.publishedAt}
+                                                        <span
+                                                            class="inline-flex items-center gap-1"
+                                                            title={new Date(
+                                                                stream.publishedAt
+                                                            ).toLocaleString()}>
+                                                            <Clock class="h-3.5 w-3.5" />
+                                                            {relativeTime(stream.publishedAt)}
+                                                        </span>
+                                                    {/if}
                                                     {#if stream.parsedData?.audio?.length}
                                                         <span
                                                             >{stream.parsedData.audio.join(
