@@ -36,6 +36,12 @@
         }))
     );
     const recordedRows = $derived(rows.filter((row) => row.recorded));
+    // Buckets before recording began are drawn as zero under a "Not recorded"
+    // label, so the x axis always spans the whole window and a short history
+    // is a short line rather than a single invisible point.
+    const unrecordedShare = $derived(
+        rows.length ? (rows.length - recordedRows.length) / rows.length : 0
+    );
 
     function label(at: number) {
         const date = new Date(at * 1000);
@@ -46,7 +52,8 @@
 
     const ticks = $derived.by(() => {
         const step = Math.max(1, Math.ceil(rows.length / Math.max(3, Math.floor(width / 96))));
-        return rows.filter((_, i) => i % step === 0).map((row) => row.idx);
+        // Skip the first tick: its centred label would sit on the y axis labels.
+        return rows.filter((_, i) => i > 0 && i % step === 0).map((row) => row.idx);
     });
     const tickLabel = (idx: number) => (rows[idx] ? label(rows[idx].at) : "");
 
@@ -61,7 +68,9 @@
         return `${seconds / 60} minutes`;
     });
 
-    const padding = { top: 12, bottom: 28, left: 36, right: 12 };
+    const padding = { top: 12, bottom: 28, left: 40, right: 20 };
+    // Counts are whole numbers; a fractional tick ("0.5 jobs") is just noise.
+    const wholeNumber = (value: number) => (Number.isInteger(value) ? String(value) : "");
 </script>
 
 <section class="rounded-2xl border border-white/10 bg-white/5 p-5">
@@ -80,7 +89,7 @@
         </div>
     </div>
 
-    <div class="mt-4 grid grid-cols-3 gap-3">
+    <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div class="rounded-xl bg-black/20 p-3">
             <div class="text-muted-foreground flex items-center gap-1.5 text-xs">
                 <span class="size-2 rounded-full bg-emerald-500"></span>Completed
@@ -120,40 +129,48 @@
                 </tbody>
             </table>
         </div>
-    {:else if recordedRows.length === 0}
-        <p class="text-muted-foreground mt-6 text-sm">Nothing recorded for this period yet.</p>
     {:else}
         <div bind:clientWidth={width} class="mt-4 min-w-0">
             <p class="text-muted-foreground mb-1 text-xs">
                 <span class="font-medium text-emerald-400">Completed</span> per {bucketLabel}
             </p>
+            <div class="relative">
+            {#if unrecordedShare > 0}
+                <div
+                    class="text-muted-foreground pointer-events-none absolute top-0 flex items-center justify-center text-xs"
+                    style="left: {padding.left}px; width: calc((100% - {padding.left + padding.right}px) * {unrecordedShare}); height: calc(11rem - {padding.bottom}px)">
+                    Not recorded
+                </div>
+            {/if}
             <Chart.Container config={{}} class="h-44 w-full">
                 <AreaChart
-                    data={recordedRows}
+                    data={rows}
                     x="idx"
                     series={[{ key: "completed", label: "Completed", color: "#10b981" }]}
                     {padding}
                     props={{
                         area: { curve: curveMonotoneX, "fill-opacity": 0.15 },
                         spline: { curve: curveMonotoneX },
-                        xAxis: { ticks, format: tickLabel }
+                        xAxis: { ticks, format: tickLabel },
+                        yAxis: { format: wholeNumber }
                     }}>
                     {#snippet tooltip()}
                         <Chart.Tooltip />
                     {/snippet}
                 </AreaChart>
             </Chart.Container>
+            </div>
             <p class="text-muted-foreground mt-3 mb-1 text-xs">
                 <span class="font-medium text-red-400">Failed</span> per {bucketLabel} · jobs that ran
                 out of attempts
             </p>
             <Chart.Container config={{}} class="h-24 w-full">
                 <BarChart
-                    data={recordedRows}
+                    data={rows}
                     x="idx"
                     series={[{ key: "failed", label: "Failed", color: "#ef4444" }]}
                     {padding}
-                    props={{ xAxis: { ticks, format: tickLabel } }}>
+                    props={{ xAxis: { ticks, format: tickLabel }, yAxis: { format: wholeNumber } }}>
                     {#snippet tooltip()}
                         <Chart.Tooltip />
                     {/snippet}
