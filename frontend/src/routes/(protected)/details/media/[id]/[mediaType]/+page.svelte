@@ -31,6 +31,7 @@
     import StatusBadge from "#lib/components/media/status-badge.svelte";
     import LiveSeasons from "./live-seasons.svelte";
     import LiveEpisodes from "./live-episodes.svelte";
+    import { ItemStore } from "#lib/stores/library-items.svelte.js";
     import { toast } from "svelte-sonner";
     import X from "@lucide/svelte/icons/x";
     import { gqlClient, gqlSubscribeClient } from "#lib/graphql-client.js";
@@ -54,6 +55,14 @@
     import { resolve } from "$app/paths";
 
     let { data }: PageProps = $props();
+
+    // Episodes ticked for a bulk action — shared by the season tiles and the
+    // episode list, and dropped when a different title opens.
+    const bulkStore = new ItemStore();
+    $effect(() => {
+        void data.mediaDetails?.details?.id;
+        bulkStore.clear();
+    });
 
     function entityHref(id: number | string, type: string, query?: string) {
         const path = resolve("/(protected)/details/entity/[id]/[type]", {
@@ -1174,7 +1183,8 @@
                             {selectedSeason}
                             stateBySeasonNumber={rivenSeasonsByNumber}
                             {episodeCountBySeasonNumber}
-                            onSelectSeason={selectSeason} />
+                            onSelectSeason={selectSeason}
+                            store={bulkStore} />
                     </section>
                 {/if}
 
@@ -1199,6 +1209,7 @@
                             onDeleteFilesystemEntry={deleteFilesystemEntry}
                             onBlacklistFilesystemEntry={blacklistFilesystemEntry}
                             onItemActionSuccess={hydrateInitialState}
+                            store={bulkStore}
                             onSelectEpisode={selectEpisode}
                             showItemId={rivenId ? rivenId.toString() : null}
                             showExternalId={data.mediaDetails?.details?.id?.toString() ?? ""} />

@@ -51,6 +51,8 @@
          * identity, not any particular episode's. */
         showItemId?: string | null;
         showExternalId?: string;
+        /** Selection shared with the season tiles, so ticking a season selects its episodes. */
+        store?: ItemStore;
     }
 
     let {
@@ -65,7 +67,8 @@
         onItemActionSuccess,
         onSelectEpisode,
         showItemId = null,
-        showExternalId = ""
+        showExternalId = "",
+        store = new ItemStore()
     }: Props = $props();
 
     let openEpisodeNumber = $derived<number | null>(
@@ -76,9 +79,9 @@
         episodes.filter((episode) => episode.seasonNumber?.toString() === selectedSeason)
     );
 
-    // Bulk selection over this season's episodes, by riven item id. Episodes the
-    // show doesn't track yet have no id and can't be selected.
-    const store = new ItemStore();
+    // Bulk selection over episodes, by riven item id (shared with the season
+    // tiles, so it can span seasons). Episodes the show doesn't track yet have
+    // no id and can't be selected.
     const canSelect = $derived(
         (["RESET_ITEMS", "RETRY_ITEMS", "PAUSE_ITEMS", "DELETE_ITEMS"] as const).some((c) =>
             can(page.data.permissions, c)
@@ -95,13 +98,6 @@
         if (seasonSelected) store.removeMany(seasonIds);
         else store.addMany(seasonIds);
     }
-
-    // A selection belongs to one season: switching seasons drops it, so an action
-    // can't reach episodes that are no longer on screen.
-    $effect(() => {
-        void selectedSeason;
-        store.clear();
-    });
 
     // Grid ("boxes") or list (table) — remembered in the browser.
     type EpisodeView = "grid" | "list";

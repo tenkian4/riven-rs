@@ -3,6 +3,10 @@
     import PortraitCard from "#lib/components/media/portrait-card.svelte";
     import StatusBadge from "#lib/components/media/status-badge.svelte";
     import { cn } from "#lib/utils.js";
+    import { page } from "$app/state";
+    import { can } from "#lib/permissions.js";
+    import { Checkbox } from "#lib/components/ui/checkbox/index.js";
+    import type { ItemStore } from "#lib/stores/library-items.svelte.js";
     import type { SeasonSummary } from "#lib/gql/schema.js";
     import type { GqlSeasonFull } from "#lib/services/riven-media.js";
 
@@ -12,6 +16,8 @@
         stateBySeasonNumber: Map<number, GqlSeasonFull>;
         episodeCountBySeasonNumber?: Map<number, number>;
         onSelectSeason: (season: string | undefined) => void;
+        /** Bulk selection shared with the episode list; ticking a season selects its episodes. */
+        store?: ItemStore;
     }
 
     let {
@@ -19,8 +25,26 @@
         selectedSeason,
         stateBySeasonNumber,
         episodeCountBySeasonNumber,
-        onSelectSeason
+        onSelectSeason,
+        store
     }: Props = $props();
+
+    const canSelect = $derived(
+        !!store &&
+            (["RESET_ITEMS", "RETRY_ITEMS", "PAUSE_ITEMS", "DELETE_ITEMS"] as const).some((c) =>
+                can(page.data.permissions, c)
+            )
+    );
+
+    /** Riven ids of a season's episodes — what the bulk actions act on. */
+    const episodeIds = (season: GqlSeasonFull | undefined) =>
+        (season?.episodes ?? []).map((e) => e.id).filter((id): id is number => id != null);
+
+    function toggleSeasonEpisodes(ids: number[]) {
+        if (!store) return;
+        if (ids.every((id) => store.has(id))) store.removeMany(ids);
+        else store.addMany(ids);
+    }
 </script>
 
 <Carousel.Root opts={{ dragFree: true, slidesToScroll: "auto" }}>
@@ -29,7 +53,10 @@
             {const rivenSeason = $derived(stateBySeasonNumber.get(season.number ?? 0))}
             {const episodeCount = $derived(episodeCountBySeasonNumber?.get(season.number ?? 0))}
             {const completedCount = $derived(rivenSeason?.episodes?.filter((e) => e.state === "Completed").length ?? 0)}
+            {const ids = $derived(episodeIds(rivenSeason))}
+            {const pickedCount = $derived(ids.filter((id) => store?.has(id)).length)}
             <Carousel.Item class="basis-auto">
+                <div class="relative">
                 <button type="button"
                     onclick={() => onSelectSeason(season.number?.toString())}
                     class={cn(
@@ -65,6 +92,17 @@
                         </div>
                     {/if}
                 </button>
+                {#if canSelect && ids.length > 0}
+                    <Checkbox
+                        class="absolute top-2 left-2 z-10 h-5 w-5 bg-black/50 backdrop-blur-sm"
+                        aria-label="Select every episode in {season.number === 0
+                            ? 'Specials'
+                            : `season ${season.number}`}"
+                        checked={pickedCount === ids.length}
+                        indeterminate={pickedCount > 0 && pickedCount < ids.length}
+                        onCheckedChange={() => toggleSeasonEpisodes(ids)} />
+                {/if}
+                </div>
             </Carousel.Item>
         {/each}
     </Carousel.Content>
