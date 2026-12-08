@@ -2,36 +2,21 @@
     import { tick, onDestroy, untrack } from "svelte";
     import { page } from "$app/state";
     import type { PageProps } from "./$types";
-    import { fly } from "svelte/transition";
-    import { cubicOut } from "svelte/easing";
-    import type { Component } from "svelte";
     import { Input } from "#lib/components/ui/input/index.js";
 
     import ListItem from "#lib/components/list-item.svelte";
-    import Trash from "@lucide/svelte/icons/trash";
     import Search from "@lucide/svelte/icons/search";
-    import X from "@lucide/svelte/icons/x";
     import { Button } from "#lib/components/ui/button/index.js";
     import ListChecks from "@lucide/svelte/icons/list-checks";
     import * as Select from "#lib/components/ui/select/index.js";
     import { ItemStore } from "#lib/stores/library-items.svelte.js";
-    import {
-        resetItems,
-        retryItems,
-        removeItems,
-        setItemsPaused
-    } from "#lib/services/library-mutations.js";
     import { can } from "#lib/permissions.js";
-    import * as AlertDialog from "#lib/components/ui/alert-dialog/index.js";
-    import Pause from "@lucide/svelte/icons/pause";
-    import Play from "@lucide/svelte/icons/play";
+    import SelectionBar from "#lib/components/selection-bar.svelte";
     import * as Pagination from "#lib/components/ui/pagination/index.js";
-    import Loading2Circle from "@lucide/svelte/icons/loader-2";
     import { toast } from "svelte-sonner";
     import { goto } from "$app/navigation";
     import { resolve } from "$app/paths";
     import PageShell from "#lib/components/page-shell.svelte";
-    import { cn } from "#lib/utils.js";
     import { subscribeToRivenMediaEvents } from "#lib/services/riven-live-updates.js";
     import { gqlClient } from "#lib/graphql-client.js";
     import {
@@ -62,7 +47,6 @@
 
     const itemsStore = new ItemStore();
 
-    let actionInProgress = $state(false);
     let formElement: HTMLFormElement;
 
     // Each action is gated on its own capability, as the API gates it; the
@@ -109,51 +93,6 @@
             selectingAll = false;
         }
     }
-
-    // Reset and Remove are confirmed first: they change a lot at once and Remove
-    // can't be undone. Retry and Pause are harmless to repeat.
-    let pendingAction = $state<"reset" | "remove" | null>(null);
-
-    /** Run one bulk action on the selection, then clear it and refresh the list. */
-    async function perform(run: (ids: number[]) => Promise<string>) {
-        actionInProgress = true;
-        try {
-            toast.success(await run(itemsStore.items));
-            itemsStore.clear();
-            await refreshLiveLibrary();
-        } catch (e) {
-            if (e instanceof Error) toast.error(`Error: ${e.message}`);
-            else toast.error("An unknown error occurred");
-        } finally {
-            actionInProgress = false;
-            pendingAction = null;
-        }
-    }
-
-    const doReset = () =>
-        perform(async (ids) => {
-            const count = await resetItems(ids);
-            return count > 0 ? `Reset ${count.toLocaleString()} items` : "No matching items were reset";
-        });
-    const doRetry = () =>
-        perform(async (ids) => {
-            const count = await retryItems(ids);
-            return count > 0
-                ? `Marked ${count.toLocaleString()} items for retry`
-                : "No matching items were marked for retry";
-        });
-    const doPause = (paused: boolean) =>
-        perform(async (ids) => {
-            const count = await setItemsPaused(ids, paused);
-            return count > 0
-                ? `${paused ? "Paused" : "Resumed"} ${count.toLocaleString()} items`
-                : `No matching items were ${paused ? "paused" : "resumed"}`;
-        });
-    const doRemove = () =>
-        perform(async (ids) => {
-            await removeItems(ids);
-            return `Removed ${ids.length.toLocaleString()} items`;
-        });
 
     function search() {
         // A new filter shows different items: don't carry the old selection over,
@@ -451,139 +390,25 @@
             </div>
         {/if}
 
-        <!-- Floating Selection Bar -->
-        {#if itemsStore.count > 0}
-            <div
-                transition:fly={{ y: 100, duration: 400, easing: cubicOut }}
-                class="fixed bottom-8 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-3xl border border-white/10 bg-zinc-900/80 p-2 pl-4 shadow-2xl backdrop-blur-xl">
-                <div class="mr-4 flex items-center gap-3">
-                    <div
-                        class="bg-primary/20 text-primary flex h-8 min-w-8 items-center justify-center rounded-xl px-2 text-sm font-bold">
-                        {itemsStore.count.toLocaleString()}
-                    </div>
-                    <span class="text-sm font-medium text-zinc-300">Selected</span>
-                    {#if canSelectAllMatching}
-                        <button
-                            type="button"
-                            disabled={selectingAll}
-                            onclick={selectAllMatching}
-                            class="text-primary text-sm underline disabled:opacity-60">
-                            {#if selectingAll}
-                                Selecting…
-                            {:else}
-                                Select all {liveTotalItems.toLocaleString()} matching
-                            {/if}
-                        </button>
-                    {/if}
-                </div>
-
-                <div class="mx-1 h-8 w-px bg-white/10"></div>
-
-                <div class="flex items-center gap-1">
-                    {#snippet actionButton(
-                        label: string,
-                        icon: { component: Component },
-                        onClick: () => unknown,
-                        variant: "default" | "destructive" = "default"
-                    )}
-                        <Button
-                            variant="ghost"
-                            size="sm"
-                            disabled={actionInProgress}
-                            onclick={onClick}
-                            class={cn(
-                                "h-9 gap-2 rounded-xl px-3 transition-all",
-                                variant === "destructive"
-                                    ? "hover:bg-red-500/20 hover:text-red-400"
-                                    : "hover:bg-white/10"
-                            )}>
-                            {#if actionInProgress}
-                                <Loading2Circle class="h-3.5 w-3.5 animate-spin" />
-                            {:else}
-                                <icon.component class="h-3.5 w-3.5" />
-                            {/if}
-                            {label}
-                        </Button>
-                    {/snippet}
-
-                    <!-- Actions, each shown only if the caller may do it -->
-                    {#if canReset}
-                        {@render actionButton("Reset", { component: ListChecks }, () => {
-                            pendingAction = "reset";
-                        })}
-                    {/if}
-                    {#if canRetry}
-                        {@render actionButton("Retry", { component: Loading2Circle }, doRetry)}
-                    {/if}
-                    {#if canPause}
-                        {@render actionButton("Pause", { component: Pause }, () => doPause(true))}
-                        {@render actionButton("Resume", { component: Play }, () => doPause(false))}
-                    {/if}
-                    {#if canDelete}
-                        {@render actionButton(
-                            "Remove",
-                            { component: Trash },
-                            () => {
-                                pendingAction = "remove";
-                            },
-                            "destructive"
-                        )}
-                    {/if}
-
-                    <div class="mx-1 h-8 w-px bg-white/10"></div>
-
-                    <Button
-                        variant="ghost"
-                        size="icon"
-                        class="h-9 w-9 rounded-xl hover:bg-white/10"
-                        onclick={() => itemsStore.clear()}>
-                        <X class="h-4 w-4" />
-                    </Button>
-                </div>
-            </div>
-        {/if}
+        <SelectionBar store={itemsStore} onDone={refreshLiveLibrary}>
+            {#snippet extra()}
+                {#if canSelectAllMatching}
+                    <button
+                        type="button"
+                        disabled={selectingAll}
+                        onclick={selectAllMatching}
+                        class="text-primary text-sm underline disabled:opacity-60">
+                        {#if selectingAll}
+                            Selecting…
+                        {:else}
+                            Select all {liveTotalItems.toLocaleString()} matching
+                        {/if}
+                    </button>
+                {/if}
+            {/snippet}
+        </SelectionBar>
     </div>
 </PageShell>
-
-<AlertDialog.Root
-    open={pendingAction !== null}
-    onOpenChange={(isOpen) => {
-        if (!isOpen && !actionInProgress) pendingAction = null;
-    }}>
-    <AlertDialog.Content>
-        <AlertDialog.Header>
-            <AlertDialog.Title>
-                {pendingAction === "remove" ? "Remove" : "Reset"}
-                {itemsStore.count.toLocaleString()}
-                {itemsStore.count === 1 ? "item" : "items"}?
-            </AlertDialog.Title>
-            <AlertDialog.Description>
-                {#if pendingAction === "remove"}
-                    They are deleted from Riven, and would have to be requested again. This can't
-                    be undone.
-                {:else}
-                    They go back to Indexed and are searched for again from scratch.
-                {/if}
-            </AlertDialog.Description>
-        </AlertDialog.Header>
-        <AlertDialog.Footer>
-            <AlertDialog.Cancel disabled={actionInProgress}>Cancel</AlertDialog.Cancel>
-            <AlertDialog.Action
-                disabled={actionInProgress}
-                class={pendingAction === "remove"
-                    ? "bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                    : ""}
-                onclick={(event: MouseEvent) => {
-                    // Keep the dialog open until the action finishes.
-                    event.preventDefault();
-                    if (pendingAction === "remove") doRemove();
-                    else doReset();
-                }}>
-                {pendingAction === "remove" ? "Remove" : "Reset"}
-            </AlertDialog.Action>
-        </AlertDialog.Footer>
-    </AlertDialog.Content>
-</AlertDialog.Root>
 
 <style>
     .fill-mode-backwards {

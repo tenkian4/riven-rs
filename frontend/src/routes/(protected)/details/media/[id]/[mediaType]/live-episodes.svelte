@@ -23,6 +23,12 @@
     import List from "@lucide/svelte/icons/list";
     import PanelRight from "@lucide/svelte/icons/panel-right";
     import Hint from "#lib/components/hint.svelte";
+    import { page } from "$app/state";
+    import { can } from "#lib/permissions.js";
+    import { Checkbox } from "#lib/components/ui/checkbox/index.js";
+    import SelectionBar from "#lib/components/selection-bar.svelte";
+    import { ItemStore } from "#lib/stores/library-items.svelte.js";
+    import ListChecks from "@lucide/svelte/icons/list-checks";
     import BlacklistLink from "#lib/components/media/riven/blacklist-link.svelte";
     import * as Table from "#lib/components/ui/table/index.js";
     import ChevronLeft from "@lucide/svelte/icons/chevron-left";
@@ -69,6 +75,33 @@
     const selectedEpisodes = $derived.by(() =>
         episodes.filter((episode) => episode.seasonNumber?.toString() === selectedSeason)
     );
+
+    // Bulk selection over this season's episodes, by riven item id. Episodes the
+    // show doesn't track yet have no id and can't be selected.
+    const store = new ItemStore();
+    const canSelect = $derived(
+        (["RESET_ITEMS", "RETRY_ITEMS", "PAUSE_ITEMS", "DELETE_ITEMS"] as const).some((c) =>
+            can(page.data.permissions, c)
+        )
+    );
+    const episodeId = (episode: EpisodeSummary[][number]): number | null =>
+        stateByEpisodeNumber.get(episode.number ?? 0)?.id ?? null;
+    const seasonIds = $derived(
+        selectedEpisodes.map(episodeId).filter((id): id is number => id !== null)
+    );
+    const seasonSelected = $derived(seasonIds.length > 0 && seasonIds.every((id) => store.has(id)));
+
+    function toggleSeason() {
+        if (seasonSelected) store.removeMany(seasonIds);
+        else store.addMany(seasonIds);
+    }
+
+    // A selection belongs to one season: switching seasons drops it, so an action
+    // can't reach episodes that are no longer on screen.
+    $effect(() => {
+        void selectedSeason;
+        store.clear();
+    });
 
     // Grid ("boxes") or list (table) — remembered in the browser.
     type EpisodeView = "grid" | "list";
@@ -123,6 +156,17 @@
         return getFilesystemEntryLabel(entry, episodeNumber ? `Episode ${episodeNumber}` : "Episode");
     }
 </script>
+
+{#snippet selectBox(episode: EpisodeSummary[][number], class_: string)}
+    {@const id = episodeId(episode)}
+    {#if canSelect && id !== null}
+        <Checkbox
+            class={class_}
+            aria-label="Select episode {episode.number}"
+            checked={store.has(id)}
+            onCheckedChange={() => store.toggle(id)} />
+    {/if}
+{/snippet}
 
 {#snippet episodeTrigger(
     episode: EpisodeSummary[][number],
@@ -658,7 +702,18 @@
     {/if}
 {/snippet}
 
-<div class="mb-3 flex justify-end">
+<div class="mb-3 flex items-center justify-end gap-2">
+    {#if canSelect && seasonIds.length > 0}
+        <Hint label="Select every episode in this season, to reset, retry, pause or remove them together">
+            <button
+                type="button"
+                onclick={toggleSeason}
+                class="text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-sm transition-colors">
+                <ListChecks class="h-4 w-4" />
+                {seasonSelected ? "Deselect season" : "Select season"}
+            </button>
+        </Hint>
+    {/if}
     <div class="bg-muted/40 inline-flex rounded-md border p-0.5">
         <Hint label="Grid view — episodes as cards">
             <button
@@ -698,7 +753,10 @@
         {#each selectedEpisodes as episode (episode.id)}
             {const rivenEpisode = $derived(stateByEpisodeNumber.get(episode.number ?? 0))}
             {const detailedEpisode = $derived(detailsByEpisodeNumber.get(episode.number ?? 0))}
-            {@render episodePanel(episode, rivenEpisode, detailedEpisode, true)}
+            <div class="relative">
+                {@render episodePanel(episode, rivenEpisode, detailedEpisode, true)}
+                {@render selectBox(episode, "absolute top-3 left-3 z-10 h-5 w-5 bg-black/50 backdrop-blur-sm")}
+            </div>
         {/each}
     </div>
 {:else}
@@ -706,6 +764,15 @@
         <Table.Root>
             <Table.Header>
                 <Table.Row>
+                    {#if canSelect}
+                        <Table.Head class="w-8 px-2">
+                            <Checkbox
+                                aria-label="Select every episode in this season"
+                                checked={seasonSelected}
+                                disabled={seasonIds.length === 0}
+                                onCheckedChange={toggleSeason} />
+                        </Table.Head>
+                    {/if}
                     <Table.Head class="w-10 px-2 md:w-12 md:px-4">#</Table.Head>
                     <Table.Head>Title</Table.Head>
                     <Table.Head class="hidden whitespace-nowrap md:table-cell">Aired</Table.Head>
@@ -720,7 +787,10 @@
                     {const rivenEpisode = $derived(stateByEpisodeNumber.get(episode.number ?? 0))}
                     {const detailedEpisode = $derived(detailsByEpisodeNumber.get(episode.number ?? 0))}
                     {const entries = $derived(getEpisodeEntries(detailedEpisode))}
-                    <Table.Row>
+                    <Table.Row data-state={store.has(episodeId(episode)) ? "selected" : undefined}>
+                        {#if canSelect}
+                            <Table.Cell class="w-8 px-2">{@render selectBox(episode, "")}</Table.Cell>
+                        {/if}
                         <Table.Cell class="text-muted-foreground px-2 font-mono text-xs md:px-4">
                             {episode.number ?? ""}
                         </Table.Cell>
@@ -787,7 +857,10 @@
             {const rivenEpisode = $derived(stateByEpisodeNumber.get(episode.number ?? 0))}
             {const detailedEpisode = $derived(detailsByEpisodeNumber.get(episode.number ?? 0))}
             {const entries = $derived(getEpisodeEntries(detailedEpisode))}
-            <li class="flex flex-col gap-2 p-3">
+            <li class="p-3">
+                <div class="flex items-start gap-3">
+                    {@render selectBox(episode, "mt-0.5")}
+                    <div class="flex min-w-0 flex-1 flex-col gap-2">
                 <button
                     type="button"
                     onclick={() => setEpisodeOpen(episode.number, true)}
@@ -825,7 +898,16 @@
                 <div class="pl-9">
                     {@render episodeActions(episode, rivenEpisode, "")}
                 </div>
+                    </div>
+                </div>
             </li>
         {/each}
     </ul>
 {/if}
+
+<SelectionBar
+    {store}
+    noun={{ one: "episode", many: "episodes" }}
+    onDone={async () => {
+        await onItemActionSuccess?.();
+    }} />
