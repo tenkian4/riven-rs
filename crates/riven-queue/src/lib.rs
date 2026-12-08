@@ -7,6 +7,7 @@ pub mod jobs;
 pub mod lifecycle;
 pub mod main_orchestrator;
 pub mod maintenance;
+pub mod throughput;
 pub mod worker;
 pub mod workers;
 

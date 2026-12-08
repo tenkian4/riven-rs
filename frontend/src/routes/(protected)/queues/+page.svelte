@@ -7,13 +7,24 @@
     import { Button } from "#lib/components/ui/button/index.js";
     import * as Dialog from "#lib/components/ui/dialog/index.js";
     import * as Table from "#lib/components/ui/table/index.js";
-    import type { QueueJobState, QueueSummary } from "#lib/gql/schema.js";
+    import { Switch } from "#lib/components/ui/switch/index.js";
+    import { Label } from "#lib/components/ui/label/index.js";
+    import ChevronRight from "@lucide/svelte/icons/chevron-right";
+    import QueueThroughputCard from "#lib/components/dashboard/queue-throughput-card.svelte";
+    import type {
+        QueueJobState,
+        QueueSummary,
+        QueueThroughput,
+        ThroughputWindow
+    } from "#lib/gql/schema.js";
     import {
         QUEUES_QUERY,
         QUEUE_JOBS_QUERY,
+        QUEUE_THROUGHPUT_QUERY,
         type QueueJob,
         type QueueJobsResponse,
-        type QueuesResponse
+        type QueuesResponse,
+        type QueueThroughputResponse
     } from "./queries.js";
 
     const PAGE_SIZE = 25;
@@ -36,15 +47,66 @@
     let error = $state<string | null>(null);
     let loadingJobs = $state(false);
     let openJob = $state<QueueJob | null>(null);
+    let throughput = $state<QueueThroughput | null>(null);
+    let throughputWindow = $state<ThroughputWindow>("FORTNIGHT");
+    let showEmpty = $state(false);
+    let paused = $state(false);
+    let connected = $state(true);
+    const expandedPlugins = $state<Record<string, boolean>>({});
 
     const totalPages = $derived(Math.max(1, Math.ceil(total / PAGE_SIZE)));
     const selectedSummary = $derived(queues.find((q) => q.name === selected) ?? null);
 
-    /** `riven:plugin-hook:riven.media-item.index.requested:tvdb` → "tvdb · media-item.index.requested" */
-    function displayName(name: string) {
+    const CORE_LABELS: Record<string, string> = {
+        "riven:index": "Index item",
+        "riven:scrape": "Scrape item",
+        "riven:parse": "Parse scrape results",
+        "riven:download": "Download item",
+        "riven:rank-streams": "Rank streams",
+        "riven:process-media-item": "Process media item"
+    };
+
+    /** `riven:plugin-hook:riven.media-item.index.requested:tvdb` → plugin "tvdb", hook "media-item.index.requested". */
+    function parseQueue(name: string): { plugin: string | null; label: string } {
         const hook = name.match(/^riven:plugin-hook:(?:riven\.)?(.+):([^:]+)$/);
-        if (hook) return `${hook[2]} · ${hook[1]}`;
-        return name.replace(/^riven:/, "");
+        if (hook) return { plugin: hook[2], label: hook[1] };
+        return { plugin: null, label: CORE_LABELS[name] ?? name.replace(/^riven:/, "") };
+    }
+
+    const displayName = (name: string) => {
+        const { plugin, label } = parseQueue(name);
+        return plugin ? `${plugin} · ${label}` : label;
+    };
+
+    const isEmpty = (q: QueueSummary) =>
+        !q.pending && !q.scheduled && !q.running && !q.done && !q.dead;
+
+    const visibleQueues = $derived(showEmpty ? queues : queues.filter((q) => !isEmpty(q)));
+    const coreQueues = $derived(visibleQueues.filter((q) => !parseQueue(q.name).plugin));
+    const pluginGroups = $derived.by(() => {
+        const groups = new Map<string, QueueSummary[]>();
+        for (const q of visibleQueues) {
+            const { plugin } = parseQueue(q.name);
+            if (!plugin) continue;
+            groups.set(plugin, [...(groups.get(plugin) ?? []), q]);
+        }
+        return [...groups.entries()]
+            .sort(([a], [b]) => a.localeCompare(b))
+            .map(([plugin, items]) => ({ plugin, items, totals: sum(items) }));
+    });
+    const totals = $derived(sum(queues));
+
+    function sum(items: QueueSummary[]) {
+        return items.reduce(
+            (t, q) => ({
+                running: t.running + q.running,
+                pending: t.pending + q.pending,
+                scheduled: t.scheduled + q.scheduled,
+                done: t.done + q.done,
+                dead: t.dead + q.dead
+            }),
+            { running: 0, pending: 0, scheduled: 0, done: 0, dead: 0 }
+        );
     }
 
     /** The bits of a payload worth seeing at a glance, whatever queue it came from. */
@@ -85,8 +147,21 @@
             queues = data.queues;
             if (!selected && queues.length) selected = queues[0].name;
             error = null;
+            connected = true;
         } catch (e) {
             error = e instanceof Error ? e.message : "Failed to load queues";
+            connected = false;
+        }
+    }
+
+    async function loadThroughput() {
+        try {
+            const data = await gqlClient<QueueThroughputResponse>(QUEUE_THROUGHPUT_QUERY, {
+                window: throughputWindow
+            });
+            throughput = data.queueThroughput;
+        } catch (e) {
+            error = e instanceof Error ? e.message : "Failed to load throughput";
         }
     }
 
@@ -125,11 +200,18 @@
         loadJobs();
     });
 
+    $effect(() => {
+        void throughputWindow;
+        loadThroughput();
+    });
+
     onMount(() => {
         loadQueues();
         const interval = window.setInterval(() => {
+            if (paused) return;
             loadQueues();
             loadJobs();
+            loadThroughput();
         }, REFRESH_MS);
         return () => window.clearInterval(interval);
     });
@@ -140,12 +222,28 @@
 </svelte:head>
 
 <PageShell>
-    <div class="flex flex-col gap-1">
-        <h1 class="text-2xl font-semibold">Queues</h1>
-        <p class="text-muted-foreground text-sm">
-            Background jobs, read-only. Refreshes every {REFRESH_MS / 1000}s. Finished jobs are kept
-            for a few hours, dead ones for a day.
-        </p>
+    <div class="flex flex-wrap items-start justify-between gap-3">
+        <div class="flex flex-col gap-1">
+            <h1 class="text-2xl font-semibold">Queues</h1>
+            <p class="text-muted-foreground text-sm">
+                Background jobs that request, scrape, download and post-process your media. Read-only.
+            </p>
+        </div>
+        <div class="flex items-center gap-3 text-sm">
+            <span class="flex items-center gap-2">
+                <span
+                    class={[
+                        "size-2 rounded-full",
+                        !connected ? "bg-red-500" : paused ? "bg-yellow-500" : "bg-emerald-500"
+                    ]}></span>
+                <span class="text-muted-foreground">
+                    {!connected ? "Disconnected" : paused ? "Paused" : "Connected"}
+                </span>
+            </span>
+            <Button size="sm" variant="outline" onclick={() => (paused = !paused)}>
+                {paused ? "Resume updates" : "Pause updates"}
+            </Button>
+        </div>
     </div>
 
     {#if error}
@@ -154,31 +252,118 @@
         </div>
     {/if}
 
-    <div class="grid gap-6 lg:grid-cols-[18rem_1fr]">
-        <div class="flex flex-col gap-1.5">
-            {#each queues as queue (queue.name)}
-                <button
-                    type="button"
-                    onclick={() => pick(queue.name)}
-                    class={[
-                        "rounded-xl border px-3 py-2 text-left transition-colors",
-                        queue.name === selected
-                            ? "border-primary/40 bg-primary/10"
-                            : "border-white/10 bg-white/5 hover:bg-white/10"
-                    ]}>
-                    <div class="truncate text-sm font-medium">{displayName(queue.name)}</div>
-                    <div class="text-muted-foreground mt-1 flex flex-wrap gap-x-3 text-xs">
-                        <span class={queue.running ? "text-sky-400" : ""}>{queue.running} running</span>
-                        <span>{queue.pending} pending</span>
-                        {#if queue.scheduled}<span>{queue.scheduled} scheduled</span>{/if}
-                        {#if queue.dead}<span class="text-red-400">{queue.dead} dead</span>{/if}
-                    </div>
-                </button>
-            {/each}
+    <QueueThroughputCard {throughput} bind:window={throughputWindow} />
+
+    <div class="grid grid-cols-2 gap-6 md:grid-cols-4">
+        {#each [{ label: "Active", value: totals.running, tone: "" }, { label: "Waiting", value: totals.pending, tone: "" }, { label: "Scheduled", value: totals.scheduled, tone: "" }, { label: "Failed", value: totals.dead, tone: totals.dead ? "text-yellow-400" : "" }] as tile (tile.label)}
+            <div class="border-b border-white/10 pb-3">
+                <div class="text-sm font-medium">{tile.label}</div>
+                <div class={["mt-2 text-3xl font-semibold", tile.tone]}>{tile.value.toLocaleString()}</div>
+            </div>
+        {/each}
+    </div>
+
+    <section class="flex flex-col gap-3">
+        <div class="flex items-center justify-between">
+            <h2 class="text-lg font-semibold">All queues</h2>
+            <span class="text-muted-foreground text-sm">{queues.length} queues</span>
+        </div>
+        <div class="flex items-center gap-2 text-sm">
+            <Switch id="show-empty-queues" bind:checked={showEmpty} />
+            <Label for="show-empty-queues" class="font-normal">Show empty queues</Label>
         </div>
 
+        {#snippet counts(c: { running: number; pending: number; scheduled: number; done: number; dead: number })}
+            <Table.Cell class="text-right tabular-nums">{c.running}</Table.Cell>
+            <Table.Cell class="text-right tabular-nums">{c.pending}</Table.Cell>
+            <Table.Cell class="text-right tabular-nums">{c.scheduled}</Table.Cell>
+            <Table.Cell class="text-right tabular-nums">{c.done}</Table.Cell>
+            <Table.Cell class={["text-right tabular-nums", c.dead ? "text-red-400" : ""]}>{c.dead}</Table.Cell>
+        {/snippet}
+
+        {#snippet queueRow(queue: QueueSummary, label: string, indent: boolean)}
+            <Table.Row
+                class={["cursor-pointer", queue.name === selected ? "bg-primary/10" : ""]}
+                onclick={() => pick(queue.name)}>
+                <Table.Cell class={indent ? "pl-10" : ""}>{label}</Table.Cell>
+                {@render counts(queue)}
+            </Table.Row>
+        {/snippet}
+
+        <div class="overflow-x-auto rounded-xl border border-white/10">
+            <Table.Root>
+                <Table.Header>
+                    <Table.Row>
+                        <Table.Head>Queue</Table.Head>
+                        <Table.Head class="text-right">Active</Table.Head>
+                        <Table.Head class="text-right">Waiting</Table.Head>
+                        <Table.Head class="text-right">Scheduled</Table.Head>
+                        <Table.Head class="text-right">Done</Table.Head>
+                        <Table.Head class="text-right">Failed</Table.Head>
+                    </Table.Row>
+                </Table.Header>
+                <Table.Body>
+                    {#if coreQueues.length}
+                        <Table.Row class="bg-white/5 hover:bg-white/5">
+                            <Table.Cell colspan={6} class="text-muted-foreground text-xs uppercase">
+                                Core · {coreQueues.length} queues
+                            </Table.Cell>
+                        </Table.Row>
+                        {#each coreQueues as queue (queue.name)}
+                            {@render queueRow(queue, parseQueue(queue.name).label, false)}
+                        {/each}
+                    {/if}
+                    {#if pluginGroups.length}
+                        <Table.Row class="bg-white/5 hover:bg-white/5">
+                            <Table.Cell colspan={6} class="text-muted-foreground text-xs uppercase">
+                                Plugins · {pluginGroups.length} plugins, {pluginGroups.reduce(
+                                    (n, g) => n + g.items.length,
+                                    0
+                                )} queues
+                            </Table.Cell>
+                        </Table.Row>
+                        {#each pluginGroups as group (group.plugin)}
+                            <Table.Row
+                                class="cursor-pointer"
+                                onclick={() => (expandedPlugins[group.plugin] = !expandedPlugins[group.plugin])}>
+                                <Table.Cell>
+                                    <span class="flex items-center gap-2">
+                                        <ChevronRight
+                                            class={[
+                                                "size-4 transition-transform",
+                                                expandedPlugins[group.plugin] ? "rotate-90" : ""
+                                            ]} />
+                                        <span class="font-medium">{group.plugin}</span>
+                                        <span class="text-muted-foreground text-xs"
+                                            >{group.items.length}
+                                            {group.items.length === 1 ? "queue" : "queues"}</span>
+                                    </span>
+                                </Table.Cell>
+                                {@render counts(group.totals)}
+                            </Table.Row>
+                            {#if expandedPlugins[group.plugin]}
+                                {#each group.items as queue (queue.name)}
+                                    {@render queueRow(queue, parseQueue(queue.name).label, true)}
+                                {/each}
+                            {/if}
+                        {/each}
+                    {/if}
+                    {#if !coreQueues.length && !pluginGroups.length}
+                        <Table.Row>
+                            <Table.Cell colspan={6} class="text-muted-foreground py-8 text-center text-sm">
+                                No queues have any jobs. Turn on “Show empty queues” to list them all.
+                            </Table.Cell>
+                        </Table.Row>
+                    {/if}
+                </Table.Body>
+            </Table.Root>
+        </div>
+    </section>
+
+    <div class="flex flex-col gap-6">
         <div class="flex min-w-0 flex-col gap-4">
             {#if selectedSummary}
+                <h2 class="text-lg font-semibold">Jobs · {displayName(selectedSummary.name)}</h2>
                 <div class="flex flex-wrap items-center gap-2">
                     {#each STATES as option (option.value)}
                         <Button

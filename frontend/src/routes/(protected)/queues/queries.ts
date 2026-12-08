@@ -1,4 +1,9 @@
-import type { QueueJob, QueueJobPage, QueueSummary } from "#lib/gql/schema.js";
+import type {
+	QueueJob,
+	QueueJobPage,
+	QueueSummary,
+	QueueThroughput,
+} from "#lib/gql/schema.js";
 
 export const QUEUES_QUERY = `
     query Queues {
@@ -40,3 +45,16 @@ export const QUEUE_JOBS_QUERY = `
 export type QueuesResponse = { queues: QueueSummary[] };
 export type QueueJobsResponse = { queueJobs: QueueJobPage };
 export type { QueueJob };
+
+export const QUEUE_THROUGHPUT_QUERY = `
+    query QueueThroughput($window: ThroughputWindow!) {
+        queueThroughput(window: $window) {
+            completed
+            failed
+            bucketSeconds
+            recordingSince
+            points { at completed failed }
+        }
+    }
+`;
+export type QueueThroughputResponse = { queueThroughput: QueueThroughput };

@@ -1293,6 +1293,11 @@ export type QueryRoot = {
    * dead, next-to-run first for scheduled, queue order for the rest.
    */
   queueJobs: QueueJobPage;
+  /**
+   * Jobs that completed or failed across every queue, bucketed over a
+   * window. Counted from when this version started recording.
+   */
+  queueThroughput: QueueThroughput;
   /** Every queue with its job counts. */
   queues: Array<QueueSummary>;
   rankSettingsSchema: Scalars['JSON']['output'];
@@ -1433,6 +1438,11 @@ export type QueryRootQueueJobsArgs = {
 };
 
 
+export type QueryRootQueueThroughputArgs = {
+  window: ThroughputWindow;
+};
+
+
 export type QueryRootRatingsArgs = {
   id: Scalars['String']['input'];
   indexer: Scalars['String']['input'];
@@ -1549,6 +1559,20 @@ export type QueueSummary = {
   scheduled: Scalars['Int']['output'];
   /** Workers currently registered on the queue. */
   workers: Scalars['Int']['output'];
+};
+
+/** Jobs that finished across every queue over a window. */
+export type QueueThroughput = {
+  bucketSeconds: Scalars['Int']['output'];
+  completed: Scalars['Int']['output'];
+  /** Jobs that ran out of attempts. */
+  failed: Scalars['Int']['output'];
+  points: Array<ThroughputPoint>;
+  /**
+   * Unix seconds recording began. Earlier history does not exist, so a
+   * window reaching back past this is partly empty.
+   */
+  recordingSince?: Maybe<Scalars['Int']['output']>;
 };
 
 export type RatingScore = {
@@ -1795,6 +1819,21 @@ export type SubtitleTrack = {
   codec?: Maybe<Scalars['String']['output']>;
   language?: Maybe<Scalars['String']['output']>;
 };
+
+export type ThroughputPoint = {
+  /** Unix seconds the bucket starts. */
+  at: Scalars['Int']['output'];
+  completed: Scalars['Int']['output'];
+  failed: Scalars['Int']['output'];
+};
+
+/** How far back a throughput chart looks. */
+export type ThroughputWindow =
+  | 'DAY'
+  | 'FORTNIGHT'
+  | 'HOUR'
+  | 'MONTH'
+  | 'WEEK';
 
 export type TmdbCollectionDetails = {
   backdropPath?: Maybe<Scalars['String']['output']>;

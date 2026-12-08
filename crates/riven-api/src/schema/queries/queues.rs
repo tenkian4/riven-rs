@@ -80,6 +80,90 @@ pub struct QueueJobPage {
     pub jobs: Vec<QueueJob>,
 }
 
+/// How far back a throughput chart looks.
+#[derive(Enum, Copy, Clone, Eq, PartialEq)]
+pub enum ThroughputWindow {
+    Hour,
+    Day,
+    Week,
+    Fortnight,
+    Month,
+}
+
+impl ThroughputWindow {
+    const fn seconds(self) -> i64 {
+        match self {
+            Self::Hour => 3_600,
+            Self::Day => 86_400,
+            Self::Week => 7 * 86_400,
+            Self::Fortnight => 14 * 86_400,
+            Self::Month => 30 * 86_400,
+        }
+    }
+
+    /// Bucket width, chosen so every window draws 48–180 points.
+    const fn bucket_seconds(self) -> i64 {
+        match self {
+            Self::Hour => 300,
+            Self::Day => 1_800,
+            Self::Week => 3_600,
+            Self::Fortnight => 7_200,
+            Self::Month => 14_400,
+        }
+    }
+}
+
+#[derive(SimpleObject)]
+pub struct ThroughputPoint {
+    /// Unix seconds the bucket starts.
+    pub at: i64,
+    pub completed: i64,
+    pub failed: i64,
+}
+
+/// Jobs that finished across every queue over a window.
+#[derive(SimpleObject)]
+pub struct QueueThroughput {
+    pub points: Vec<ThroughputPoint>,
+    pub completed: i64,
+    /// Jobs that ran out of attempts.
+    pub failed: i64,
+    pub bucket_seconds: i64,
+    /// Unix seconds recording began. Earlier history does not exist, so a
+    /// window reaching back past this is partly empty.
+    pub recording_since: Option<i64>,
+}
+
+/// Folds five-minute slot counts into `bucket`-wide buckets covering
+/// `[now - window, now]`, oldest first, with empty buckets included so the
+/// chart's x axis is continuous.
+fn rebucket(
+    slots: &HashMap<i64, (u64, u64)>,
+    now: i64,
+    window: i64,
+    bucket: i64,
+) -> Vec<ThroughputPoint> {
+    let first = (now - window).div_euclid(bucket) * bucket;
+    let last = now.div_euclid(bucket) * bucket;
+    let mut points: Vec<ThroughputPoint> = (0..=((last - first) / bucket))
+        .map(|i| ThroughputPoint {
+            at: first + i * bucket,
+            completed: 0,
+            failed: 0,
+        })
+        .collect();
+    for (&slot, &(completed, failed)) in slots {
+        let Ok(index) = usize::try_from((slot.div_euclid(bucket) * bucket - first) / bucket) else {
+            continue;
+        };
+        if let Some(point) = points.get_mut(index) {
+            point.completed += i64::try_from(completed).unwrap_or(i64::MAX);
+            point.failed += i64::try_from(failed).unwrap_or(i64::MAX);
+        }
+    }
+    points
+}
+
 #[derive(Default)]
 pub struct QueuesQuery;
 
@@ -255,6 +339,35 @@ impl QueuesQuery {
             out.push(summarize(&mut redis, &name).await?);
         }
         Ok(out)
+    }
+
+    /// Jobs that completed or failed across every queue, bucketed over a
+    /// window. Counted from when this version started recording.
+    async fn queue_throughput(
+        &self,
+        ctx: &Context<'_>,
+        window: ThroughputWindow,
+    ) -> Result<QueueThroughput> {
+        require_settings_access(ctx)?;
+        let queue = ctx.data::<Arc<JobQueue>>()?;
+        let mut redis = queue.redis.clone();
+        let now = chrono::Utc::now().timestamp();
+        let slots = riven_queue::throughput::read_slots(&mut redis, now - window.seconds(), now)
+            .await
+            .map_err(redis_err)?;
+        let points = rebucket(&slots, now, window.seconds(), window.bucket_seconds());
+        let completed = points.iter().map(|p| p.completed).sum();
+        let failed = points.iter().map(|p| p.failed).sum();
+        let recording_since = riven_queue::throughput::recording_since(&mut redis)
+            .await
+            .map_err(redis_err)?;
+        Ok(QueueThroughput {
+            points,
+            completed,
+            failed,
+            bucket_seconds: window.bucket_seconds(),
+            recording_since,
+        })
     }
 
     /// One page of a queue's jobs in a given state: newest first for done and
@@ -454,6 +567,38 @@ mod tests {
         assert_eq!(job.locked_by, None);
         assert_eq!(job.result, None);
         assert!(job.payload.is_none());
+    }
+
+    #[test]
+    fn rebucket_sums_slots_and_keeps_empty_buckets() {
+        // Two hours of 30-minute buckets ending at 10:07; slots at 08:05,
+        // 08:20 (same bucket) and 09:35.
+        let now = 1_796_724_450; // 2026-12-08T10:07:30Z
+        let t = |h: i64, m: i64| now - (now % 3600) - 2 * 3600 + h * 3600 + m * 60;
+        let slots = HashMap::from([(t(0, 5), (2, 0)), (t(0, 20), (3, 1)), (t(1, 35), (4, 2))]);
+        let points = rebucket(&slots, now, 2 * 3600, 1800);
+        assert!(points.windows(2).all(|w| w[1].at - w[0].at == 1800));
+        assert_eq!(points.last().map(|p| p.at), Some(now - now % 1800));
+        let at = |h, m| {
+            points
+                .iter()
+                .find(|p| p.at == t(h, m) - t(h, m) % 1800)
+                .unwrap()
+        };
+        assert_eq!((at(0, 5).completed, at(0, 5).failed), (5, 1));
+        assert_eq!((at(1, 35).completed, at(1, 35).failed), (4, 2));
+        assert_eq!(at(1, 5).completed, 0);
+    }
+
+    #[test]
+    fn rebucket_ignores_slots_outside_the_window() {
+        let now = 1_796_724_450;
+        let slots = HashMap::from([(now - 10 * 86_400, (9, 9))]);
+        let points = rebucket(&slots, now, 3600, 300);
+        assert_eq!(
+            points.iter().map(|p| p.completed + p.failed).sum::<i64>(),
+            0
+        );
     }
 
     #[test]

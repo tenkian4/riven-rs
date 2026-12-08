@@ -275,6 +275,7 @@ async fn main() -> Result<()> {
         let queues = job_queue.queue_names();
         riven_queue::prune_queue_history(&mut redis, &queues).await;
     }
+    riven_queue::throughput::spawn_recorder(settings.redis_url.clone(), job_queue.redis.clone());
 
     // Reconcile stored library-profile membership against the current filesystem
     // settings once at boot. Membership is otherwise only written at download

@@ -1246,6 +1246,11 @@ type QueryRoot {
 	"""
 	queues: [QueueSummary!]!
 	"""
+	Jobs that completed or failed across every queue, bucketed over a
+	window. Counted from when this version started recording.
+	"""
+	queueThroughput(window: ThroughputWindow!): QueueThroughput!
+	"""
 	One page of a queue's jobs in a given state: newest first for done and
 	dead, next-to-run first for scheduled, queue order for the rest.
 	"""
@@ -1382,6 +1387,24 @@ type QueueSummary {
 	Workers currently registered on the queue.
 	"""
 	workers: Int!
+}
+
+"""
+Jobs that finished across every queue over a window.
+"""
+type QueueThroughput {
+	points: [ThroughputPoint!]!
+	completed: Int!
+	"""
+	Jobs that ran out of attempts.
+	"""
+	failed: Int!
+	bucketSeconds: Int!
+	"""
+	Unix seconds recording began. Earlier history does not exist, so a
+	window reaching back past this is partly empty.
+	"""
+	recordingSince: Int
 }
 
 type RatingScore {
@@ -1677,6 +1700,26 @@ type SubscriptionRoot {
 type SubtitleTrack {
 	codec: String
 	language: String
+}
+
+type ThroughputPoint {
+	"""
+	Unix seconds the bucket starts.
+	"""
+	at: Int!
+	completed: Int!
+	failed: Int!
+}
+
+"""
+How far back a throughput chart looks.
+"""
+enum ThroughputWindow {
+	HOUR
+	DAY
+	WEEK
+	FORTNIGHT
+	MONTH
 }
 
 type TmdbCollectionDetails {
