@@ -29,7 +29,7 @@ struct Rule {
 /// sign-in, sign-up, reset, passkey assertion, and the two endpoints that
 /// re-check the current password. Paths are matched exactly, so a new route
 /// gets the (safe, looser) default rather than silently inheriting this.
-const STRICT_PATHS: [&str; 8] = [
+const STRICT_PATHS: [&str; 9] = [
     "/sign-in/email",
     "/sign-in/username",
     "/sign-up/email",
@@ -37,6 +37,7 @@ const STRICT_PATHS: [&str; 8] = [
     "/reset-password",
     "/passkey/verify-authentication",
     "/change-password",
+    "/set-password",
     "/delete-user",
 ];
 
@@ -155,6 +156,7 @@ mod tests {
     fn credential_endpoints_are_strict_and_everything_else_is_not() {
         assert_eq!(rule_for("/sign-in/email").max, STRICT.max);
         assert_eq!(rule_for("/reset-password").max, STRICT.max);
+        assert_eq!(rule_for("/set-password").max, STRICT.max);
         assert_eq!(rule_for("/passkey/verify-authentication").max, STRICT.max);
         // A route not in the table must not accidentally inherit the strict
         // budget — `/get-session` is polled on every page load.

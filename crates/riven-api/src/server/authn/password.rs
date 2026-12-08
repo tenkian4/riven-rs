@@ -340,6 +340,53 @@ pub(super) async fn change_password(
 }
 
 #[derive(Deserialize)]
+pub(super) struct SetPassword {
+    new_password: String,
+}
+
+/// Gives a password to an account that has none: one created through Plex,
+/// OIDC or a passkey, which has no credential row to verify against and so
+/// can neither use `change-password` nor confirm its own deletion.
+///
+/// There is no existing secret to re-check, so the session is the only proof.
+/// To keep a stolen cookie from quietly adding a lasting password, every
+/// other session is revoked once the password is set: the account's real owner
+/// is signed out everywhere else and notices, rather than the thief keeping a
+/// way in that outlives the cookie. An account that already has a password is
+/// refused — that is `change-password`, which does check the old one.
+pub(super) async fn set_password(
+    State(state): State<ApiState>,
+    headers: HeaderMap,
+    Json(body): Json<SetPassword>,
+) -> ApiResult<Json<serde_json::Value>> {
+    let auth = &state.auth;
+    let (user, current_session) = require_user(auth, &headers).await?;
+    validate_password(&body.new_password)?;
+
+    if credential_account(&auth.db, &user.id).await?.is_some() {
+        return Err(ApiError::bad_request(
+            "This account already has a password; use change password instead",
+        ));
+    }
+
+    let hash = auth
+        .hasher
+        .hash(&body.new_password)
+        .await
+        .map_err(|error| ApiError::internal("Password hashing failed", error))?;
+    insert_credential_account(&auth.db, &user.id, hash).await?;
+
+    session::Entity::delete_many()
+        .filter(session::Column::UserId.eq(&user.id))
+        .filter(session::Column::Id.ne(&current_session.id))
+        .exec(&auth.db)
+        .await?;
+    tracing::info!(user_id = %user.id, "password set on an account that had none");
+
+    Ok(Json(json!({ "status": true })))
+}
+
+#[derive(Deserialize)]
 pub(super) struct RequestPasswordReset {
     email: String,
 }

@@ -23,6 +23,19 @@ export const passwordChangeSchema = z
 
 export type PasswordChangeSchema = z.infer<typeof passwordChangeSchema>;
 
+/** For an account that has no password yet, so there is no old one to confirm. */
+export const setPasswordSchema = z
+	.object({
+		newPassword: z
+			.string()
+			.min(8, "Your password must have 8 characters or more."),
+		confirmNewPassword: z.string(),
+	})
+	.refine((data) => data.newPassword === data.confirmNewPassword, {
+		error: "New password and confirmation do not match.",
+		path: ["confirmNewPassword"],
+	});
+
 /** The password confirms the change; accounts without one leave it blank. */
 export const emailChangeSchema = z.object({
 	newEmail: z.email("Invalid email address"),

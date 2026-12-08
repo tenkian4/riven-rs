@@ -102,6 +102,7 @@ pub fn router() -> axum::Router<ApiState> {
         .route("/sign-up/email", post(password::sign_up))
         .route("/sign-out", post(account::sign_out))
         .route("/change-password", post(password::change_password))
+        .route("/set-password", post(password::set_password))
         .route("/request-password-reset", post(password::request_password_reset))
         .route("/reset-password", post(password::reset_password))
         .route("/change-email", post(account::change_email))

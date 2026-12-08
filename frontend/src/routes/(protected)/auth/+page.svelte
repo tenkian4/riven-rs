@@ -1,7 +1,7 @@
 <script lang="ts">
     import type { PageProps } from "./$types";
     import { authClient } from "#lib/auth-client.js";
-    import { goto } from "$app/navigation";
+    import { goto, invalidateAll } from "$app/navigation";
     import { resolve } from "$app/paths";
     import { Button } from "#lib/components/ui/button/index.js";
     import { Badge } from "#lib/components/ui/badge/index.js";
@@ -11,6 +11,7 @@
     import * as Avatar from "#lib/components/ui/avatar/index.js";
     import Passkeys from "#lib/components/auth/passkeys.svelte";
     import PasswordChangeForm from "#lib/components/auth/password-change-form.svelte";
+    import SetPasswordForm from "#lib/components/auth/set-password-form.svelte";
     import EmailChangeForm from "#lib/components/auth/email-change-form.svelte";
     import AccountLinks from "#lib/components/auth/account-links.svelte";
     import UpdateUserForm from "#lib/components/auth/update-user-form.svelte";
@@ -26,8 +27,8 @@
 
     /**
      * Every riven account has a `credential` row unless it was created purely
-     * through Plex, and there is no `/set-password` endpoint to recover from
-     * that — so the password form is hidden rather than replaced.
+     * through Plex, OIDC or a passkey. Those get the set-password form instead of
+     * the change-password one, until they have a password.
      */
     const hasCredentialProvider = $derived(
         data.accounts.some((account) => account.provider_id === "credential")
@@ -120,6 +121,12 @@
                             is untouched. This cannot be undone.
                         </AlertDialog.Description>
                     </AlertDialog.Header>
+                    {#if !hasCredentialProvider}
+                        <p class="text-muted-foreground text-sm">
+                            This account has no password yet. Close this and set one first, then
+                            delete the account.
+                        </p>
+                    {/if}
                     <div class="space-y-2">
                         <Label for="deletePassword">Confirm with your password</Label>
                         <Input
@@ -144,6 +151,8 @@
     <div>
         {#if hasCredentialProvider}
             <PasswordChangeForm />
+        {:else}
+            <SetPasswordForm onset={() => invalidateAll()} />
         {/if}
         <EmailChangeForm />
 

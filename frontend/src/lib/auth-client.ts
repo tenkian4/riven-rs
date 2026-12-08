@@ -266,6 +266,17 @@ export const authClient = {
 		});
 	},
 
+	/**
+	 * Gives a password to an account that has none (Plex / OIDC / passkey only).
+	 * The backend signs out every other session when it succeeds.
+	 */
+	setPassword(body: { new_password: string }) {
+		return call<{ status: boolean }>("/set-password", {
+			method: "POST",
+			body,
+		});
+	},
+
 	/** `current_password` may be omitted only by accounts that have none. */
 	changeEmail(body: { new_email: string; current_password?: string }) {
 		return call<{ status: boolean }>("/change-email", { method: "POST", body });
