@@ -18,6 +18,8 @@
     import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
     import RefreshCw from "@lucide/svelte/icons/refresh-cw";
     import Search from "@lucide/svelte/icons/search";
+    import ChevronLeft from "@lucide/svelte/icons/chevron-left";
+    import ChevronRight from "@lucide/svelte/icons/chevron-right";
 
     interface Props {
         episodes: EpisodeSummary[];
@@ -29,6 +31,8 @@
         onDeleteFilesystemEntry: (id: number, label: string) => void | Promise<void>;
         onBlacklistFilesystemEntry: (id: number, label: string) => void | Promise<void>;
         onItemActionSuccess?: () => void | Promise<void>;
+        /** Mirrors the open episode into the URL. `push` is true when opening from closed. */
+        onSelectEpisode?: (episodeNumber: number | null, push: boolean) => void;
         /** The show's own riven item id / external (TMDB or TVDB) id — manual
          * scrape resolves the episode target itself, so these are the show's
          * identity, not any particular episode's. */
@@ -46,6 +50,7 @@
         onDeleteFilesystemEntry,
         onBlacklistFilesystemEntry,
         onItemActionSuccess,
+        onSelectEpisode,
         showItemId = null,
         showExternalId = ""
     }: Props = $props();
@@ -70,7 +75,19 @@
 
     function setEpisodeOpen(episodeNumber: number | null | undefined, open: boolean) {
         if (episodeNumber == null) return;
+        // A sheet closing because we just switched to its neighbour must not wipe
+        // the neighbour's URL: only the episode that is currently open may close.
+        if (!open && openEpisodeNumber !== episodeNumber) return;
+        const wasClosed = openEpisodeNumber === null;
         openEpisodeNumber = open ? episodeNumber : null;
+        onSelectEpisode?.(openEpisodeNumber, open && wasClosed);
+    }
+
+    /** Jump straight to a neighbouring episode without closing and reopening. */
+    function goToEpisode(episodeNumber: number | null | undefined) {
+        if (episodeNumber == null) return;
+        openEpisodeNumber = episodeNumber;
+        onSelectEpisode?.(episodeNumber, false);
     }
 
     function getFsLabel(
@@ -107,6 +124,38 @@
             {/if}
         {/snippet}
     </LandscapeCard>
+{/snippet}
+
+{#snippet episodeNav(episode: EpisodeSummary[][number])}
+    {const index = $derived(selectedEpisodes.findIndex((e) => e.id === episode.id))}
+    {const previous = $derived(index > 0 ? selectedEpisodes[index - 1] : undefined)}
+    {const next = $derived(
+        index >= 0 && index < selectedEpisodes.length - 1 ? selectedEpisodes[index + 1] : undefined
+    )}
+    {#if previous || next}
+        <nav aria-label="Episodes" class="mt-3 flex items-center justify-between gap-2">
+            {#if previous}
+                <button
+                    type="button"
+                    onclick={() => goToEpisode(previous.number)}
+                    class="text-muted-foreground hover:text-foreground flex min-w-0 items-center gap-1 text-xs transition-colors">
+                    <ChevronLeft class="h-3.5 w-3.5 shrink-0" />
+                    <span class="truncate">{previous.number}. {previous.name}</span>
+                </button>
+            {:else}
+                <span></span>
+            {/if}
+            {#if next}
+                <button
+                    type="button"
+                    onclick={() => goToEpisode(next.number)}
+                    class="text-muted-foreground hover:text-foreground flex min-w-0 items-center gap-1 text-xs transition-colors">
+                    <span class="truncate">{next.number}. {next.name}</span>
+                    <ChevronRight class="h-3.5 w-3.5 shrink-0" />
+                </button>
+            {/if}
+        </nav>
+    {/if}
 {/snippet}
 
 {#snippet episodeMetadata(
@@ -476,6 +525,7 @@
                                 S{episode.seasonNumber}E{episode.number} - {episode.name}
                             </Drawer.Title>
                             {@render episodeMetadata(episode, rivenEpisode)}
+                            {@render episodeNav(episode)}
                         </Drawer.Header>
                         {@render episodeBody(episode, detailedEpisode)}
                     </div>
@@ -497,6 +547,7 @@
                             S{episode.seasonNumber}E{episode.number} - {episode.name}
                         </Sheet.Title>
                         {@render episodeMetadata(episode, rivenEpisode)}
+                        {@render episodeNav(episode)}
                     </Sheet.Header>
                     {@render episodeBody(episode, detailedEpisode)}
                 </Sheet.Content>

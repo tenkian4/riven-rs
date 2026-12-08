@@ -1,5 +1,6 @@
 <script lang="ts">
     import { page } from "$app/state";
+    import { pushState, replaceState } from "$app/navigation";
     import type { PageProps } from "./$types";
     import type { MediaDetails, TmdbListItem } from "#lib/gql/schema.js";
     import { formatBytes } from "#lib/helpers.js";
@@ -171,6 +172,29 @@
     }
 
     let selectedSeason = $derived<string | undefined>(getInitialSeason());
+
+    /**
+     * Mirror the picked season / opened episode into the URL (shallow routing, so
+     * the page's load doesn't re-run) — links stay shareable and survive a refresh.
+     * Opening an episode pushes an entry so Back closes it; everything else replaces.
+     */
+    function updateQuery(changes: Record<string, string | null>, push = false) {
+        const url = new URL(page.url.href);
+        for (const [key, value] of Object.entries(changes)) {
+            if (value === null) url.searchParams.delete(key);
+            else url.searchParams.set(key, value);
+        }
+        if (push) pushState(url, page.state);
+        else replaceState(url, page.state);
+    }
+
+    function selectSeason(season: string | undefined) {
+        updateQuery({ season: season ?? null, episode: null });
+    }
+
+    function selectEpisode(episode: number | null, push: boolean) {
+        updateQuery({ episode: episode === null ? null : String(episode) }, push);
+    }
     const selectedEpisode = $derived<string | undefined>(getInitialEpisode());
     let selectedMovieVersionIdx = $derived.by(() => {
         data;
@@ -1150,7 +1174,7 @@
                             {selectedSeason}
                             stateBySeasonNumber={rivenSeasonsByNumber}
                             {episodeCountBySeasonNumber}
-                            onSelectSeason={(season) => (selectedSeason = season)} />
+                            onSelectSeason={selectSeason} />
                     </section>
                 {/if}
 
@@ -1169,6 +1193,7 @@
                             onDeleteFilesystemEntry={deleteFilesystemEntry}
                             onBlacklistFilesystemEntry={blacklistFilesystemEntry}
                             onItemActionSuccess={hydrateInitialState}
+                            onSelectEpisode={selectEpisode}
                             showItemId={rivenId ? rivenId.toString() : null}
                             showExternalId={data.mediaDetails?.details?.id?.toString() ?? ""} />
                     </section>
