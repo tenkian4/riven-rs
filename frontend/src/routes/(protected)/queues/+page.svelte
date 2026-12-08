@@ -165,6 +165,68 @@
         return fallback;
     }
 
+    // Share of the pane area the Result gets; the Payload gets the rest. Dragged
+    // from the grip between them, and remembered like the dialog size.
+    const SPLIT_KEY = "riven.queues.jobDialogSplit";
+    const SPLIT_DEFAULT = 2 / 3;
+    const SPLIT_MIN = 0.15;
+    const SPLIT_MAX = 0.85;
+    let split = $state(loadSplit());
+    let panes = $state<HTMLElement | null>(null);
+
+    function loadSplit() {
+        if (typeof localStorage === "undefined") return SPLIT_DEFAULT;
+        const saved = Number(localStorage.getItem(SPLIT_KEY));
+        return Number.isFinite(saved) && saved >= SPLIT_MIN && saved <= SPLIT_MAX
+            ? saved
+            : SPLIT_DEFAULT;
+    }
+
+    function saveSplit() {
+        try {
+            localStorage.setItem(SPLIT_KEY, String(split));
+        } catch {
+            // Storage unavailable: the split just won't persist.
+        }
+    }
+
+    function startSplit(event: PointerEvent) {
+        if (!panes) return;
+        event.preventDefault();
+        const grip = event.currentTarget as HTMLElement;
+        grip.setPointerCapture(event.pointerId);
+        const bounds = panes.getBoundingClientRect();
+
+        const move = (e: PointerEvent) => {
+            split = clamp((e.clientY - bounds.top) / bounds.height, SPLIT_MIN, SPLIT_MAX);
+        };
+        const end = () => {
+            grip.removeEventListener("pointermove", move);
+            grip.removeEventListener("pointerup", end);
+            grip.removeEventListener("pointercancel", end);
+            saveSplit();
+        };
+        grip.addEventListener("pointermove", move);
+        grip.addEventListener("pointerup", end);
+        grip.addEventListener("pointercancel", end);
+    }
+
+    function splitKey(event: KeyboardEvent) {
+        const step = event.shiftKey ? 0.15 : 0.05;
+        if (event.key === "ArrowUp") split = clamp(split - step, SPLIT_MIN, SPLIT_MAX);
+        else if (event.key === "ArrowDown") split = clamp(split + step, SPLIT_MIN, SPLIT_MAX);
+        else if (event.key === "Home") split = SPLIT_MIN;
+        else if (event.key === "End") split = SPLIT_MAX;
+        else return;
+        event.preventDefault();
+        saveSplit();
+    }
+
+    function resetSplit() {
+        split = SPLIT_DEFAULT;
+        saveSplit();
+    }
+
     const clamp = (value: number, min: number, max: number) =>
         Math.min(Math.max(value, min), Math.max(min, max));
 
@@ -575,15 +637,29 @@
                     <dd>{new Date(openJob.doneAt * 1000).toLocaleString()}</dd>
                 {/if}
             </dl>
-            {#if openJob.result}
-                <div class="flex min-h-20 flex-[2] flex-col gap-1">
-                    <p class="text-muted-foreground shrink-0 text-xs uppercase">Result</p>
-                    <pre class="{SCROLL_PANE} min-h-0 flex-1">{pretty(openJob.result)}</pre>
+            <div bind:this={panes} class="flex min-h-0 flex-1 flex-col">
+                {#if openJob.result}
+                    <div class="flex min-h-0 flex-col gap-1" style="flex: {split} 1 0%">
+                        <p class="text-muted-foreground shrink-0 text-xs uppercase">Result</p>
+                        <pre class="{SCROLL_PANE} min-h-0 flex-1">{pretty(openJob.result)}</pre>
+                    </div>
+                    <button
+                        type="button"
+                        aria-label="Resize result and payload panes. Arrow keys adjust, double-click resets."
+                        class="text-muted-foreground hover:text-foreground group my-0.5 flex h-3 shrink-0 cursor-row-resize touch-none items-center justify-center"
+                        onpointerdown={startSplit}
+                        onkeydown={splitKey}
+                        ondblclick={resetSplit}>
+                        <span
+                            class="bg-border group-hover:bg-foreground/40 group-focus-visible:bg-foreground/60 h-1 w-12 rounded-full transition-colors"></span>
+                    </button>
+                {/if}
+                <div
+                    class="flex min-h-0 flex-col gap-1"
+                    style="flex: {openJob.result ? 1 - split : 1} 1 0%">
+                    <p class="text-muted-foreground shrink-0 text-xs uppercase">Payload</p>
+                    <pre class="{SCROLL_PANE} min-h-0 flex-1">{pretty(openJob.payload)}</pre>
                 </div>
-            {/if}
-            <div class="flex min-h-20 flex-1 flex-col gap-1">
-                <p class="text-muted-foreground shrink-0 text-xs uppercase">Payload</p>
-                <pre class="{SCROLL_PANE} min-h-0 flex-1">{pretty(openJob.payload)}</pre>
             </div>
             <button
                 type="button"
