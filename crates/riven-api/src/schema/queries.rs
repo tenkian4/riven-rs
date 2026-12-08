@@ -4,6 +4,7 @@ mod blacklist;
 mod diagnostics;
 mod external_ids;
 mod indexer_stats;
+mod insights;
 pub(crate) mod logs;
 mod media;
 mod queues;
@@ -22,6 +23,7 @@ pub use blacklist::{BlacklistQuery, StreamSource};
 pub use diagnostics::DiagnosticsQuery;
 pub use external_ids::CoreExternalIdsQuery;
 pub use indexer_stats::IndexerStatsQuery;
+pub use insights::InsightsQuery;
 pub use logs::LogsQuery;
 pub use media::MediaQuery;
 pub use queues::QueuesQuery;
@@ -52,4 +54,5 @@ pub struct CoreQuery(
     BlacklistQuery,
     ActivityQuery,
     DiagnosticsQuery,
+    InsightsQuery,
 );

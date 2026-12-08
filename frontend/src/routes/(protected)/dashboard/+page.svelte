@@ -14,6 +14,11 @@
     import UsenetActivityCard from "#lib/components/dashboard/usenet-activity-card.svelte";
     import UsenetHealthCard from "#lib/components/dashboard/usenet-health-card.svelte";
     import IndexerStatsCard from "#lib/components/dashboard/indexer-stats-card.svelte";
+    import NeedsAttentionCard from "#lib/components/dashboard/needs-attention-card.svelte";
+    import DownloadsPerDayCard from "#lib/components/dashboard/downloads-per-day-card.svelte";
+    import StorageCard from "#lib/components/dashboard/storage-card.svelte";
+    import QualityCard from "#lib/components/dashboard/quality-card.svelte";
+    import TimeToAvailableCard from "#lib/components/dashboard/time-to-available-card.svelte";
     import type {
         ActivePlaybackSession,
         DebridUserInfo,
@@ -23,11 +28,13 @@
         ACTIVE_PLAYBACK_QUERY,
         EMPTY_TITLE_SUMMARY,
         INDEXER_STATS_QUERY,
+        INSIGHTS_QUERY,
         STATS_QUERY,
         USENET_HEALTH_QUERY,
         type ActivePlaybackResult,
         type DashboardStats,
         type IndexerStatsResult,
+        type InsightsResult,
         type ServiceStatuses,
         type UsenetHealthResult
     } from "./queries";
@@ -47,6 +54,7 @@
         usenetTraffic: null
     });
     let indexerStats = $state.raw<IndexerStats[]>([]);
+    let insights = $state.raw<InsightsResult["libraryInsights"] | null>(null);
 
     let serviceStatuses = $state.raw<ServiceStatuses | null>(null);
     const kpiCards = $derived.by(() => [
@@ -88,6 +96,9 @@
         });
         Promise.resolve(data.downloaderServices).then((services) => {
             if (!cancelled) downloaderServices = services ?? [];
+        });
+        Promise.resolve(data.insights).then((result) => {
+            if (!cancelled && result) insights = result;
         });
         Promise.resolve(data.indexerStats).then((rows) => {
             if (!cancelled) indexerStats = rows ?? [];
@@ -131,6 +142,12 @@
                         usenetTraffic: health.usenetTraffic ?? null
                     };
                 }
+            } catch {
+                // keep the last snapshot
+            }
+            try {
+                const result = await gqlClient<InsightsResult>(INSIGHTS_QUERY);
+                if (!cancelled) insights = result.libraryInsights;
             } catch {
                 // keep the last snapshot
             }
@@ -186,6 +203,11 @@
         {/each}
     </section>
 
+    <NeedsAttentionCard attention={insights?.needsAttention} />
+    <DownloadsPerDayCard downloads={insights?.downloads ?? []} />
+    <TimeToAvailableCard tta={insights?.timeToAvailable} />
+    <StorageCard storage={insights?.storage} />
+    <QualityCard quality={insights?.quality} />
     <ActivityCard activity={statistics?.activity ?? {}} />
     <LibraryChartsCard stats={statistics?.stats} />
     <ProviderSplitCard data={statistics?.providerBreakdown ?? []} />

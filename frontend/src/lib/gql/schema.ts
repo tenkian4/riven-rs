@@ -117,6 +117,14 @@ export type AudioTrack = {
   language?: Maybe<Scalars['String']['output']>;
 };
 
+/** A profile whose files are partly below its upgrade cutoff. */
+export type BelowCutoff = {
+  below: Scalars['Int']['output'];
+  cutoff: Scalars['String']['output'];
+  files: Scalars['Int']['output'];
+  profile: Scalars['String']['output'];
+};
+
 /**
  * One release and everything it is blacklisted for (under the query's filter).
  * A season pack blacklisted for nine episodes is one of these.
@@ -275,6 +283,13 @@ export type ContentRating =
   | 'TV_PG'
   | 'TV_Y'
   | 'TV_Y7';
+
+export type DailyDownload = {
+  day: Scalars['NaiveDate']['output'];
+  files: Scalars['Int']['output'];
+  /** `usenet`, or the debrid store's name. */
+  source: Scalars['String']['output'];
+};
 
 export type DebridUserInfo = {
   cooldownUntil?: Maybe<Scalars['String']['output']>;
@@ -526,6 +541,20 @@ export type ItemsPage = {
   page: Scalars['Int']['output'];
   totalItems: Scalars['Int']['output'];
   totalPages: Scalars['Int']['output'];
+};
+
+export type LabelTotal = {
+  bytes: Scalars['Int']['output'];
+  files: Scalars['Int']['output'];
+  label: Scalars['String']['output'];
+};
+
+export type LibraryInsights = {
+  downloads: Array<DailyDownload>;
+  needsAttention: NeedsAttention;
+  quality: QualityInsights;
+  storage: StorageInsights;
+  timeToAvailable: TimeToAvailable;
 };
 
 export type LibraryStats = {
@@ -1291,6 +1320,12 @@ export type MutationStatusText =
   | 'NOT_FOUND'
   | 'OK';
 
+export type NeedsAttention = {
+  items: Array<StuckItem>;
+  /** Every wanted, released item with no file that is failed or stuck. */
+  total: Scalars['Int']['output'];
+};
+
 /** Live health of one configured NNTP provider. */
 export type NntpProviderHealth = {
   /** Open sockets currently servicing a fetch. */
@@ -1383,6 +1418,14 @@ export type ProviderBreakdown = {
   provider: Scalars['String']['output'];
 };
 
+export type QualityInsights = {
+  /** One entry per profile that has an upgrade cutoff. */
+  belowCutoff: Array<BelowCutoff>;
+  hdr: Array<LabelTotal>;
+  resolutions: Array<LabelTotal>;
+  sources: Array<LabelTotal>;
+};
+
 export type QueryRoot = {
   /** Get active playback sessions from configured media-server plugins. */
   activePlaybackSessions: Array<ActivePlaybackSession>;
@@ -1450,6 +1493,8 @@ export type QueryRoot = {
    * newest download and leaves out items with nothing downloaded.
    */
   items: ItemsPage;
+  /** Everything the dashboard's insight panels show, in one round trip. */
+  libraryInsights: LibraryInsights;
   logs: Array<LogEntry>;
   mediaItemFullByTmdb?: Maybe<MediaItemFull>;
   mediaItemFullByTvdb?: Maybe<MediaItemFull>;
@@ -2054,10 +2099,44 @@ export type SpokenLanguage = {
   name?: Maybe<Scalars['String']['output']>;
 };
 
+export type StorageInsights = {
+  biggestTitles: Array<TitleSize>;
+  byProfile: Array<LabelTotal>;
+  byResolution: Array<LabelTotal>;
+  growth: Array<StoragePoint>;
+  totalBytes: Scalars['Int']['output'];
+  totalFiles: Scalars['Int']['output'];
+};
+
+export type StoragePoint = {
+  addedBytes: Scalars['Int']['output'];
+  /** Library size at the end of that week, from the files' creation dates. */
+  cumulativeBytes: Scalars['Int']['output'];
+  week: Scalars['NaiveDate']['output'];
+};
+
 /** Where a release comes from. */
 export type StreamSource =
   | 'TORRENT'
   | 'USENET';
+
+export type StuckItem = {
+  /** `S01E02` for an episode. */
+  episodeTag?: Maybe<Scalars['String']['output']>;
+  itemType: Scalars['String']['output'];
+  /** `movie` or `show`, with the ids its page is addressed by. */
+  linkType: Scalars['String']['output'];
+  mediaItemId: Scalars['Int']['output'];
+  /** Why it hasn't downloaded, in one line. */
+  reason: Scalars['String']['output'];
+  severity: DiagnosisSeverity;
+  state: Scalars['String']['output'];
+  /** The movie, or the show an episode belongs to. */
+  title: Scalars['String']['output'];
+  tmdbId?: Maybe<Scalars['String']['output']>;
+  tvdbId?: Maybe<Scalars['String']['output']>;
+  waitingHours: Scalars['Float']['output'];
+};
 
 export type SubscriptionRoot = {
   /** Fires when a media item transitions to the completed state. */
@@ -2116,6 +2195,21 @@ export type ThroughputWindow =
   | 'HOUR'
   | 'MONTH'
   | 'WEEK';
+
+export type TimeToAvailable = {
+  /** New items whose first file arrived in the last 30 days. */
+  items: Scalars['Int']['output'];
+  medianHours?: Maybe<Scalars['Float']['output']>;
+  p90Hours?: Maybe<Scalars['Float']['output']>;
+};
+
+export type TitleSize = {
+  bytes: Scalars['Int']['output'];
+  files: Scalars['Int']['output'];
+  itemType: Scalars['String']['output'];
+  mediaItemId: Scalars['Int']['output'];
+  title: Scalars['String']['output'];
+};
 
 export type TmdbCollectionDetails = {
   backdropPath?: Maybe<Scalars['String']['output']>;

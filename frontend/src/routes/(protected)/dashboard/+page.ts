@@ -6,6 +6,7 @@ import {
 	DEBRID_ACCOUNT_INFO_QUERY,
 	EMPTY_TITLE_SUMMARY,
 	INDEXER_STATS_QUERY,
+	INSIGHTS_QUERY,
 	SERVICE_STATUS_QUERY,
 	STATS_QUERY,
 	USENET_HEALTH_QUERY,
@@ -13,6 +14,7 @@ import {
 	type DashboardStats,
 	type DebridAccountInfoResult,
 	type IndexerStatsResult,
+	type InsightsResult,
 	type ServiceStatusResult,
 	type ServiceStatuses,
 	type UsenetHealthResult,
@@ -83,7 +85,15 @@ export const load = (async ({ depends }) => {
 		)
 		.catch((): ServiceStatuses | null => null);
 
+	const insights = gqlClient<InsightsResult>(INSIGHTS_QUERY, {})
+		.then((data) => data.libraryInsights)
+		.catch((err): InsightsResult["libraryInsights"] | null => {
+			logger.error("Failed to fetch dashboard insights:", err);
+			return null;
+		});
+
 	return {
+		insights,
 		statistics,
 		activePlaybackSessions,
 		downloaderServices,

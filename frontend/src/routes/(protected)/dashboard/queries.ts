@@ -1,5 +1,6 @@
 import type {
 	ActivePlaybackSession,
+	LibraryInsights,
 	DebridUserInfo,
 	IndexerStats,
 	LibraryStats,
@@ -201,6 +202,50 @@ export const DEBRID_ACCOUNT_INFO_QUERY = `
         }
     }
 `;
+
+// The insight panels: downloads per day, storage, quality mix, time to
+// available and stuck items. Loaded and refreshed apart from the cheap stats so
+// the heavier aggregates never delay the headline numbers.
+export const INSIGHTS_QUERY = `
+    query DashboardInsights {
+        libraryInsights {
+            downloads { day source files }
+            storage {
+                totalBytes
+                totalFiles
+                byResolution { label files bytes }
+                byProfile { label files bytes }
+                biggestTitles { mediaItemId title itemType files bytes }
+                growth { week cumulativeBytes addedBytes }
+            }
+            quality {
+                resolutions { label files bytes }
+                sources { label files bytes }
+                hdr { label files bytes }
+                belowCutoff { profile cutoff below files }
+            }
+            timeToAvailable { items medianHours p90Hours }
+            needsAttention {
+                total
+                items {
+                    mediaItemId
+                    title
+                    itemType
+                    episodeTag
+                    linkType
+                    tmdbId
+                    tvdbId
+                    state
+                    waitingHours
+                    severity
+                    reason
+                }
+            }
+        }
+    }
+`;
+
+export type InsightsResult = { libraryInsights: LibraryInsights };
 
 export type DebridAccountInfoResult = { debridAccountInfo: DebridUserInfo[] };
 

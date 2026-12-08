@@ -112,6 +112,16 @@ type AudioTrack {
 }
 
 """
+A profile whose files are partly below its upgrade cutoff.
+"""
+type BelowCutoff {
+	profile: String!
+	cutoff: String!
+	below: Int!
+	files: Int!
+}
+
+"""
 One release and everything it is blacklisted for (under the query's filter).
 A season pack blacklisted for nine episodes is one of these.
 """
@@ -312,6 +322,15 @@ enum ContentRating {
 	TV_PG
 	TV_14
 	TV_MA
+}
+
+type DailyDownload {
+	day: NaiveDate!
+	"""
+	`usenet`, or the debrid store's name.
+	"""
+	source: String!
+	files: Int!
 }
 
 """
@@ -605,6 +624,20 @@ type ItemsPage {
 A scalar that can represent any JSON value.
 """
 scalar JSON
+
+type LabelTotal {
+	label: String!
+	files: Int!
+	bytes: Int!
+}
+
+type LibraryInsights {
+	downloads: [DailyDownload!]!
+	storage: StorageInsights!
+	quality: QualityInsights!
+	timeToAvailable: TimeToAvailable!
+	needsAttention: NeedsAttention!
+}
 
 type LibraryStats {
 	totalMovies: Int!
@@ -1248,6 +1281,14 @@ Format: %Y-%m-%d
 """
 scalar NaiveDate
 
+type NeedsAttention {
+	"""
+	Every wanted, released item with no file that is failed or stuck.
+	"""
+	total: Int!
+	items: [StuckItem!]!
+}
+
 """
 Live health of one configured NNTP provider.
 """
@@ -1354,6 +1395,16 @@ type ProductionCompany {
 type ProviderBreakdown {
 	provider: String!
 	count: Int!
+}
+
+type QualityInsights {
+	resolutions: [LabelTotal!]!
+	sources: [LabelTotal!]!
+	hdr: [LabelTotal!]!
+	"""
+	One entry per profile that has an upgrade cutoff.
+	"""
+	belowCutoff: [BelowCutoff!]!
 }
 
 type QueryRoot {
@@ -1521,6 +1572,10 @@ type QueryRoot {
 	Why an item hasn't downloaded. `null` if there is no such item.
 	"""
 	whyNotFound(mediaItemId: Int!): WhyNotFound
+	"""
+	Everything the dashboard's insight panels show, in one round trip.
+	"""
+	libraryInsights: LibraryInsights!
 	stats: LibraryStats!
 	"""
 	Get completed-item activity counts grouped by date (past year).
@@ -1932,12 +1987,56 @@ type SpokenLanguage {
 	name: String
 }
 
+type StorageInsights {
+	totalBytes: Int!
+	totalFiles: Int!
+	byResolution: [LabelTotal!]!
+	byProfile: [LabelTotal!]!
+	biggestTitles: [TitleSize!]!
+	growth: [StoragePoint!]!
+}
+
+type StoragePoint {
+	week: NaiveDate!
+	"""
+	Library size at the end of that week, from the files' creation dates.
+	"""
+	cumulativeBytes: Int!
+	addedBytes: Int!
+}
+
 """
 Where a release comes from.
 """
 enum StreamSource {
 	USENET
 	TORRENT
+}
+
+type StuckItem {
+	mediaItemId: Int!
+	"""
+	The movie, or the show an episode belongs to.
+	"""
+	title: String!
+	itemType: String!
+	"""
+	`S01E02` for an episode.
+	"""
+	episodeTag: String
+	"""
+	`movie` or `show`, with the ids its page is addressed by.
+	"""
+	linkType: String!
+	tmdbId: String
+	tvdbId: String
+	state: String!
+	waitingHours: Float!
+	severity: DiagnosisSeverity!
+	"""
+	Why it hasn't downloaded, in one line.
+	"""
+	reason: String!
 }
 
 type SubscriptionRoot {
@@ -2009,6 +2108,23 @@ enum ThroughputWindow {
 	WEEK
 	FORTNIGHT
 	MONTH
+}
+
+type TimeToAvailable {
+	"""
+	New items whose first file arrived in the last 30 days.
+	"""
+	items: Int!
+	medianHours: Float
+	p90Hours: Float
+}
+
+type TitleSize {
+	mediaItemId: Int!
+	title: String!
+	itemType: String!
+	files: Int!
+	bytes: Int!
 }
 
 type TmdbCollectionDetails {
