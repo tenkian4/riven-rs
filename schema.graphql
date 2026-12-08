@@ -2112,7 +2112,7 @@ enum ThroughputWindow {
 
 type TimeToAvailable {
 	"""
-	New items whose first file arrived in the last 30 days.
+	Items added in the last 30 days that have a file.
 	"""
 	items: Int!
 	medianHours: Float
