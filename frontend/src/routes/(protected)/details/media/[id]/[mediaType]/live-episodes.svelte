@@ -22,6 +22,7 @@
     import LayoutGrid from "@lucide/svelte/icons/layout-grid";
     import List from "@lucide/svelte/icons/list";
     import PanelRight from "@lucide/svelte/icons/panel-right";
+    import Hint from "#lib/components/hint.svelte";
     import * as Table from "#lib/components/ui/table/index.js";
     import ChevronLeft from "@lucide/svelte/icons/chevron-left";
     import ChevronRight from "@lucide/svelte/icons/chevron-right";
@@ -199,40 +200,46 @@
             <StatusBadge class="text-xs" state={rivenEpisode.state} />
         {/if}
         {#if episode.number != null && showExternalId}
-            <ItemManualScrape
-                size="sm"
-                variant="secondary"
-                class="border-border text-muted-foreground hover:bg-muted hover:text-foreground border bg-transparent px-2"
-                title={episode.name}
-                itemId={showItemId}
-                externalId={showExternalId}
-                mediaType="tv"
-                seasonNumber={episode.seasonNumber}
-                episodeNumber={episode.number}>
-                <Search class="h-3.5 w-3.5" />
-            </ItemManualScrape>
+            <Hint label="Manual scrape — search indexers for this episode and pick a release yourself">
+                <ItemManualScrape
+                    size="sm"
+                    variant="secondary"
+                    class="border-border text-muted-foreground hover:bg-muted hover:text-foreground border bg-transparent px-2"
+                    title={episode.name}
+                    itemId={showItemId}
+                    externalId={showExternalId}
+                    mediaType="tv"
+                    seasonNumber={episode.seasonNumber}
+                    episodeNumber={episode.number}>
+                    <Search class="h-3.5 w-3.5" />
+                </ItemManualScrape>
+            </Hint>
         {/if}
         {#if rivenEpisode?.id != null}
-            <ItemAction
-                kind="reset"
-                size="sm"
-                variant="secondary"
-                class="border-border text-muted-foreground hover:bg-muted hover:text-foreground border bg-transparent px-2"
-                title={episode.name}
-                ids={[rivenEpisode.id.toString()]}
-                onSuccess={onItemActionSuccess}>
-                <RotateCcw class="h-3.5 w-3.5" />
-            </ItemAction>
-            <ItemAction
-                kind="retry"
-                size="sm"
-                variant="secondary"
-                class="border-border text-muted-foreground hover:bg-muted hover:text-foreground border bg-transparent px-2"
-                title={episode.name}
-                ids={[rivenEpisode.id.toString()]}
-                onSuccess={onItemActionSuccess}>
-                <RefreshCw class="h-3.5 w-3.5" />
-            </ItemAction>
+            <Hint label="Reset — wipe this episode’s files and results and start over from scratch">
+                <ItemAction
+                    kind="reset"
+                    size="sm"
+                    variant="secondary"
+                    class="border-border text-muted-foreground hover:bg-muted hover:text-foreground border bg-transparent px-2"
+                    title={episode.name}
+                    ids={[rivenEpisode.id.toString()]}
+                    onSuccess={onItemActionSuccess}>
+                    <RotateCcw class="h-3.5 w-3.5" />
+                </ItemAction>
+            </Hint>
+            <Hint label="Retry — run this episode through the pipeline again (re-scrape and re-download)">
+                <ItemAction
+                    kind="retry"
+                    size="sm"
+                    variant="secondary"
+                    class="border-border text-muted-foreground hover:bg-muted hover:text-foreground border bg-transparent px-2"
+                    title={episode.name}
+                    ids={[rivenEpisode.id.toString()]}
+                    onSuccess={onItemActionSuccess}>
+                    <RefreshCw class="h-3.5 w-3.5" />
+                </ItemAction>
+            </Hint>
         {/if}
     </div>
 {/snippet}
@@ -586,34 +593,36 @@
 
 <div class="mb-3 flex justify-end">
     <div class="bg-muted/40 inline-flex rounded-md border p-0.5">
-        <button
-            type="button"
-            aria-pressed={view === "grid"}
-            aria-label="Grid view"
-            title="Grid view"
-            onclick={() => setView("grid")}
-            class={cn(
-                "rounded px-2 py-1 transition-colors",
-                view === "grid"
-                    ? "bg-background text-foreground shadow-sm"
-                    : "text-muted-foreground hover:text-foreground"
-            )}>
-            <LayoutGrid class="h-4 w-4" />
-        </button>
-        <button
-            type="button"
-            aria-pressed={view === "list"}
-            aria-label="List view"
-            title="List view"
-            onclick={() => setView("list")}
-            class={cn(
-                "rounded px-2 py-1 transition-colors",
-                view === "list"
-                    ? "bg-background text-foreground shadow-sm"
-                    : "text-muted-foreground hover:text-foreground"
-            )}>
-            <List class="h-4 w-4" />
-        </button>
+        <Hint label="Grid view — episodes as cards">
+            <button
+                type="button"
+                aria-pressed={view === "grid"}
+                aria-label="Grid view"
+                onclick={() => setView("grid")}
+                class={cn(
+                    "rounded px-2 py-1 transition-colors",
+                    view === "grid"
+                        ? "bg-background text-foreground shadow-sm"
+                        : "text-muted-foreground hover:text-foreground"
+                )}>
+                <LayoutGrid class="h-4 w-4" />
+            </button>
+        </Hint>
+        <Hint label="List view — episodes as a table with more detail">
+            <button
+                type="button"
+                aria-pressed={view === "list"}
+                aria-label="List view"
+                onclick={() => setView("list")}
+                class={cn(
+                    "rounded px-2 py-1 transition-colors",
+                    view === "list"
+                        ? "bg-background text-foreground shadow-sm"
+                        : "text-muted-foreground hover:text-foreground"
+                )}>
+                <List class="h-4 w-4" />
+            </button>
+        </Hint>
     </div>
 </div>
 
@@ -716,49 +725,56 @@
                         </Table.Cell>
                         <Table.Cell class="px-2 md:px-4">
                             <div class="flex flex-wrap items-center justify-end gap-1 md:gap-1.5">
-                                <button
-                                    type="button"
-                                    title="Details"
-                                    aria-label="Details for {episode.name}"
-                                    onclick={() => setEpisodeOpen(episode.number, true)}
-                                    class="border-border text-muted-foreground hover:bg-muted hover:text-foreground rounded-md border px-2 py-1.5 transition-colors">
-                                    <PanelRight class="h-3.5 w-3.5" />
-                                </button>
+                                <Hint label="Details — open this episode’s panel with file info, versions and actions">
+                                    <button
+                                        type="button"
+                                        aria-label="Details for {episode.name}"
+                                        onclick={() => setEpisodeOpen(episode.number, true)}
+                                        class="border-border text-muted-foreground hover:bg-muted hover:text-foreground rounded-md border px-2 py-1.5 transition-colors">
+                                        <PanelRight class="h-3.5 w-3.5" />
+                                    </button>
+                                </Hint>
                                 {#if episode.number != null && showExternalId}
-                                    <ItemManualScrape
-                                        size="sm"
-                                        variant="secondary"
-                                        class="border-border text-muted-foreground hover:bg-muted hover:text-foreground border bg-transparent px-2"
-                                        title={episode.name}
-                                        itemId={showItemId}
-                                        externalId={showExternalId}
-                                        mediaType="tv"
-                                        seasonNumber={episode.seasonNumber}
-                                        episodeNumber={episode.number}>
-                                        <Search class="h-3.5 w-3.5" />
-                                    </ItemManualScrape>
+                                    <Hint label="Manual scrape — search indexers for this episode and pick a release yourself">
+                                        <ItemManualScrape
+                                            size="sm"
+                                            variant="secondary"
+                                            class="border-border text-muted-foreground hover:bg-muted hover:text-foreground border bg-transparent px-2"
+                                            title={episode.name}
+                                            itemId={showItemId}
+                                            externalId={showExternalId}
+                                            mediaType="tv"
+                                            seasonNumber={episode.seasonNumber}
+                                            episodeNumber={episode.number}>
+                                            <Search class="h-3.5 w-3.5" />
+                                        </ItemManualScrape>
+                                    </Hint>
                                 {/if}
                                 {#if rivenEpisode?.id != null}
-                                    <ItemAction
-                                        kind="reset"
-                                        size="sm"
-                                        variant="secondary"
-                                        class="border-border text-muted-foreground hover:bg-muted hover:text-foreground border bg-transparent px-2"
-                                        title={episode.name}
-                                        ids={[rivenEpisode.id.toString()]}
-                                        onSuccess={onItemActionSuccess}>
-                                        <RotateCcw class="h-3.5 w-3.5" />
-                                    </ItemAction>
-                                    <ItemAction
-                                        kind="retry"
-                                        size="sm"
-                                        variant="secondary"
-                                        class="border-border text-muted-foreground hover:bg-muted hover:text-foreground border bg-transparent px-2"
-                                        title={episode.name}
-                                        ids={[rivenEpisode.id.toString()]}
-                                        onSuccess={onItemActionSuccess}>
-                                        <RefreshCw class="h-3.5 w-3.5" />
-                                    </ItemAction>
+                                    <Hint label="Reset — wipe this episode’s files and results and start over from scratch">
+                                        <ItemAction
+                                            kind="reset"
+                                            size="sm"
+                                            variant="secondary"
+                                            class="border-border text-muted-foreground hover:bg-muted hover:text-foreground border bg-transparent px-2"
+                                            title={episode.name}
+                                            ids={[rivenEpisode.id.toString()]}
+                                            onSuccess={onItemActionSuccess}>
+                                            <RotateCcw class="h-3.5 w-3.5" />
+                                        </ItemAction>
+                                    </Hint>
+                                    <Hint label="Retry — run this episode through the pipeline again (re-scrape and re-download)">
+                                        <ItemAction
+                                            kind="retry"
+                                            size="sm"
+                                            variant="secondary"
+                                            class="border-border text-muted-foreground hover:bg-muted hover:text-foreground border bg-transparent px-2"
+                                            title={episode.name}
+                                            ids={[rivenEpisode.id.toString()]}
+                                            onSuccess={onItemActionSuccess}>
+                                            <RefreshCw class="h-3.5 w-3.5" />
+                                        </ItemAction>
+                                    </Hint>
                                 {/if}
                             </div>
                         </Table.Cell>
