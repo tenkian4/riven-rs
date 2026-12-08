@@ -15,7 +15,16 @@
     import ListChecks from "@lucide/svelte/icons/list-checks";
     import * as Select from "#lib/components/ui/select/index.js";
     import { ItemStore } from "#lib/stores/library-items.svelte.js";
-    import { resetItems, retryItems, removeItems } from "#lib/services/library-mutations.js";
+    import {
+        resetItems,
+        retryItems,
+        removeItems,
+        setItemsPaused
+    } from "#lib/services/library-mutations.js";
+    import { can } from "#lib/permissions.js";
+    import * as AlertDialog from "#lib/components/ui/alert-dialog/index.js";
+    import Pause from "@lucide/svelte/icons/pause";
+    import Play from "@lucide/svelte/icons/play";
     import * as Pagination from "#lib/components/ui/pagination/index.js";
     import Loading2Circle from "@lucide/svelte/icons/loader-2";
     import { toast } from "svelte-sonner";
@@ -27,6 +36,7 @@
     import { gqlClient } from "#lib/graphql-client.js";
     import {
         ITEMS_QUERY,
+        ITEM_IDS_QUERY,
         itemsQueryVariables,
         transformItems,
         type GqlItemsPage,
@@ -55,7 +65,100 @@
     let actionInProgress = $state(false);
     let formElement: HTMLFormElement;
 
+    // Each action is gated on its own capability, as the API gates it; the
+    // selection UI appears only if the caller can do at least one of them.
+    const canReset = $derived(can(page.data.permissions, "RESET_ITEMS"));
+    const canRetry = $derived(can(page.data.permissions, "RETRY_ITEMS"));
+    const canPause = $derived(can(page.data.permissions, "PAUSE_ITEMS"));
+    const canDelete = $derived(can(page.data.permissions, "DELETE_ITEMS"));
+    const canSelect = $derived(canReset || canRetry || canPause || canDelete);
+
+    // Ids of the items on this page, and whether every one is selected.
+    const pageIds = $derived(
+        liveItems.map((item) => item.rivenId).filter((id): id is number => id != null)
+    );
+    const pageSelected = $derived(pageIds.length > 0 && pageIds.every((id) => itemsStore.has(id)));
+    // Offer "select all N" once this page is ticked and more items match the filter.
+    const canSelectAllMatching = $derived(pageSelected && liveTotalItems > itemsStore.count);
+    let selectingAll = $state(false);
+
+    function togglePage() {
+        if (pageSelected) itemsStore.removeMany(pageIds);
+        else itemsStore.addMany(pageIds);
+    }
+
+    /** Select every item matching the current filters, across all pages. */
+    async function selectAllMatching() {
+        selectingAll = true;
+        try {
+            const { types, search: text, states } = itemsQueryVariables(formData);
+            const result = await gqlClient<{ itemIds: number[] }>(ITEM_IDS_QUERY, {
+                types,
+                search: text,
+                states
+            });
+            itemsStore.addMany(result.itemIds);
+            if (result.itemIds.length < liveTotalItems) {
+                toast.info(
+                    `Selected the first ${result.itemIds.length.toLocaleString()} of ${liveTotalItems.toLocaleString()} matching items.`
+                );
+            }
+        } catch (e) {
+            toast.error(e instanceof Error ? e.message : "Couldn't select every matching item");
+        } finally {
+            selectingAll = false;
+        }
+    }
+
+    // Reset and Remove are confirmed first: they change a lot at once and Remove
+    // can't be undone. Retry and Pause are harmless to repeat.
+    let pendingAction = $state<"reset" | "remove" | null>(null);
+
+    /** Run one bulk action on the selection, then clear it and refresh the list. */
+    async function perform(run: (ids: number[]) => Promise<string>) {
+        actionInProgress = true;
+        try {
+            toast.success(await run(itemsStore.items));
+            itemsStore.clear();
+            await refreshLiveLibrary();
+        } catch (e) {
+            if (e instanceof Error) toast.error(`Error: ${e.message}`);
+            else toast.error("An unknown error occurred");
+        } finally {
+            actionInProgress = false;
+            pendingAction = null;
+        }
+    }
+
+    const doReset = () =>
+        perform(async (ids) => {
+            const count = await resetItems(ids);
+            return count > 0 ? `Reset ${count.toLocaleString()} items` : "No matching items were reset";
+        });
+    const doRetry = () =>
+        perform(async (ids) => {
+            const count = await retryItems(ids);
+            return count > 0
+                ? `Marked ${count.toLocaleString()} items for retry`
+                : "No matching items were marked for retry";
+        });
+    const doPause = (paused: boolean) =>
+        perform(async (ids) => {
+            const count = await setItemsPaused(ids, paused);
+            return count > 0
+                ? `${paused ? "Paused" : "Resumed"} ${count.toLocaleString()} items`
+                : `No matching items were ${paused ? "paused" : "resumed"}`;
+        });
+    const doRemove = () =>
+        perform(async (ids) => {
+            await removeItems(ids);
+            return `Removed ${ids.length.toLocaleString()} items`;
+        });
+
     function search() {
+        // A new filter shows different items: don't carry the old selection over,
+        // or an action could reach items that are no longer on screen.
+        itemsStore.clear();
         const url = new URL(page.url.href);
 
         if (formData.search) {
@@ -175,6 +278,16 @@
                     <span class="h-px w-8 bg-zinc-800"></span>
                     <span class="text-primary font-mono text-sm"
                         >{liveTotalItems.toLocaleString()} items</span>
+                    {#if canSelect && liveTotalItems > 0}
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            class="h-7 rounded-lg px-2 text-xs text-zinc-400 hover:bg-white/10 hover:text-white"
+                            onclick={togglePage}>
+                            <ListChecks class="mr-1 h-3.5 w-3.5" />
+                            {pageSelected ? "Deselect page" : "Select page"}
+                        </Button>
+                    {/if}
                 </div>
             </div>
 
@@ -262,7 +375,7 @@
                             data={item}
                             indexer={item.indexer}
                             type={item.type}
-                            isSelectable
+                            isSelectable={canSelect}
                             selectStore={itemsStore}
                             class="aspect-2/3 w-full" />
                     </div>
@@ -345,10 +458,23 @@
                 class="fixed bottom-8 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-3xl border border-white/10 bg-zinc-900/80 p-2 pl-4 shadow-2xl backdrop-blur-xl">
                 <div class="mr-4 flex items-center gap-3">
                     <div
-                        class="bg-primary/20 text-primary flex h-8 w-8 items-center justify-center rounded-xl text-sm font-bold">
-                        {itemsStore.count}
+                        class="bg-primary/20 text-primary flex h-8 min-w-8 items-center justify-center rounded-xl px-2 text-sm font-bold">
+                        {itemsStore.count.toLocaleString()}
                     </div>
                     <span class="text-sm font-medium text-zinc-300">Selected</span>
+                    {#if canSelectAllMatching}
+                        <button
+                            type="button"
+                            disabled={selectingAll}
+                            onclick={selectAllMatching}
+                            class="text-primary text-sm underline disabled:opacity-60">
+                            {#if selectingAll}
+                                Selecting…
+                            {:else}
+                                Select all {liveTotalItems.toLocaleString()} matching
+                            {/if}
+                        </button>
+                    {/if}
                 </div>
 
                 <div class="mx-1 h-8 w-px bg-white/10"></div>
@@ -357,7 +483,7 @@
                     {#snippet actionButton(
                         label: string,
                         icon: { component: Component },
-                        onClick: () => Promise<void>,
+                        onClick: () => unknown,
                         variant: "default" | "destructive" = "default"
                     )}
                         <Button
@@ -380,64 +506,29 @@
                         </Button>
                     {/snippet}
 
-                    <!-- Actions -->
-                    {@render actionButton("Reset", { component: ListChecks }, async () => {
-                        actionInProgress = true;
-                        try {
-                            const count = await resetItems(itemsStore.items);
-                            if (count > 0) {
-                                toast.success(`Reset ${count} items`);
-                            } else {
-                                toast.info("No matching items were reset");
-                            }
-                            itemsStore.clear();
-                            await refreshLiveLibrary();
-                        } catch (e) {
-                            if (e instanceof Error) toast.error(`Error: ${e.message}`);
-                            else toast.error("An unknown error occurred");
-                        } finally {
-                            actionInProgress = false;
-                        }
-                    })}
-
-                    {@render actionButton("Retry", { component: Loading2Circle }, async () => {
-                        actionInProgress = true;
-                        try {
-                            const count = await retryItems(itemsStore.items);
-                            if (count > 0) {
-                                toast.success(`Marked ${count} items for retry`);
-                            } else {
-                                toast.info("No matching items were marked for retry");
-                            }
-                            itemsStore.clear();
-                            await refreshLiveLibrary();
-                        } catch (e) {
-                            if (e instanceof Error) toast.error(`Error: ${e.message}`);
-                            else toast.error("An unknown error occurred");
-                        } finally {
-                            actionInProgress = false;
-                        }
-                    })}
-
-                    {@render actionButton(
-                        "Remove",
-                        { component: Trash },
-                        async () => {
-                            actionInProgress = true;
-                            try {
-                                await removeItems(itemsStore.items);
-                                toast.success(`Removed ${itemsStore.count} items`);
-                                itemsStore.clear();
-                                await refreshLiveLibrary();
-                            } catch (e) {
-                                if (e instanceof Error) toast.error(`Error: ${e.message}`);
-                                else toast.error("An unknown error occurred");
-                            } finally {
-                                actionInProgress = false;
-                            }
-                        },
-                        "destructive"
-                    )}
+                    <!-- Actions, each shown only if the caller may do it -->
+                    {#if canReset}
+                        {@render actionButton("Reset", { component: ListChecks }, () => {
+                            pendingAction = "reset";
+                        })}
+                    {/if}
+                    {#if canRetry}
+                        {@render actionButton("Retry", { component: Loading2Circle }, doRetry)}
+                    {/if}
+                    {#if canPause}
+                        {@render actionButton("Pause", { component: Pause }, () => doPause(true))}
+                        {@render actionButton("Resume", { component: Play }, () => doPause(false))}
+                    {/if}
+                    {#if canDelete}
+                        {@render actionButton(
+                            "Remove",
+                            { component: Trash },
+                            () => {
+                                pendingAction = "remove";
+                            },
+                            "destructive"
+                        )}
+                    {/if}
 
                     <div class="mx-1 h-8 w-px bg-white/10"></div>
 
@@ -453,6 +544,46 @@
         {/if}
     </div>
 </PageShell>
+
+<AlertDialog.Root
+    open={pendingAction !== null}
+    onOpenChange={(isOpen) => {
+        if (!isOpen && !actionInProgress) pendingAction = null;
+    }}>
+    <AlertDialog.Content>
+        <AlertDialog.Header>
+            <AlertDialog.Title>
+                {pendingAction === "remove" ? "Remove" : "Reset"}
+                {itemsStore.count.toLocaleString()}
+                {itemsStore.count === 1 ? "item" : "items"}?
+            </AlertDialog.Title>
+            <AlertDialog.Description>
+                {#if pendingAction === "remove"}
+                    They are deleted from Riven, and would have to be requested again. This can't
+                    be undone.
+                {:else}
+                    They go back to Indexed and are searched for again from scratch.
+                {/if}
+            </AlertDialog.Description>
+        </AlertDialog.Header>
+        <AlertDialog.Footer>
+            <AlertDialog.Cancel disabled={actionInProgress}>Cancel</AlertDialog.Cancel>
+            <AlertDialog.Action
+                disabled={actionInProgress}
+                class={pendingAction === "remove"
+                    ? "bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                    : ""}
+                onclick={(event: MouseEvent) => {
+                    // Keep the dialog open until the action finishes.
+                    event.preventDefault();
+                    if (pendingAction === "remove") doRemove();
+                    else doReset();
+                }}>
+                {pendingAction === "remove" ? "Remove" : "Reset"}
+            </AlertDialog.Action>
+        </AlertDialog.Footer>
+    </AlertDialog.Content>
+</AlertDialog.Root>
 
 <style>
     .fill-mode-backwards {

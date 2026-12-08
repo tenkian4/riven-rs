@@ -689,6 +689,40 @@ pub async fn list_items_paginated(
     )
 }
 
+/// The most ids [`list_item_ids_filtered`] returns, so one request can't ask for
+/// an unbounded list. Far above any realistic library page selection.
+pub const MAX_ITEM_IDS: i64 = 50_000;
+
+/// The id of every item [`list_items_paginated`] would list across all its
+/// pages for these filters — what "select all N matching" in the library needs
+/// before it hands the ids to reset/retry/pause/remove. Capped at
+/// [`MAX_ITEM_IDS`]; compare its length to [`count_items_filtered`] to tell.
+pub async fn list_item_ids_filtered(
+    types: Option<Vec<MediaItemType>>,
+    search: Option<String>,
+    states: Option<Vec<MediaItemState>>,
+) -> Result<Vec<i64>> {
+    #[derive(FromQueryResult)]
+    struct IdRow {
+        id: i64,
+    }
+    let (filters, values) = item_filters(types.as_deref(), search.as_deref(), states.as_deref());
+    let sql = format!(
+        "SELECT media_items.id AS id FROM media_items WHERE 1=1{filters} \
+         ORDER BY media_items.id LIMIT {MAX_ITEM_IDS}"
+    );
+    Ok(IdRow::find_by_statement(Statement::from_sql_and_values(
+        DbBackend::Postgres,
+        sql,
+        values,
+    ))
+    .all(orm())
+    .await?
+    .into_iter()
+    .map(|row| row.id)
+    .collect())
+}
+
 pub async fn count_items_filtered(
     types: Option<Vec<MediaItemType>>,
     search: Option<String>,

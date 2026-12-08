@@ -66,6 +66,13 @@ export const ITEMS_QUERY = `
     }
 `;
 
+/** The id of every item the library would list across all its pages. */
+export const ITEM_IDS_QUERY = `
+    query ItemIds($types: [MediaItemType!], $search: String, $states: [MediaItemState!]) {
+        itemIds(types: $types, search: $search, states: $states)
+    }
+`;
+
 const SORTS = ["title_asc", "title_desc", "date_asc", "date_desc"];
 
 export type LibrarySearch = {

@@ -1360,6 +1360,14 @@ export type QueryRoot = {
    */
   instanceStatus: InstanceStatus;
   /**
+   * The id of every item `items` would list across all its pages for the same
+   * `types` / `search` / `states` — what the library's "select all N matching"
+   * feeds to the bulk reset, retry, pause and remove mutations. At most 50,000
+   * (`repo::MAX_ITEM_IDS`); compare its length with `items.totalItems` to see
+   * whether it was cut short.
+   */
+  itemIds: Array<Scalars['Int']['output']>;
+  /**
    * `sort` is one of `date_desc` (default), `date_asc`, `title_asc`,
    * `title_desc` or `downloaded_desc` — the last orders by each item's
    * newest download and leaves out items with nothing downloaded.
@@ -1510,6 +1518,13 @@ export type QueryRootCalendarArgs = {
 
 export type QueryRootCompanyDetailsArgs = {
   id: Scalars['Int']['input'];
+};
+
+
+export type QueryRootItemIdsArgs = {
+  search?: InputMaybe<Scalars['String']['input']>;
+  states?: InputMaybe<Array<MediaItemState>>;
+  types?: InputMaybe<Array<MediaItemType>>;
 };
 
 

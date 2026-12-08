@@ -19,6 +19,16 @@ export class ItemStore {
 		return id != null && this.#selectedItems.has(id);
 	}
 
+	/** Select every id in `ids` (already-selected ones stay selected). */
+	addMany(ids: readonly number[]) {
+		for (const id of ids) this.#selectedItems.add(id);
+	}
+
+	/** Deselect every id in `ids`. */
+	removeMany(ids: readonly number[]) {
+		for (const id of ids) this.#selectedItems.delete(id);
+	}
+
 	toggle(id: number | null | undefined) {
 		if (id == null) return;
 
