@@ -9,6 +9,7 @@
     import { isMobile } from "#lib/stores/global.svelte.js";
     import type { EpisodeSummary } from "#lib/gql/schema.js";
     import type { MediaMetadata, Maybe } from "#lib/gql/schema.js";
+    import { cn } from "#lib/utils.js";
     import { formatBytes } from "#lib/helpers.js";
     import {
         getFilesystemEntryLabel,
@@ -18,6 +19,10 @@
     import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
     import RefreshCw from "@lucide/svelte/icons/refresh-cw";
     import Search from "@lucide/svelte/icons/search";
+    import LayoutGrid from "@lucide/svelte/icons/layout-grid";
+    import List from "@lucide/svelte/icons/list";
+    import PanelRight from "@lucide/svelte/icons/panel-right";
+    import * as Table from "#lib/components/ui/table/index.js";
     import ChevronLeft from "@lucide/svelte/icons/chevron-left";
     import ChevronRight from "@lucide/svelte/icons/chevron-right";
 
@@ -62,6 +67,25 @@
     const selectedEpisodes = $derived.by(() =>
         episodes.filter((episode) => episode.seasonNumber?.toString() === selectedSeason)
     );
+
+    // Grid ("boxes") or list (table) — remembered in the browser.
+    type EpisodeView = "grid" | "list";
+    const VIEW_KEY = "riven.episodes.view";
+    let view = $state<EpisodeView>(loadView());
+
+    function loadView(): EpisodeView {
+        if (typeof localStorage === "undefined") return "grid";
+        return localStorage.getItem(VIEW_KEY) === "list" ? "list" : "grid";
+    }
+
+    function setView(next: EpisodeView) {
+        view = next;
+        try {
+            localStorage.setItem(VIEW_KEY, next);
+        } catch {
+            // Storage unavailable: the choice just won't persist.
+        }
+    }
 
     let selectedVersionIdxByEpisode = $state<Record<number, number>>({});
 
@@ -505,53 +529,244 @@
     </div>
 {/snippet}
 
-<div class="grid grid-cols-1 gap-4 md:grid-cols-2 md:gap-6 xl:grid-cols-3 2xl:grid-cols-4">
-    {#each selectedEpisodes as episode (episode.id)}
-        {const rivenEpisode = $derived(stateByEpisodeNumber.get(episode.number ?? 0))}
-        {const detailedEpisode = $derived(detailsByEpisodeNumber.get(episode.number ?? 0))}
-
-        {#if isMobile.current}
-            <Drawer.Root
-                direction="bottom"
-                open={openEpisodeNumber === episode.number}
-                onOpenChange={(open) => setEpisodeOpen(episode.number, open)}>
+{#snippet episodePanel(
+    episode: EpisodeSummary[][number],
+    rivenEpisode: GqlEpisodeFull | undefined,
+    detailedEpisode: GqlEpisodeFull | undefined,
+    withTrigger: boolean
+)}
+    {#if isMobile.current}
+        <Drawer.Root
+            direction="bottom"
+            open={openEpisodeNumber === episode.number}
+            onOpenChange={(open) => setEpisodeOpen(episode.number, open)}>
+            {#if withTrigger}
                 <Drawer.Trigger class="group w-full text-left">
                     {@render episodeTrigger(episode, rivenEpisode)}
                 </Drawer.Trigger>
-                <Drawer.Content class="max-h-[85vh] overflow-hidden outline-none">
-                    <div class="mx-auto flex w-full min-h-0 max-w-4xl flex-1 flex-col px-4 pb-6 md:px-6">
-                        <Drawer.Header class="shrink-0 px-0 pt-2 pb-0 text-left">
-                            <Drawer.Title class="text-2xl font-bold tracking-tight">
-                                S{episode.seasonNumber}E{episode.number} - {episode.name}
-                            </Drawer.Title>
-                            {@render episodeMetadata(episode, rivenEpisode)}
-                            {@render episodeNav(episode)}
-                        </Drawer.Header>
-                        {@render episodeBody(episode, detailedEpisode)}
-                    </div>
-                </Drawer.Content>
-            </Drawer.Root>
-        {:else}
-            <Sheet.Root
-                open={openEpisodeNumber === episode.number}
-                onOpenChange={(open: boolean) => setEpisodeOpen(episode.number, open)}>
+            {/if}
+            <Drawer.Content class="max-h-[85vh] overflow-hidden outline-none">
+                <div class="mx-auto flex w-full min-h-0 max-w-4xl flex-1 flex-col px-4 pb-6 md:px-6">
+                    <Drawer.Header class="shrink-0 px-0 pt-2 pb-0 text-left">
+                        <Drawer.Title class="text-2xl font-bold tracking-tight">
+                            S{episode.seasonNumber}E{episode.number} - {episode.name}
+                        </Drawer.Title>
+                        {@render episodeMetadata(episode, rivenEpisode)}
+                        {@render episodeNav(episode)}
+                    </Drawer.Header>
+                    {@render episodeBody(episode, detailedEpisode)}
+                </div>
+            </Drawer.Content>
+        </Drawer.Root>
+    {:else}
+        <Sheet.Root
+            open={openEpisodeNumber === episode.number}
+            onOpenChange={(open: boolean) => setEpisodeOpen(episode.number, open)}>
+            {#if withTrigger}
                 <Sheet.Trigger class="group w-full text-left">
                     {@render episodeTrigger(episode, rivenEpisode)}
                 </Sheet.Trigger>
-                <Sheet.Content
-                    side="right"
-                    style="width: min(calc(100vw - 1rem), 46rem); max-width: min(calc(100vw - 1rem), 46rem);"
-                    class="data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[side=right]:data-[state=open]:slide-in-from-right-10 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[side=right]:data-[state=closed]:slide-out-to-right-10 flex h-full w-full max-w-[min(100vw-1rem,46rem)] flex-col overflow-hidden border-l border-white/10 bg-zinc-950/95 backdrop-blur-2xl duration-300 ease-out">
-                    <Sheet.Header class="px-6 pt-6">
-                        <Sheet.Title class="text-2xl font-bold tracking-tight">
-                            S{episode.seasonNumber}E{episode.number} - {episode.name}
-                        </Sheet.Title>
-                        {@render episodeMetadata(episode, rivenEpisode)}
-                        {@render episodeNav(episode)}
-                    </Sheet.Header>
-                    {@render episodeBody(episode, detailedEpisode)}
-                </Sheet.Content>
-            </Sheet.Root>
-        {/if}
-    {/each}
+            {/if}
+            <Sheet.Content
+                side="right"
+                style="width: min(calc(100vw - 1rem), 46rem); max-width: min(calc(100vw - 1rem), 46rem);"
+                class="data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[side=right]:data-[state=open]:slide-in-from-right-10 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[side=right]:data-[state=closed]:slide-out-to-right-10 flex h-full w-full max-w-[min(100vw-1rem,46rem)] flex-col overflow-hidden border-l border-white/10 bg-zinc-950/95 backdrop-blur-2xl duration-300 ease-out">
+                <Sheet.Header class="px-6 pt-6">
+                    <Sheet.Title class="text-2xl font-bold tracking-tight">
+                        S{episode.seasonNumber}E{episode.number} - {episode.name}
+                    </Sheet.Title>
+                    {@render episodeMetadata(episode, rivenEpisode)}
+                    {@render episodeNav(episode)}
+                </Sheet.Header>
+                {@render episodeBody(episode, detailedEpisode)}
+            </Sheet.Content>
+        </Sheet.Root>
+    {/if}
+{/snippet}
+
+<div class="mb-3 flex justify-end">
+    <div class="bg-muted/40 inline-flex rounded-md border p-0.5">
+        <button
+            type="button"
+            aria-pressed={view === "grid"}
+            aria-label="Grid view"
+            title="Grid view"
+            onclick={() => setView("grid")}
+            class={cn(
+                "rounded px-2 py-1 transition-colors",
+                view === "grid"
+                    ? "bg-background text-foreground shadow-sm"
+                    : "text-muted-foreground hover:text-foreground"
+            )}>
+            <LayoutGrid class="h-4 w-4" />
+        </button>
+        <button
+            type="button"
+            aria-pressed={view === "list"}
+            aria-label="List view"
+            title="List view"
+            onclick={() => setView("list")}
+            class={cn(
+                "rounded px-2 py-1 transition-colors",
+                view === "list"
+                    ? "bg-background text-foreground shadow-sm"
+                    : "text-muted-foreground hover:text-foreground"
+            )}>
+            <List class="h-4 w-4" />
+        </button>
+    </div>
 </div>
+
+{#if view === "grid"}
+    <div class="grid grid-cols-1 gap-4 md:grid-cols-2 md:gap-6 xl:grid-cols-3 2xl:grid-cols-4">
+        {#each selectedEpisodes as episode (episode.id)}
+            {const rivenEpisode = $derived(stateByEpisodeNumber.get(episode.number ?? 0))}
+            {const detailedEpisode = $derived(detailsByEpisodeNumber.get(episode.number ?? 0))}
+            {@render episodePanel(episode, rivenEpisode, detailedEpisode, true)}
+        {/each}
+    </div>
+{:else}
+    <div class="overflow-x-auto rounded-lg border">
+        <Table.Root>
+            <Table.Header>
+                <Table.Row>
+                    <Table.Head class="w-10 px-2 md:w-12 md:px-4">#</Table.Head>
+                    <Table.Head>Title</Table.Head>
+                    <Table.Head class="hidden whitespace-nowrap md:table-cell">Aired</Table.Head>
+                    <Table.Head class="hidden whitespace-nowrap md:table-cell">Runtime</Table.Head>
+                    <Table.Head class="hidden md:table-cell">Status</Table.Head>
+                    <Table.Head class="hidden lg:table-cell">File</Table.Head>
+                    <Table.Head class="px-2 text-right md:px-4">Actions</Table.Head>
+                </Table.Row>
+            </Table.Header>
+            <Table.Body>
+                {#each selectedEpisodes as episode (episode.id)}
+                    {const rivenEpisode = $derived(stateByEpisodeNumber.get(episode.number ?? 0))}
+                    {const detailedEpisode = $derived(detailsByEpisodeNumber.get(episode.number ?? 0))}
+                    {const entries = $derived(getEpisodeEntries(detailedEpisode))}
+                    <Table.Row>
+                        <Table.Cell class="text-muted-foreground px-2 font-mono text-xs md:px-4">
+                            {episode.number ?? ""}
+                        </Table.Cell>
+                        <Table.Cell class="min-w-0 max-w-none px-2 md:max-w-72 md:min-w-40 md:px-4">
+                            <button
+                                type="button"
+                                onclick={() => setEpisodeOpen(episode.number, true)}
+                                class="block w-full text-left">
+                                <span class="block truncate font-medium hover:underline">
+                                    {episode.name}
+                                </span>
+                                {#if episode.overview}
+                                    <span class="text-muted-foreground block truncate text-xs">
+                                        {episode.overview}
+                                    </span>
+                                {/if}
+                            </button>
+                            <!-- Phones have no room for separate columns: fold them in here. -->
+                            <div class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 md:hidden">
+                                {#if rivenEpisode?.state}
+                                    <StatusBadge state={rivenEpisode.state} />
+                                {/if}
+                                {#if episode.aired}
+                                    <span class="text-muted-foreground font-mono text-xs">{episode.aired}</span>
+                                {/if}
+                                {#if episode.runtime}
+                                    <span class="text-muted-foreground font-mono text-xs">{episode.runtime} min</span>
+                                {/if}
+                                {#if entries.length}
+                                    <span class="text-muted-foreground font-mono text-xs">
+                                        {getFsLabel(entries[0], episode.number)}{entries[0].fileSize
+                                            ? ` · ${formatBytes(entries[0].fileSize)}`
+                                            : ""}
+                                    </span>
+                                {/if}
+                            </div>
+                        </Table.Cell>
+                        <Table.Cell
+                            class="text-muted-foreground hidden font-mono text-xs whitespace-nowrap md:table-cell">
+                            {episode.aired ?? "—"}
+                        </Table.Cell>
+                        <Table.Cell
+                            class="text-muted-foreground hidden font-mono text-xs whitespace-nowrap md:table-cell">
+                            {episode.runtime ? `${episode.runtime} min` : "—"}
+                        </Table.Cell>
+                        <Table.Cell class="hidden md:table-cell">
+                            {#if rivenEpisode?.state}
+                                <StatusBadge state={rivenEpisode.state} />
+                            {:else}
+                                <span class="text-muted-foreground text-xs">Not tracked</span>
+                            {/if}
+                        </Table.Cell>
+                        <Table.Cell class="hidden text-xs lg:table-cell">
+                            {#if entries.length}
+                                <span class="block font-mono">
+                                    {getFsLabel(entries[0], episode.number)}
+                                    {#if entries.length > 1}
+                                        <span class="text-muted-foreground">+{entries.length - 1}</span>
+                                    {/if}
+                                </span>
+                                {#if entries[0].fileSize}
+                                    <span class="text-muted-foreground font-mono">
+                                        {formatBytes(entries[0].fileSize)}
+                                    </span>
+                                {/if}
+                            {:else}
+                                <span class="text-muted-foreground">—</span>
+                            {/if}
+                        </Table.Cell>
+                        <Table.Cell class="px-2 md:px-4">
+                            <div class="flex flex-wrap items-center justify-end gap-1 md:gap-1.5">
+                                <button
+                                    type="button"
+                                    title="Details"
+                                    aria-label="Details for {episode.name}"
+                                    onclick={() => setEpisodeOpen(episode.number, true)}
+                                    class="border-border text-muted-foreground hover:bg-muted hover:text-foreground rounded-md border px-2 py-1.5 transition-colors">
+                                    <PanelRight class="h-3.5 w-3.5" />
+                                </button>
+                                {#if episode.number != null && showExternalId}
+                                    <ItemManualScrape
+                                        size="sm"
+                                        variant="secondary"
+                                        class="border-border text-muted-foreground hover:bg-muted hover:text-foreground border bg-transparent px-2"
+                                        title={episode.name}
+                                        itemId={showItemId}
+                                        externalId={showExternalId}
+                                        mediaType="tv"
+                                        seasonNumber={episode.seasonNumber}
+                                        episodeNumber={episode.number}>
+                                        <Search class="h-3.5 w-3.5" />
+                                    </ItemManualScrape>
+                                {/if}
+                                {#if rivenEpisode?.id != null}
+                                    <ItemAction
+                                        kind="reset"
+                                        size="sm"
+                                        variant="secondary"
+                                        class="border-border text-muted-foreground hover:bg-muted hover:text-foreground border bg-transparent px-2"
+                                        title={episode.name}
+                                        ids={[rivenEpisode.id.toString()]}
+                                        onSuccess={onItemActionSuccess}>
+                                        <RotateCcw class="h-3.5 w-3.5" />
+                                    </ItemAction>
+                                    <ItemAction
+                                        kind="retry"
+                                        size="sm"
+                                        variant="secondary"
+                                        class="border-border text-muted-foreground hover:bg-muted hover:text-foreground border bg-transparent px-2"
+                                        title={episode.name}
+                                        ids={[rivenEpisode.id.toString()]}
+                                        onSuccess={onItemActionSuccess}>
+                                        <RefreshCw class="h-3.5 w-3.5" />
+                                    </ItemAction>
+                                {/if}
+                            </div>
+                        </Table.Cell>
+                    </Table.Row>
+                    <!-- The details panel has no trigger in list view; the row opens it. -->
+                    {@render episodePanel(episode, rivenEpisode, detailedEpisode, false)}
+                {/each}
+            </Table.Body>
+        </Table.Root>
+    </div>
+{/if}
