@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { can } from "#lib/permissions.js";
+    import { can, type Capability } from "#lib/permissions.js";
     import { goto } from "$app/navigation";
     import { resolve } from "$app/paths";
     import { page } from "$app/state";
@@ -11,6 +11,7 @@
     import CalendarDays from "@lucide/svelte/icons/calendar-days";
     import FileClock from "@lucide/svelte/icons/file-clock";
     import Activity from "@lucide/svelte/icons/activity";
+    import Ban from "@lucide/svelte/icons/ban";
     import Home from "@lucide/svelte/icons/home";
     import LayoutDashboard from "@lucide/svelte/icons/layout-dashboard";
     import LogOut from "@lucide/svelte/icons/log-out";
@@ -31,6 +32,8 @@
         icon: typeof Home;
         label: string;
         adminOnly?: boolean;
+        /** Shown only to callers holding this capability. */
+        capability?: Capability;
     }> = [
         { href: "", icon: Home, label: "Home" },
         { href: "dashboard", icon: LayoutDashboard, label: "Dashboard" },
@@ -40,6 +43,7 @@
         { href: "auth", icon: User, label: "Profile" },
         { href: "settings", icon: Settings, label: "Settings", adminOnly: true },
         { href: "queues", icon: Activity, label: "Queues", adminOnly: true },
+        { href: "blacklist", icon: Ban, label: "Blacklist", capability: "DELETE_ITEMS" },
         { href: "logs", icon: FileClock, label: "Logs", adminOnly: true }
     ];
 
@@ -50,7 +54,11 @@
     const handle = $derived(user?.display_username ?? user?.username ?? "");
 
     const visibleNavItems = $derived(
-        navItems.filter((item) => !item.adminOnly || can(page.data.permissions, "MANAGE_SETTINGS"))
+        navItems.filter(
+            (item) =>
+                (!item.adminOnly || can(page.data.permissions, "MANAGE_SETTINGS")) &&
+                (!item.capability || can(page.data.permissions, item.capability))
+        )
     );
 
 </script>

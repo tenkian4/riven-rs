@@ -67,6 +67,38 @@ export type AudioTrack = {
   language?: Maybe<Scalars['String']['output']>;
 };
 
+/** One blacklisted release for one item. */
+export type BlacklistedStream = {
+  episodeNumber?: Maybe<Scalars['Int']['output']>;
+  fileSizeBytes?: Maybe<Scalars['Int']['output']>;
+  infoHash: Scalars['String']['output'];
+  /** The item's title (the full "Show - S01E02" form for episodes). */
+  itemTitle: Scalars['String']['output'];
+  /** `movie`, `show`, `season` or `episode`. */
+  itemType: Scalars['String']['output'];
+  mediaItemId: Scalars['Int']['output'];
+  /** Survives the item's next scrape. Temporary entries are cleared by it. */
+  permanent: Scalars['Boolean']['output'];
+  rank?: Maybe<Scalars['Int']['output']>;
+  /** The release's name as the scraper saw it. */
+  releaseTitle?: Maybe<Scalars['String']['output']>;
+  seasonNumber?: Maybe<Scalars['Int']['output']>;
+  streamId: Scalars['Int']['output'];
+};
+
+/** Identifies one blacklist entry: a release blacklisted for an item. */
+export type BlacklistedStreamKey = {
+  mediaItemId: Scalars['Int']['input'];
+  streamId: Scalars['Int']['input'];
+};
+
+export type BlacklistedStreamPage = {
+  items: Array<BlacklistedStream>;
+  page: Scalars['Int']['output'];
+  pageSize: Scalars['Int']['output'];
+  total: Scalars['Int']['output'];
+};
+
 /** One cache's live figures. */
 export type CacheHealth = {
   bytesMax: Scalars['Int']['output'];
@@ -849,6 +881,14 @@ export type MutationRoot = {
    * complete one is picked.
    */
   regrabUsenetTitle: Scalars['String']['output'];
+  /**
+   * Take releases off the blacklist so they can be picked again. Each entry is
+   * an item/release pair from `blacklistedStreams`. With `retry` (the default)
+   * the affected items also get their retry backoff cleared, so the next
+   * scheduler pass looks for them straight away instead of waiting out a
+   * cooldown. Returns how many entries were removed.
+   */
+  removeBlacklistedStreams: Scalars['Int']['output'];
   /** Remove items by ID. */
   removeItems: Scalars['Int']['output'];
   /**
@@ -1016,6 +1056,12 @@ export type MutationRootPreviewManualNzbArgs = {
 
 export type MutationRootRegrabUsenetTitleArgs = {
   mediaItemId: Scalars['Int']['input'];
+};
+
+
+export type MutationRootRemoveBlacklistedStreamsArgs = {
+  entries: Array<BlacklistedStreamKey>;
+  retry?: Scalars['Boolean']['input'];
 };
 
 
@@ -1206,6 +1252,12 @@ export type QueryRoot = {
    */
   activity: Scalars['JSON']['output'];
   /**
+   * One page of blacklist entries, permanent ones first. `search` matches the
+   * item title, the release name or the info hash; `permanent` narrows to
+   * permanent (`true`) or temporary (`false`) entries.
+   */
+  blacklistedStreams: BlacklistedStreamPage;
+  /**
    * Calendar feed, with show title resolved in a single query: upcoming
    * unreleased items (at most `limit`, default 100), plus every movie and
    * episode that aired in the last `historyDays` days (default 0, capped at
@@ -1348,6 +1400,14 @@ export type QueryRoot = {
   viewer: Viewer;
   /** Count of movies and shows per release year. */
   yearReleases: Array<YearRelease>;
+};
+
+
+export type QueryRootBlacklistedStreamsArgs = {
+  page?: Scalars['Int']['input'];
+  pageSize?: InputMaybe<Scalars['Int']['input']>;
+  permanent?: InputMaybe<Scalars['Boolean']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 

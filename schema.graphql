@@ -39,6 +39,50 @@ type AudioTrack {
 }
 
 """
+One blacklisted release for one item.
+"""
+type BlacklistedStream {
+	mediaItemId: Int!
+	streamId: Int!
+	"""
+	The item's title (the full "Show - S01E02" form for episodes).
+	"""
+	itemTitle: String!
+	"""
+	`movie`, `show`, `season` or `episode`.
+	"""
+	itemType: String!
+	seasonNumber: Int
+	episodeNumber: Int
+	infoHash: String!
+	"""
+	The release's name as the scraper saw it.
+	"""
+	releaseTitle: String
+	rank: Int
+	fileSizeBytes: Int
+	"""
+	Survives the item's next scrape. Temporary entries are cleared by it.
+	"""
+	permanent: Boolean!
+}
+
+"""
+Identifies one blacklist entry: a release blacklisted for an item.
+"""
+input BlacklistedStreamKey {
+	mediaItemId: Int!
+	streamId: Int!
+}
+
+type BlacklistedStreamPage {
+	items: [BlacklistedStream!]!
+	total: Int!
+	page: Int!
+	pageSize: Int!
+}
+
+"""
 One cache's live figures.
 """
 type CacheHealth {
@@ -901,6 +945,14 @@ type MutationRoot {
 	wrong language, etc.
 	"""
 	blacklistFilesystemEntry(id: Int!): Boolean!
+	"""
+	Take releases off the blacklist so they can be picked again. Each entry is
+	an item/release pair from `blacklistedStreams`. With `retry` (the default)
+	the affected items also get their retry backoff cleared, so the next
+	scheduler pass looks for them straight away instead of waiting out a
+	cooldown. Returns how many entries were removed.
+	"""
+	removeBlacklistedStreams(entries: [BlacklistedStreamKey!]!, retry: Boolean! = true): Int!
 	resetLibrary: Int!
 	"""
 	Reset items to Indexed state and clear failed_attempts.
@@ -1259,6 +1311,12 @@ type QueryRoot {
 	A single job by id, wherever it currently sits.
 	"""
 	queueJob(queue: String!, id: String!): QueueJob
+	"""
+	One page of blacklist entries, permanent ones first. `search` matches the
+	item title, the release name or the info hash; `permanent` narrows to
+	permanent (`true`) or temporary (`false`) entries.
+	"""
+	blacklistedStreams(search: String, permanent: Boolean, page: Int! = 1, pageSize: Int): BlacklistedStreamPage!
 	stats: LibraryStats!
 	"""
 	Get completed-item activity counts grouped by date (past year).

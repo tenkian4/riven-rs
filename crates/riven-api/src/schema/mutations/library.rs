@@ -6,6 +6,13 @@ use std::sync::Arc;
 
 use crate::schema::auth::{Capability, require, require_settings_access};
 
+/// Identifies one blacklist entry: a release blacklisted for an item.
+#[derive(InputObject)]
+pub struct BlacklistedStreamKey {
+    pub media_item_id: i64,
+    pub stream_id: i64,
+}
+
 #[derive(Default)]
 pub struct LibraryMutations;
 
@@ -28,6 +35,36 @@ impl LibraryMutations {
     async fn blacklist_filesystem_entry(&self, ctx: &Context<'_>, id: i64) -> Result<bool> {
         require(ctx, Capability::DeleteItems)?;
         Ok(repo::blacklist_and_remove_filesystem_entry(id).await?)
+    }
+
+    /// Take releases off the blacklist so they can be picked again. Each entry is
+    /// an item/release pair from `blacklistedStreams`. With `retry` (the default)
+    /// the affected items also get their retry backoff cleared, so the next
+    /// scheduler pass looks for them straight away instead of waiting out a
+    /// cooldown. Returns how many entries were removed.
+    async fn remove_blacklisted_streams(
+        &self,
+        ctx: &Context<'_>,
+        entries: Vec<BlacklistedStreamKey>,
+        #[graphql(default = true)] retry: bool,
+    ) -> Result<i64> {
+        // Both, because this can do both: lift the blacklist entry and clear the
+        // item's retry backoff. (They are the same role today, so asking for
+        // both costs nothing and keeps the guard honest if that ever changes.)
+        require(ctx, Capability::DeleteItems)?;
+        require(ctx, Capability::RetryItems)?;
+        let pairs: Vec<(i64, i64)> = entries
+            .iter()
+            .map(|entry| (entry.media_item_id, entry.stream_id))
+            .collect();
+        let removed = repo::remove_blacklisted_streams(&pairs).await?;
+        if retry && removed > 0 {
+            let mut item_ids: Vec<i64> = pairs.iter().map(|&(item_id, _)| item_id).collect();
+            item_ids.sort_unstable();
+            item_ids.dedup();
+            repo::retry_items_by_ids(item_ids).await?;
+        }
+        Ok(i64::try_from(removed).unwrap_or(i64::MAX))
     }
 
     async fn reset_library(&self, ctx: &Context<'_>) -> Result<i64> {

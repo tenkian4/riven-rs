@@ -1,4 +1,5 @@
 mod anilist;
+mod blacklist;
 mod external_ids;
 mod indexer_stats;
 pub(crate) mod logs;
@@ -14,6 +15,7 @@ mod usenet_health;
 use async_graphql::MergedObject;
 
 pub use anilist::CoreAnilistQuery;
+pub use blacklist::BlacklistQuery;
 pub use external_ids::CoreExternalIdsQuery;
 pub use indexer_stats::IndexerStatsQuery;
 pub use logs::LogsQuery;
@@ -43,4 +45,5 @@ pub struct CoreQuery(
     UsenetHealthQuery,
     IndexerStatsQuery,
     QueuesQuery,
+    BlacklistQuery,
 );

@@ -1,3 +1,4 @@
+pub mod blacklist;
 pub mod hierarchy;
 pub mod indexer_stats;
 pub mod media;
@@ -8,6 +9,7 @@ pub mod streams;
 pub mod usenet_health;
 pub mod usenet_traffic;
 
+pub use blacklist::*;
 pub use hierarchy::*;
 pub use indexer_stats::*;
 pub use media::*;

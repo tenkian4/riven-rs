@@ -148,6 +148,7 @@ mod tests {
         ("rescanUsenetHealth", "ScrapeItems"),
         // Deletes *and* re-scrapes, so it requires both.
         ("regrabUsenetTitle", "DeleteItems+ScrapeItems"),
+        ("removeBlacklistedStreams", "DeleteItems+RetryItems"),
         // Settings.
         ("resetLibrary", "ManageSettings"),
         ("saveCustomProfile", "ManageSettings"),
