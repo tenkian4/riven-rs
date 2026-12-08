@@ -10,13 +10,13 @@
         <div class="mb-6 flex flex-wrap items-baseline justify-between gap-3">
             <h2 class="text-base font-semibold">Time to available</h2>
             <span class="text-muted-foreground text-sm">
-                from being wanted to the first file, for items added in the last 90 days
+                from being wanted to the first file, for items added in the last 30 days
             </span>
         </div>
 
         {#if tta.items === 0}
             <p class="text-muted-foreground text-sm">
-                No new item got its first file in the last 30 days.
+                No item added in the last 30 days has a file yet.
             </p>
         {:else}
             <div class="grid grid-cols-1 gap-x-10 gap-y-6 sm:grid-cols-3">
@@ -41,7 +41,7 @@
                         {tta.items.toLocaleString()}
                     </p>
                     <p class="mt-1 text-sm text-neutral-300">Items measured</p>
-                    <p class="text-muted-foreground text-xs">first file in the last 30 days</p>
+                    <p class="text-muted-foreground text-xs">added in the last 30 days that have a file</p>
                 </div>
             </div>
         {/if}

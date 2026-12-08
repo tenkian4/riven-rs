@@ -179,7 +179,7 @@ pub async fn bytes_added_per_week() -> Result<Vec<WeeklyBytes>> {
     .await?)
 }
 
-/// How long new items took to get their first file.
+/// How long items added in the last 30 days took to get their first file.
 #[derive(Debug, Clone, FromQueryResult)]
 pub struct TimeToAvailable {
     pub items: i64,
@@ -187,9 +187,11 @@ pub struct TimeToAvailable {
     pub p90_hours: Option<f64>,
 }
 
-/// Among items added in the last 90 days whose first file landed in the last 30:
-/// the median and 90th percentile of the time from being wanted to that file.
-/// Items whose file predates being wanted (re-imports) are left out.
+/// Among items added in the last 30 days that have a file: the median and 90th
+/// percentile of the time from being wanted to the first file. Older items are
+/// left out on purpose: files recreated after a provider change (hundreds at
+/// once) would otherwise read as very slow downloads. Items still waiting are
+/// not counted either; the stuck list covers them.
 pub async fn time_to_available() -> Result<TimeToAvailable> {
     let sql = format!(
         r#"WITH first_file AS (
@@ -199,8 +201,7 @@ pub async fn time_to_available() -> Result<TimeToAvailable> {
                SELECT EXTRACT(EPOCH FROM f.at - {WANTED_SINCE}) / 3600.0 AS hours
                FROM first_file f JOIN media_items m ON m.id = f.media_item_id
                WHERE m.item_type::text IN ('movie', 'episode')
-                 AND m.created_at > NOW() - INTERVAL '90 days'
-                 AND f.at > NOW() - INTERVAL '30 days'
+                 AND m.created_at > NOW() - INTERVAL '30 days'
                  AND f.at > {WANTED_SINCE}
            )
            SELECT COUNT(*)::bigint AS items,

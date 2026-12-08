@@ -82,7 +82,7 @@ pub struct QualityInsights {
 
 #[derive(SimpleObject)]
 pub struct TimeToAvailable {
-    /// New items whose first file arrived in the last 30 days.
+    /// Items added in the last 30 days that have a file.
     pub items: i64,
     pub median_hours: Option<f64>,
     pub p90_hours: Option<f64>,
