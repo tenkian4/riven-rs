@@ -1,3 +1,4 @@
+mod activity;
 mod anilist;
 mod blacklist;
 mod diagnostics;
@@ -15,6 +16,7 @@ mod usenet_health;
 
 use async_graphql::MergedObject;
 
+pub use activity::ActivityQuery;
 pub use anilist::CoreAnilistQuery;
 pub use blacklist::{BlacklistQuery, StreamSource};
 pub use diagnostics::DiagnosticsQuery;
@@ -48,4 +50,5 @@ pub struct CoreQuery(
     IndexerStatsQuery,
     QueuesQuery,
     BlacklistQuery,
+    ActivityQuery,
 );

@@ -136,6 +136,7 @@ pub async fn start_server(config: StartServerConfig) -> Result<()> {
     );
 
     start_event_controller(job_queue.clone());
+    riven_queue::activity::spawn_recorder(job_queue.clone());
 
     macro_rules! on_board {
         ($builder:expr, $storage:expr) => {

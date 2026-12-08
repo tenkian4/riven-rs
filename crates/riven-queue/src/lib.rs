@@ -1,3 +1,4 @@
+pub mod activity;
 pub mod application;
 pub mod context;
 pub mod dedup;

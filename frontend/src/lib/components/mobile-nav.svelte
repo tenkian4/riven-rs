@@ -23,6 +23,7 @@
         "/calendar",
         "/logs",
         "/queues",
+        "/activity",
         "/blacklist",
         "/auth"
     ];
