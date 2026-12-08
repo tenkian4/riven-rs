@@ -67,6 +67,45 @@ export type AudioTrack = {
   language?: Maybe<Scalars['String']['output']>;
 };
 
+/**
+ * One release and everything it is blacklisted for (under the query's filter).
+ * A season pack blacklisted for nine episodes is one of these.
+ */
+export type BlacklistedRelease = {
+  /** How many items (movies, shows, seasons, episodes) it is blacklisted for. */
+  entryCount: Scalars['Int']['output'];
+  episodeCount: Scalars['Int']['output'];
+  fileSizeBytes?: Maybe<Scalars['Int']['output']>;
+  infoHash: Scalars['String']['output'];
+  /** The first (alphabetically) title it applies to; see `titleCount`. */
+  itemTitle: Scalars['String']['output'];
+  movieCount: Scalars['Int']['output'];
+  /** Of those, how many are permanent. Fewer than `entryCount` means a mix. */
+  permanentCount: Scalars['Int']['output'];
+  rank?: Maybe<Scalars['Int']['output']>;
+  /** Each distinct recorded reason. Empty when none was recorded. */
+  reasons: Array<Scalars['String']['output']>;
+  /** The release's name as the scraper saw it. */
+  releaseTitle?: Maybe<Scalars['String']['output']>;
+  seasonCount: Scalars['Int']['output'];
+  showCount: Scalars['Int']['output'];
+  /** Usenet (NZB) or torrent. */
+  source: StreamSource;
+  streamId: Scalars['Int']['output'];
+  /** How many distinct movies/shows the entries belong to. */
+  titleCount: Scalars['Int']['output'];
+};
+
+export type BlacklistedReleasePage = {
+  items: Array<BlacklistedRelease>;
+  page: Scalars['Int']['output'];
+  pageSize: Scalars['Int']['output'];
+  /** Releases matching the filter. */
+  total: Scalars['Int']['output'];
+  /** Individual (item, release) entries matching it; what a bulk removal clears. */
+  totalEntries: Scalars['Int']['output'];
+};
+
 /** One blacklisted release for one item. */
 export type BlacklistedStream = {
   episodeNumber?: Maybe<Scalars['Int']['output']>;
@@ -903,7 +942,8 @@ export type MutationRoot = {
    * Take every blacklist entry matching a filter off the blacklist in one go —
    * the "select all N" behind the Blacklist page, which can span thousands of
    * entries. The filter is the one `blacklistedStreams` takes and matches the
-   * same rows; leave every argument empty to clear the whole blacklist.
+   * same rows; leave every argument empty to clear the whole blacklist. `streamIds`
+   * limits it to those releases (an empty list removes nothing).
    * `retry` works as for `removeBlacklistedStreams`. Returns how many entries
    * were removed.
    */
@@ -1090,6 +1130,7 @@ export type MutationRootRemoveBlacklistedStreamsMatchingArgs = {
   retry?: Scalars['Boolean']['input'];
   search?: InputMaybe<Scalars['String']['input']>;
   source?: InputMaybe<StreamSource>;
+  streamIds?: InputMaybe<Array<Scalars['Int']['input']>>;
 };
 
 
@@ -1280,6 +1321,13 @@ export type QueryRoot = {
    */
   activity: Scalars['JSON']['output'];
   /**
+   * The blacklist grouped by release: one row per release, however many items
+   * it is blacklisted for (a season pack for nine episodes is one row). Takes
+   * the same filters as `blacklistedStreams`, which lists a release's
+   * individual entries (pass its `streamId` in `streamIds`).
+   */
+  blacklistedReleases: BlacklistedReleasePage;
+  /**
    * One page of blacklist entries, permanent ones first. `search` matches the
    * item title, the release name, the reason or the info hash; `permanent`
    * narrows to permanent (`true`) or temporary (`false`) entries; `source`
@@ -1433,6 +1481,16 @@ export type QueryRoot = {
 };
 
 
+export type QueryRootBlacklistedReleasesArgs = {
+  mediaItemId?: InputMaybe<Scalars['Int']['input']>;
+  page?: Scalars['Int']['input'];
+  pageSize?: InputMaybe<Scalars['Int']['input']>;
+  permanent?: InputMaybe<Scalars['Boolean']['input']>;
+  search?: InputMaybe<Scalars['String']['input']>;
+  source?: InputMaybe<StreamSource>;
+};
+
+
 export type QueryRootBlacklistedStreamsArgs = {
   mediaItemId?: InputMaybe<Scalars['Int']['input']>;
   page?: Scalars['Int']['input'];
@@ -1440,6 +1498,7 @@ export type QueryRootBlacklistedStreamsArgs = {
   permanent?: InputMaybe<Scalars['Boolean']['input']>;
   search?: InputMaybe<Scalars['String']['input']>;
   source?: InputMaybe<StreamSource>;
+  streamIds?: InputMaybe<Array<Scalars['Int']['input']>>;
 };
 
 

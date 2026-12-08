@@ -72,7 +72,8 @@ impl LibraryMutations {
     /// Take every blacklist entry matching a filter off the blacklist in one go —
     /// the "select all N" behind the Blacklist page, which can span thousands of
     /// entries. The filter is the one `blacklistedStreams` takes and matches the
-    /// same rows; leave every argument empty to clear the whole blacklist.
+    /// same rows; leave every argument empty to clear the whole blacklist. `streamIds`
+    /// limits it to those releases (an empty list removes nothing).
     /// `retry` works as for `removeBlacklistedStreams`. Returns how many entries
     /// were removed.
     async fn remove_blacklisted_streams_matching(
@@ -82,6 +83,7 @@ impl LibraryMutations {
         permanent: Option<bool>,
         source: Option<StreamSource>,
         media_item_id: Option<i64>,
+        stream_ids: Option<Vec<i64>>,
         #[graphql(default = true)] retry: bool,
     ) -> Result<i64> {
         require(ctx, Capability::DeleteItems)?;
@@ -91,6 +93,7 @@ impl LibraryMutations {
             permanent,
             media_item_id,
             source: source.map(StreamSource::as_str),
+            stream_ids,
         })
         .await?;
         if retry && removed > 0 {

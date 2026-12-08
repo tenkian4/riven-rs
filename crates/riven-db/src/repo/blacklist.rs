@@ -8,7 +8,7 @@
 use anyhow::Result;
 use riven_core::entities::media_item_blacklisted_streams as blacklist;
 use sea_orm::{
-    ColumnTrait, Condition, DbBackend, EntityTrait, FromQueryResult, QueryFilter, Statement,
+    ColumnTrait, Condition, DbBackend, EntityTrait, FromQueryResult, QueryFilter, Statement, Value,
 };
 
 use crate::orm;
@@ -79,6 +79,38 @@ pub struct BlacklistFilter {
     pub media_item_id: Option<i64>,
     /// [`USENET`] or [`TORRENT`].
     pub source: Option<&'static str>,
+    /// Only these releases (`streams.id`). `Some(vec![])` matches nothing.
+    pub stream_ids: Option<Vec<i64>>,
+}
+
+impl BlacklistFilter {
+    /// A filter that can match nothing, so callers can stop before querying (and,
+    /// above all, before a bulk delete that an empty id list must never widen).
+    fn matches_nothing(&self) -> bool {
+        self.stream_ids.as_ref().is_some_and(Vec::is_empty)
+    }
+
+    /// The five values `FROM_WHERE` binds, in `$1..$5` order.
+    fn values(&self) -> Vec<Value> {
+        let search = self
+            .search
+            .as_deref()
+            .filter(|s| !s.trim().is_empty())
+            .map(like_pattern);
+        // Ids travel as one comma-separated text and are split in SQL, which
+        // sidesteps array binding.
+        let stream_ids = self
+            .stream_ids
+            .as_ref()
+            .map(|ids| ids.iter().map(i64::to_string).collect::<Vec<_>>().join(","));
+        vec![
+            search.into(),
+            self.permanent.into(),
+            self.media_item_id.into(),
+            self.source.into(),
+            stream_ids.into(),
+        ]
+    }
 }
 
 /// `ILIKE` pattern matching `search` literally anywhere in a column.
@@ -109,7 +141,16 @@ const FROM_WHERE: &str = r#"
       AND ($3::bigint IS NULL OR m.id = $3 OR m.parent_id = $3 OR p.parent_id = $3)
       AND ($4::text IS NULL
            OR (CASE WHEN s.info_hash LIKE 'nzb-%' THEN 'usenet' ELSE 'torrent' END) = $4)
+      AND ($5::text IS NULL OR s.id = ANY(string_to_array($5, ',')::bigint[]))
 "#;
+
+/// What a person would call the item: the show's title for a season or episode
+/// (an episode's own `title` is just its name), else the movie or show's own.
+const ITEM_TITLE: &str = r#"CASE m.item_type::text
+                       WHEN 'episode' THEN COALESCE(g.title, m.title)
+                       WHEN 'season' THEN COALESCE(p.title, m.title)
+                       ELSE m.title
+                   END"#;
 
 /// One page of blacklist entries (permanent first, then newest streams), plus
 /// the total number matching the filter.
@@ -118,26 +159,23 @@ pub async fn list_blacklisted_streams(
     limit: i64,
     offset: i64,
 ) -> Result<(Vec<BlacklistedStreamRow>, i64)> {
-    let search = filter
-        .search
-        .as_deref()
-        .filter(|s| !s.trim().is_empty())
-        .map(like_pattern);
+    if filter.matches_nothing() {
+        return Ok((Vec::new(), 0));
+    }
 
     // Raw statement: a join across three tables with an optional text search
     // and a JSON field read; `item_type` is cast to text so it decodes into a
     // plain String instead of needing the Postgres enum's decoder.
+    let mut values = filter.values();
+    values.push(limit.into());
+    values.push(offset.into());
     let rows = BlacklistedStreamRow::find_by_statement(Statement::from_sql_and_values(
         DbBackend::Postgres,
         format!(
             r#"
             SELECT b.media_item_id,
                    b.stream_id,
-                   CASE m.item_type::text
-                       WHEN 'episode' THEN COALESCE(g.title, m.title)
-                       WHEN 'season' THEN COALESCE(p.title, m.title)
-                       ELSE m.title
-                   END AS item_title,
+                   {ITEM_TITLE} AS item_title,
                    m.item_type::text AS item_type,
                    m.season_number,
                    m.episode_number,
@@ -150,17 +188,10 @@ pub async fn list_blacklisted_streams(
                    CASE WHEN s.info_hash LIKE 'nzb-%' THEN 'usenet' ELSE 'torrent' END AS source
             {FROM_WHERE}
             ORDER BY b.permanent DESC, s.created_at DESC, b.stream_id DESC, b.media_item_id
-            LIMIT $5 OFFSET $6
+            LIMIT $6 OFFSET $7
             "#
         ),
-        [
-            search.clone().into(),
-            filter.permanent.into(),
-            filter.media_item_id.into(),
-            filter.source.into(),
-            limit.into(),
-            offset.into(),
-        ],
+        values,
     ))
     .all(orm())
     .await?;
@@ -172,18 +203,100 @@ pub async fn list_blacklisted_streams(
     let total = Total::find_by_statement(Statement::from_sql_and_values(
         DbBackend::Postgres,
         format!("SELECT COUNT(*) AS total {FROM_WHERE}"),
-        [
-            search.into(),
-            filter.permanent.into(),
-            filter.media_item_id.into(),
-            filter.source.into(),
-        ],
+        filter.values(),
     ))
     .one(orm())
     .await?
     .map_or(0, |t| t.total);
 
     Ok((rows, total))
+}
+
+/// One release and everything it is blacklisted for, under the current filter —
+/// a season pack blacklisted for nine episodes is one of these, not nine rows.
+#[derive(Debug, Clone, FromQueryResult)]
+pub struct BlacklistedReleaseRow {
+    pub stream_id: i64,
+    pub info_hash: String,
+    pub release_title: Option<String>,
+    pub rank: Option<i64>,
+    pub file_size_bytes: Option<i64>,
+    /// [`USENET`] or [`TORRENT`].
+    pub source: String,
+    /// The (first, alphabetically) title it applies to; see `title_count`.
+    pub item_title: String,
+    /// How many distinct titles (movies/shows) the entries belong to.
+    pub title_count: i64,
+    pub entry_count: i64,
+    pub permanent_count: i64,
+    pub movie_count: i64,
+    pub show_count: i64,
+    pub season_count: i64,
+    pub episode_count: i64,
+    /// Each distinct recorded reason, newline-separated; `None` when none of
+    /// the entries has one.
+    pub reasons: Option<String>,
+}
+
+/// One page of blacklisted releases (permanent first, then newest), with the
+/// number of releases and of individual entries matching the filter.
+pub async fn list_blacklisted_releases(
+    filter: &BlacklistFilter,
+    limit: i64,
+    offset: i64,
+) -> Result<(Vec<BlacklistedReleaseRow>, i64, i64)> {
+    if filter.matches_nothing() {
+        return Ok((Vec::new(), 0, 0));
+    }
+
+    let mut values = filter.values();
+    values.push(limit.into());
+    values.push(offset.into());
+    let rows = BlacklistedReleaseRow::find_by_statement(Statement::from_sql_and_values(
+        DbBackend::Postgres,
+        format!(
+            r#"
+            SELECT s.id AS stream_id,
+                   s.info_hash,
+                   s.parsed_data->>'raw_title' AS release_title,
+                   s.rank,
+                   s.file_size_bytes,
+                   CASE WHEN s.info_hash LIKE 'nzb-%' THEN 'usenet' ELSE 'torrent' END AS source,
+                   MIN({ITEM_TITLE}) AS item_title,
+                   COUNT(DISTINCT {ITEM_TITLE}) AS title_count,
+                   COUNT(*) AS entry_count,
+                   COUNT(*) FILTER (WHERE b.permanent) AS permanent_count,
+                   COUNT(*) FILTER (WHERE m.item_type::text = 'movie') AS movie_count,
+                   COUNT(*) FILTER (WHERE m.item_type::text = 'show') AS show_count,
+                   COUNT(*) FILTER (WHERE m.item_type::text = 'season') AS season_count,
+                   COUNT(*) FILTER (WHERE m.item_type::text = 'episode') AS episode_count,
+                   string_agg(DISTINCT b.reason, E'\n') AS reasons
+            {FROM_WHERE}
+            GROUP BY s.id
+            ORDER BY BOOL_OR(b.permanent) DESC, s.created_at DESC, s.id DESC
+            LIMIT $6 OFFSET $7
+            "#
+        ),
+        values,
+    ))
+    .all(orm())
+    .await?;
+
+    #[derive(FromQueryResult)]
+    struct Totals {
+        releases: i64,
+        entries: i64,
+    }
+    let totals = Totals::find_by_statement(Statement::from_sql_and_values(
+        DbBackend::Postgres,
+        format!("SELECT COUNT(DISTINCT b.stream_id) AS releases, COUNT(*) AS entries {FROM_WHERE}"),
+        filter.values(),
+    ))
+    .one(orm())
+    .await?;
+
+    let (releases, entries) = totals.map_or((0, 0), |t| (t.releases, t.entries));
+    Ok((rows, releases, entries))
 }
 
 /// Items whose blacklist entries a bulk removal lifted.
@@ -200,11 +313,11 @@ struct RemovedItem {
 pub async fn remove_blacklisted_streams_matching(
     filter: &BlacklistFilter,
 ) -> Result<(u64, Vec<i64>)> {
-    let search = filter
-        .search
-        .as_deref()
-        .filter(|s| !s.trim().is_empty())
-        .map(like_pattern);
+    // An empty id list means "these releases", of which there are none — it must
+    // never fall through to "no restriction" and clear the lot.
+    if filter.matches_nothing() {
+        return Ok((0, Vec::new()));
+    }
 
     // Raw statement: a CTE reuses the listing's joins and filters, then deletes
     // the matched pairs and reports each one's item.
@@ -223,12 +336,7 @@ pub async fn remove_blacklisted_streams_matching(
             RETURNING t.media_item_id
             "#
         ),
-        [
-            search.into(),
-            filter.permanent.into(),
-            filter.media_item_id.into(),
-            filter.source.into(),
-        ],
+        filter.values(),
     ))
     .all(orm())
     .await?;
@@ -271,7 +379,24 @@ pub async fn remove_blacklisted_streams(entries: &[(i64, i64)]) -> Result<u64> {
 
 #[cfg(test)]
 mod tests {
-    use super::like_pattern;
+    use super::{BlacklistFilter, like_pattern};
+
+    #[test]
+    fn an_empty_release_list_matches_nothing_rather_than_everything() {
+        // A bulk delete given `Some(vec![])` must remove nothing; treating it as
+        // "no restriction" would clear the whole blacklist.
+        let none = BlacklistFilter {
+            stream_ids: Some(Vec::new()),
+            ..Default::default()
+        };
+        assert!(none.matches_nothing());
+        assert!(!BlacklistFilter::default().matches_nothing());
+        let some = BlacklistFilter {
+            stream_ids: Some(vec![1, 2]),
+            ..Default::default()
+        };
+        assert!(!some.matches_nothing());
+    }
 
     #[test]
     fn like_pattern_matches_the_text_literally() {

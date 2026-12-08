@@ -7,7 +7,7 @@
 
 use async_graphql::{Context, Enum, Object, Result, SimpleObject};
 use riven_db::repo::blacklist::{TORRENT, USENET};
-use riven_db::repo::{self, BlacklistFilter, BlacklistedStreamRow};
+use riven_db::repo::{self, BlacklistFilter, BlacklistedReleaseRow, BlacklistedStreamRow};
 
 use crate::schema::auth::{Capability, require};
 
@@ -84,6 +84,70 @@ impl From<BlacklistedStreamRow> for BlacklistedStream {
     }
 }
 
+/// One release and everything it is blacklisted for (under the query's filter).
+/// A season pack blacklisted for nine episodes is one of these.
+#[derive(SimpleObject)]
+pub struct BlacklistedRelease {
+    pub stream_id: i64,
+    pub info_hash: String,
+    /// The release's name as the scraper saw it.
+    pub release_title: Option<String>,
+    pub rank: Option<i64>,
+    pub file_size_bytes: Option<i64>,
+    /// Usenet (NZB) or torrent.
+    pub source: StreamSource,
+    /// The first (alphabetically) title it applies to; see `titleCount`.
+    pub item_title: String,
+    /// How many distinct movies/shows the entries belong to.
+    pub title_count: i64,
+    /// How many items (movies, shows, seasons, episodes) it is blacklisted for.
+    pub entry_count: i64,
+    /// Of those, how many are permanent. Fewer than `entryCount` means a mix.
+    pub permanent_count: i64,
+    pub movie_count: i64,
+    pub show_count: i64,
+    pub season_count: i64,
+    pub episode_count: i64,
+    /// Each distinct recorded reason. Empty when none was recorded.
+    pub reasons: Vec<String>,
+}
+
+impl From<BlacklistedReleaseRow> for BlacklistedRelease {
+    fn from(row: BlacklistedReleaseRow) -> Self {
+        Self {
+            stream_id: row.stream_id,
+            info_hash: row.info_hash,
+            release_title: row.release_title,
+            rank: row.rank,
+            file_size_bytes: row.file_size_bytes,
+            source: StreamSource::parse(&row.source),
+            item_title: row.item_title,
+            title_count: row.title_count,
+            entry_count: row.entry_count,
+            permanent_count: row.permanent_count,
+            movie_count: row.movie_count,
+            show_count: row.show_count,
+            season_count: row.season_count,
+            episode_count: row.episode_count,
+            reasons: row
+                .reasons
+                .map(|joined| joined.lines().map(str::to_owned).collect())
+                .unwrap_or_default(),
+        }
+    }
+}
+
+#[derive(SimpleObject)]
+pub struct BlacklistedReleasePage {
+    pub items: Vec<BlacklistedRelease>,
+    /// Releases matching the filter.
+    pub total: i64,
+    /// Individual (item, release) entries matching it; what a bulk removal clears.
+    pub total_entries: i64,
+    pub page: i32,
+    pub page_size: i32,
+}
+
 #[derive(SimpleObject)]
 pub struct BlacklistedStreamPage {
     pub items: Vec<BlacklistedStream>,
@@ -109,6 +173,7 @@ impl BlacklistQuery {
         permanent: Option<bool>,
         source: Option<StreamSource>,
         media_item_id: Option<i64>,
+        stream_ids: Option<Vec<i64>>,
         #[graphql(default = 1)] page: i32,
         page_size: Option<i32>,
     ) -> Result<BlacklistedStreamPage> {
@@ -124,6 +189,7 @@ impl BlacklistQuery {
                 permanent,
                 media_item_id,
                 source: source.map(StreamSource::as_str),
+                stream_ids,
             },
             page_size,
             (page - 1) * page_size,
@@ -133,6 +199,48 @@ impl BlacklistQuery {
         Ok(BlacklistedStreamPage {
             items: rows.into_iter().map(Into::into).collect(),
             total,
+            page: i32::try_from(page).unwrap_or(i32::MAX),
+            page_size: i32::try_from(page_size).unwrap_or(i32::MAX),
+        })
+    }
+
+    /// The blacklist grouped by release: one row per release, however many items
+    /// it is blacklisted for (a season pack for nine episodes is one row). Takes
+    /// the same filters as `blacklistedStreams`, which lists a release's
+    /// individual entries (pass its `streamId` in `streamIds`).
+    async fn blacklisted_releases(
+        &self,
+        ctx: &Context<'_>,
+        search: Option<String>,
+        permanent: Option<bool>,
+        source: Option<StreamSource>,
+        media_item_id: Option<i64>,
+        #[graphql(default = 1)] page: i32,
+        page_size: Option<i32>,
+    ) -> Result<BlacklistedReleasePage> {
+        require(ctx, Capability::DeleteItems)?;
+        let page = i64::from(page.max(1));
+        let page_size = page_size
+            .map_or(DEFAULT_PAGE_SIZE, i64::from)
+            .clamp(1, MAX_PAGE_SIZE);
+
+        let (rows, total, total_entries) = repo::list_blacklisted_releases(
+            &BlacklistFilter {
+                search,
+                permanent,
+                media_item_id,
+                source: source.map(StreamSource::as_str),
+                stream_ids: None,
+            },
+            page_size,
+            (page - 1) * page_size,
+        )
+        .await?;
+
+        Ok(BlacklistedReleasePage {
+            items: rows.into_iter().map(Into::into).collect(),
+            total,
+            total_entries,
             page: i32::try_from(page).unwrap_or(i32::MAX),
             page_size: i32::try_from(page_size).unwrap_or(i32::MAX),
         })

@@ -16,13 +16,17 @@
     import { Label } from "#lib/components/ui/label/index.js";
     import * as Table from "#lib/components/ui/table/index.js";
     import Hint from "#lib/components/hint.svelte";
+    import ChevronRight from "@lucide/svelte/icons/chevron-right";
     import LoaderCircle from "@lucide/svelte/icons/loader-circle";
     import X from "@lucide/svelte/icons/x";
     import Undo2 from "@lucide/svelte/icons/undo-2";
     import {
+        BLACKLISTED_RELEASES_QUERY,
         BLACKLISTED_STREAMS_QUERY,
         REMOVE_BLACKLISTED_STREAMS_MATCHING_MUTATION,
         REMOVE_BLACKLISTED_STREAMS_MUTATION,
+        type BlacklistedRelease,
+        type BlacklistedReleasesResponse,
         type BlacklistedStream,
         type BlacklistedStreamsResponse,
         type RemoveBlacklistedStreamsMatchingResponse,
@@ -30,6 +34,9 @@
     } from "./queries.js";
 
     const PAGE_SIZE = 25;
+    /** The most entries one expanded release lists (the API's page-size cap). */
+    const ENTRY_LIMIT = 200;
+
     type Scope = "all" | "permanent" | "temporary";
     const SCOPES: { value: Scope; label: string; hint: string }[] = [
         { value: "all", label: "All", hint: "Every blacklisted release" },
@@ -64,31 +71,41 @@
     let sourceFilter = $state<SourceFilter>("all");
     let search = $state("");
     let pageNumber = $state(1);
-    let rows = $state<BlacklistedStream[]>([]);
+    /** One row per release; a season pack blacklisted for nine episodes is one. */
+    let releases = $state<BlacklistedRelease[]>([]);
     let total = $state(0);
+    /** Individual (item, release) entries matching the filter — what "all" clears. */
+    let totalEntries = $state(0);
     let loading = $state(true);
     let error = $state<string | null>(null);
 
-    // A selection is a set of "item:stream" keys; it survives paging but is
-    // dropped when the filter changes, so "remove selected" never reaches rows
-    // the person can no longer see.
-    let selected = $state<Record<string, true>>({});
-    // "Select all N" (every entry matching the current filter, across pages). The
-    // removal then runs on the server against the filter, not a list of ids.
+    // Expanding a release lists the items it is blacklisted for (fetched on demand).
+    type Expansion = { loading: boolean; error: string | null; entries: BlacklistedStream[] };
+    let expanded = $state<Record<number, Expansion>>({});
+
+    // A selection is a set of releases; it survives paging but is dropped when
+    // the filter changes, so "remove selected" never reaches rows the person can
+    // no longer see. The objects are kept so the confirmation can count entries.
+    let selected = $state<Record<number, BlacklistedRelease>>({});
+    // "Select all N" (every release matching the current filter, across pages).
+    // The removal then runs on the server against the filter, not a list of ids.
     let allMatching = $state(false);
-    let confirm = $state<BlacklistedStream[] | null>(null);
-    let confirmAllMatching = $state(false);
+
+    type Confirm =
+        | { kind: "all" }
+        | { kind: "releases"; releases: BlacklistedRelease[] }
+        | { kind: "entries"; entries: BlacklistedStream[] };
+    let confirm = $state<Confirm | null>(null);
     let retryAfter = $state(false);
     let removing = $state(false);
 
     const totalPages = $derived(Math.max(1, Math.ceil(total / PAGE_SIZE)));
-    const keyOf = (row: Pick<BlacklistedStream, "mediaItemId" | "streamId">) =>
-        `${row.mediaItemId}:${row.streamId}`;
-    const selectedCount = $derived(allMatching ? total : Object.keys(selected).length);
-    const isSelected = (row: BlacklistedStream) => allMatching || keyOf(row) in selected;
-    const pageSelected = $derived(rows.length > 0 && rows.every(isSelected));
+    const selectedReleaseCount = $derived(allMatching ? total : Object.keys(selected).length);
+    const isSelected = (release: BlacklistedRelease) =>
+        allMatching || release.streamId in selected;
+    const pageSelected = $derived(releases.length > 0 && releases.every(isSelected));
     // Offer "select all N" once a whole page is ticked and there is more than a page.
-    const canSelectAllMatching = $derived(!allMatching && pageSelected && total > rows.length);
+    const canSelectAllMatching = $derived(!allMatching && pageSelected && total > releases.length);
     const hasFilter = $derived(
         itemId !== null || scope !== "all" || sourceFilter !== "all" || search.trim() !== ""
     );
@@ -104,22 +121,31 @@
             .join(", ")
     );
 
+    const plural = (n: number, one: string, many: string) =>
+        `${n.toLocaleString()} ${n === 1 ? one : many}`;
+
+    /** The filter arguments every query and bulk removal shares. */
+    const filterVariables = $derived({
+        search: search.trim() || null,
+        permanent: scope === "all" ? null : scope === "permanent",
+        source: sourceFilter === "all" ? null : sourceFilter.toUpperCase(),
+        mediaItemId: itemId
+    });
+
     async function load() {
         loading = true;
         try {
-            const data = await gqlClient<BlacklistedStreamsResponse>(BLACKLISTED_STREAMS_QUERY, {
-                search: search.trim() || null,
-                permanent: scope === "all" ? null : scope === "permanent",
-                source: sourceFilter === "all" ? null : sourceFilter.toUpperCase(),
-                mediaItemId: itemId,
+            const data = await gqlClient<BlacklistedReleasesResponse>(BLACKLISTED_RELEASES_QUERY, {
+                ...filterVariables,
                 page: pageNumber,
                 pageSize: PAGE_SIZE
             });
-            rows = data.blacklistedStreams.items;
-            total = data.blacklistedStreams.total;
+            releases = data.blacklistedReleases.items;
+            total = data.blacklistedReleases.total;
+            totalEntries = data.blacklistedReleases.totalEntries;
             error = null;
             // Removing the last row of the final page leaves it empty: step back.
-            if (rows.length === 0 && pageNumber > 1 && total > 0) pageNumber = totalPages;
+            if (releases.length === 0 && pageNumber > 1 && total > 0) pageNumber = totalPages;
         } catch (e) {
             error = e instanceof Error ? e.message : "Failed to load the blacklist";
         } finally {
@@ -134,6 +160,7 @@
         searchTimer = setTimeout(() => {
             pageNumber = 1;
             clearSelection();
+            expanded = {};
             load();
         }, 300);
     }
@@ -143,6 +170,7 @@
         scope = next;
         pageNumber = 1;
         clearSelection();
+        expanded = {};
         load();
     }
 
@@ -151,6 +179,7 @@
         sourceFilter = next;
         pageNumber = 1;
         clearSelection();
+        expanded = {};
         load();
     }
 
@@ -163,24 +192,47 @@
         load();
     }
 
-    function toggleRow(row: BlacklistedStream, on: boolean) {
-        if (allMatching) {
-            // Leaving "all matching" mode: fall back to the rows on this page, minus this one.
-            allMatching = false;
-            selected = {};
-            for (const r of rows) if (r !== row) selected[keyOf(r)] = true;
-            if (on) selected[keyOf(row)] = true;
+    async function toggleExpand(release: BlacklistedRelease) {
+        const id = release.streamId;
+        if (id in expanded) {
+            delete expanded[id];
             return;
         }
-        const key = keyOf(row);
-        if (on) selected[key] = true;
-        else delete selected[key];
+        expanded[id] = { loading: true, error: null, entries: [] };
+        try {
+            const data = await gqlClient<BlacklistedStreamsResponse>(BLACKLISTED_STREAMS_QUERY, {
+                ...filterVariables,
+                streamIds: [id],
+                page: 1,
+                pageSize: ENTRY_LIMIT
+            });
+            expanded[id] = { loading: false, error: null, entries: data.blacklistedStreams.items };
+        } catch (e) {
+            expanded[id] = {
+                loading: false,
+                error: e instanceof Error ? e.message : "Couldn't load the entries",
+                entries: []
+            };
+        }
+    }
+
+    function toggleRelease(release: BlacklistedRelease, on: boolean) {
+        if (allMatching) {
+            // Leaving "all matching" mode: fall back to the releases on this page, minus this one.
+            allMatching = false;
+            selected = {};
+            for (const r of releases) if (r !== release) selected[r.streamId] = r;
+            if (on) selected[release.streamId] = release;
+            return;
+        }
+        if (on) selected[release.streamId] = release;
+        else delete selected[release.streamId];
     }
 
     function togglePage(on: boolean) {
         allMatching = false;
         if (!on) selected = {};
-        for (const row of rows) toggleRow(row, on);
+        for (const release of releases) toggleRelease(release, on);
     }
 
     function selectAllMatching() {
@@ -193,84 +245,72 @@
         selected = {};
     }
 
-    function askRemove(targets: BlacklistedStream[]) {
+    function askRemoveReleases(targets: BlacklistedRelease[]) {
         if (targets.length === 0) return;
-        confirm = targets;
-        confirmAllMatching = false;
+        confirm = { kind: "releases", releases: targets };
+        retryAfter = false;
+    }
+
+    function askRemoveEntry(entry: BlacklistedStream) {
+        confirm = { kind: "entries", entries: [entry] };
         retryAfter = false;
     }
 
     function askRemoveSelected() {
         if (allMatching) {
-            confirm = [];
-            confirmAllMatching = true;
+            confirm = { kind: "all" };
             retryAfter = false;
             return;
         }
-        // Selected rows on other pages aren't loaded, so name them by key only.
-        askRemove(
-            Object.keys(selected).map((key) => {
-                const [mediaItemId, streamId] = key.split(":").map(Number);
-                const known = rows.find((row) => keyOf(row) === key);
-                return (
-                    known ??
-                    ({
-                        mediaItemId,
-                        streamId,
-                        itemTitle: `Item ${mediaItemId}`,
-                        itemType: "",
-                        infoHash: "",
-                        permanent: false,
-                        source: "TORRENT"
-                    } as BlacklistedStream)
-                );
-            })
-        );
+        askRemoveReleases(Object.values(selected));
     }
 
     async function remove() {
-        if (!confirm) return;
+        const target = confirm;
+        if (!target) return;
         removing = true;
         try {
-            if (confirmAllMatching) {
-                const result = await gqlClient<RemoveBlacklistedStreamsMatchingResponse>(
-                    REMOVE_BLACKLISTED_STREAMS_MATCHING_MUTATION,
+            let count: number;
+            if (target.kind === "entries") {
+                const result = await gqlClient<RemoveBlacklistedStreamsResponse>(
+                    REMOVE_BLACKLISTED_STREAMS_MUTATION,
                     {
-                        search: search.trim() || null,
-                        permanent: scope === "all" ? null : scope === "permanent",
-                        source: sourceFilter === "all" ? null : sourceFilter.toUpperCase(),
-                        mediaItemId: itemId,
+                        entries: target.entries.map(({ mediaItemId, streamId }) => ({
+                            mediaItemId,
+                            streamId
+                        })),
                         retry: retryAfter
                     }
                 );
-                const count = result.removeBlacklistedStreamsMatching;
-                toast.success(
-                    `Removed ${count.toLocaleString()} ${count === 1 ? "entry" : "entries"} from the blacklist` +
-                        (retryAfter && count > 0 ? "; retrying those items" : "")
+                count = result.removeBlacklistedStreams;
+                for (const entry of target.entries) delete expanded[entry.streamId];
+            } else {
+                // Releases (or all of them) go through the server-side filter, so a
+                // release is lifted for every item it is blacklisted for under it.
+                const result = await gqlClient<RemoveBlacklistedStreamsMatchingResponse>(
+                    REMOVE_BLACKLISTED_STREAMS_MATCHING_MUTATION,
+                    {
+                        ...filterVariables,
+                        streamIds:
+                            target.kind === "releases"
+                                ? target.releases.map((r) => r.streamId)
+                                : null,
+                        retry: retryAfter
+                    }
                 );
-                clearSelection();
-                confirm = null;
-                confirmAllMatching = false;
-                pageNumber = 1;
-                await load();
-                return;
-            }
-            const result = await gqlClient<RemoveBlacklistedStreamsResponse>(
-                REMOVE_BLACKLISTED_STREAMS_MUTATION,
-                {
-                    entries: confirm.map(({ mediaItemId, streamId }) => ({
-                        mediaItemId,
-                        streamId
-                    })),
-                    retry: retryAfter
+                count = result.removeBlacklistedStreamsMatching;
+                if (target.kind === "all") {
+                    expanded = {};
+                    pageNumber = 1;
+                } else {
+                    for (const release of target.releases) delete expanded[release.streamId];
                 }
-            );
-            const count = result.removeBlacklistedStreams;
+                clearSelection();
+            }
             toast.success(
-                `Removed ${count} ${count === 1 ? "entry" : "entries"} from the blacklist` +
+                `Removed ${plural(count, "entry", "entries")} from the blacklist` +
                     (retryAfter && count > 0 ? "; retrying those items" : "")
             );
-            for (const target of confirm) delete selected[keyOf(target)];
             confirm = null;
             await load();
         } catch (e) {
@@ -280,13 +320,36 @@
         }
     }
 
-    function episodeTag(row: BlacklistedStream) {
-        if (row.itemType === "episode" && row.seasonNumber != null && row.episodeNumber != null) {
-            return `S${String(row.seasonNumber).padStart(2, "0")}E${String(row.episodeNumber).padStart(2, "0")}`;
+    function entryTag(entry: BlacklistedStream) {
+        if (entry.itemType === "episode" && entry.seasonNumber != null && entry.episodeNumber != null) {
+            return `S${String(entry.seasonNumber).padStart(2, "0")}E${String(entry.episodeNumber).padStart(2, "0")}`;
         }
-        if (row.itemType === "season" && row.seasonNumber != null) return `Season ${row.seasonNumber}`;
-        return null;
+        if (entry.itemType === "season" && entry.seasonNumber != null) {
+            return `Season ${entry.seasonNumber}`;
+        }
+        return entry.itemType === "movie" ? "Movie" : entry.itemType === "show" ? "Whole show" : "";
     }
+
+    /** "9 episodes", "1 movie", "2 seasons, 9 episodes"… what the release is blacklisted for. */
+    function scopeText(r: BlacklistedRelease) {
+        const parts = [
+            r.movieCount > 0 ? plural(r.movieCount, "movie", "movies") : null,
+            r.showCount > 0 ? plural(r.showCount, "whole show", "whole shows") : null,
+            r.seasonCount > 0 ? plural(r.seasonCount, "season", "seasons") : null,
+            r.episodeCount > 0 ? plural(r.episodeCount, "episode", "episodes") : null
+        ].filter(Boolean);
+        return parts.join(", ");
+    }
+
+    const titleText = (r: BlacklistedRelease) =>
+        r.titleCount > 1 ? `${r.titleCount.toLocaleString()} titles` : r.itemTitle;
+
+    const kindText = (r: BlacklistedRelease) =>
+        r.permanentCount === r.entryCount
+            ? "Permanent"
+            : r.permanentCount === 0
+              ? "Temporary"
+              : "Mixed";
 
     // Loads on arrival and again whenever the item filter in the URL changes
     // (e.g. following another title's Blacklist link). `load` is untracked so
@@ -296,17 +359,88 @@
         untrack(() => {
             pageNumber = 1;
             clearSelection();
+            expanded = {};
             load();
         });
     });
+
+    /** Entries affected by the open confirmation, for its wording. */
+    const confirmEntries = $derived.by(() => {
+        if (!confirm) return 0;
+        if (confirm.kind === "all") return totalEntries;
+        if (confirm.kind === "releases") {
+            return confirm.releases.reduce((sum, r) => sum + r.entryCount, 0);
+        }
+        return confirm.entries.length;
+    });
 </script>
+
+{#snippet kindBadges(r: BlacklistedRelease)}
+    <div class="flex flex-wrap gap-1">
+        <Badge variant="secondary">{r.source === "USENET" ? "Usenet" : "Torrent"}</Badge>
+        <Badge variant={kindText(r) === "Temporary" ? "outline" : "default"}>{kindText(r)}</Badge>
+    </div>
+{/snippet}
+
+{#snippet reasonText(r: BlacklistedRelease)}
+    {#if r.reasons.length === 0}
+        <span class="text-muted-foreground">Not recorded</span>
+    {:else}
+        <span title={r.reasons.join("\n")}>
+            {r.reasons[0]}{#if r.reasons.length > 1}<span class="text-muted-foreground">
+                    {" "}+{r.reasons.length - 1} more</span>{/if}
+        </span>
+    {/if}
+{/snippet}
+
+{#snippet entryList(r: BlacklistedRelease)}
+    {@const detail = expanded[r.streamId]}
+    {#if detail}
+        <div class="bg-muted/20 flex flex-col gap-1 px-3 py-2 text-xs">
+            {#if detail.loading}
+                <span class="text-muted-foreground flex items-center gap-2">
+                    <LoaderCircle class="h-3.5 w-3.5 animate-spin" /> Loading…
+                </span>
+            {:else if detail.error}
+                <span class="text-red-300">{detail.error}</span>
+            {:else}
+                {#each detail.entries as entry (entry.mediaItemId)}
+                    <div class="flex flex-wrap items-center gap-x-3 gap-y-1 py-0.5">
+                        <span class="min-w-24 font-mono">{entryTag(entry)}</span>
+                        <span class="text-muted-foreground min-w-0 flex-1 break-words">
+                            {entry.reason ?? "Not recorded"}
+                        </span>
+                        <Badge variant={entry.permanent ? "default" : "outline"}>
+                            {entry.permanent ? "Permanent" : "Temporary"}
+                        </Badge>
+                        <Button
+                            size="sm"
+                            variant="ghost"
+                            class="h-7 px-2"
+                            aria-label="Remove {entryTag(entry) || entry.itemTitle} from the blacklist"
+                            onclick={() => askRemoveEntry(entry)}>
+                            <Undo2 class="h-3.5 w-3.5" />
+                        </Button>
+                    </div>
+                {/each}
+                {#if r.entryCount > detail.entries.length}
+                    <span class="text-muted-foreground">
+                        Showing the first {detail.entries.length.toLocaleString()} of
+                        {r.entryCount.toLocaleString()}.
+                    </span>
+                {/if}
+            {/if}
+        </div>
+    {/if}
+{/snippet}
 
 <PageShell>
     <div class="flex flex-col gap-1">
         <h1 class="text-2xl font-semibold">Blacklist</h1>
         <p class="text-muted-foreground text-sm">
-            Releases Riven will not pick again for an item. Take one off to let it be considered
-            again — handy when a release was rejected by mistake.
+            Releases Riven will not pick again for an item. A release blacklisted for several items
+            (a season pack, say) is one row; expand it to see them. Take one off to let it be
+            considered again — handy when a release was rejected by mistake.
         </p>
     </div>
 
@@ -348,10 +482,10 @@
             aria-label="Search the blacklist"
             bind:value={search}
             oninput={onSearchInput} />
-        {#if selectedCount > 0}
+        {#if selectedReleaseCount > 0}
             <Button size="sm" onclick={askRemoveSelected}>
                 <Undo2 class="mr-1.5 h-4 w-4" />
-                Remove {selectedCount.toLocaleString()} selected
+                Remove {selectedReleaseCount.toLocaleString()} selected
             </Button>
             <Button size="sm" variant="ghost" onclick={clearSelection}>Clear selection</Button>
         {/if}
@@ -377,15 +511,15 @@
         </div>
     {/if}
 
-    {#if loading && rows.length === 0}
+    {#if loading && releases.length === 0}
         <div class="text-muted-foreground flex items-center gap-2 text-sm">
             <LoaderCircle class="h-4 w-4 animate-spin" /> Loading…
         </div>
-    {:else if rows.length === 0 && !error}
+    {:else if releases.length === 0 && !error}
         <div class="text-muted-foreground rounded-lg border border-dashed p-8 text-center text-sm">
             {itemId !== null
                 ? `Nothing is blacklisted for ${itemName}.`
-                : search.trim() || scope !== "all" || sourceFilter !== "all"
+                : hasFilter
                   ? "Nothing matches that filter."
                   : "The blacklist is empty. Releases appear here when you reject a download or the health check finds one broken."}
         </div>
@@ -395,16 +529,18 @@
                 class="bg-muted/40 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border px-3 py-2 text-sm">
                 {#if allMatching}
                     <span>
-                        All <strong>{total.toLocaleString()}</strong>
-                        {total === 1 ? "entry" : "entries"} matching this filter are selected.
+                        All <strong>{plural(total, "release", "releases")}</strong>
+                        ({plural(totalEntries, "entry", "entries")}) matching this filter are selected.
                     </span>
                     <button type="button" class="text-primary underline" onclick={clearSelection}>
                         Clear selection
                     </button>
                 {:else}
-                    <span>All {rows.length} on this page are selected.</span>
+                    <span>All {releases.length} releases on this page are selected.</span>
                     <button type="button" class="text-primary underline" onclick={selectAllMatching}>
-                        Select all {total.toLocaleString()} {hasFilter ? "matching this filter" : "entries"}
+                        Select all {plural(total, "release", "releases")}
+                        ({plural(totalEntries, "entry", "entries")})
+                        {hasFilter ? "matching this filter" : ""}
                     </button>
                 {/if}
             </div>
@@ -417,12 +553,12 @@
                     <Table.Row>
                         <Table.Head class="w-10">
                             <Checkbox
-                                aria-label="Select every row on this page"
+                                aria-label="Select every release on this page"
                                 checked={pageSelected}
                                 onCheckedChange={(on: boolean) => togglePage(!!on)} />
                         </Table.Head>
-                        <Table.Head>Item</Table.Head>
                         <Table.Head>Release</Table.Head>
+                        <Table.Head>Blacklisted for</Table.Head>
                         <Table.Head>Reason</Table.Head>
                         <Table.Head class="whitespace-nowrap">Size</Table.Head>
                         <Table.Head>Kind</Table.Head>
@@ -430,113 +566,140 @@
                     </Table.Row>
                 </Table.Header>
                 <Table.Body>
-                    {#each rows as row (keyOf(row))}
-                        {const tag = episodeTag(row)}
-                        <Table.Row data-state={isSelected(row) ? "selected" : undefined}>
+                    {#each releases as release (release.streamId)}
+                        <Table.Row data-state={isSelected(release) ? "selected" : undefined}>
                             <Table.Cell>
                                 <Checkbox
-                                    aria-label="Select {row.itemTitle}"
-                                    checked={isSelected(row)}
-                                    onCheckedChange={(on: boolean) => toggleRow(row, !!on)} />
-                            </Table.Cell>
-                            <Table.Cell class="max-w-64 whitespace-normal">
-                                <span class="block font-medium break-words">{row.itemTitle}</span>
-                                {#if tag}
-                                    <span class="text-muted-foreground font-mono text-xs">{tag}</span>
-                                {/if}
+                                    aria-label="Select {release.releaseTitle ?? release.infoHash}"
+                                    checked={isSelected(release)}
+                                    onCheckedChange={(on: boolean) => toggleRelease(release, !!on)} />
                             </Table.Cell>
                             <Table.Cell class="max-w-md whitespace-normal">
                                 <span class="block font-mono text-xs break-all">
-                                    {row.releaseTitle ?? "Unknown release"}
+                                    {release.releaseTitle ?? "Unknown release"}
                                 </span>
                                 <span class="text-muted-foreground font-mono text-[10px] break-all">
-                                    {row.infoHash}
+                                    {release.infoHash}
                                 </span>
                             </Table.Cell>
+                            <Table.Cell class="max-w-64 whitespace-normal">
+                                <button
+                                    type="button"
+                                    class="flex w-full items-start gap-1 text-left"
+                                    aria-expanded={release.streamId in expanded}
+                                    aria-label="Show the items {release.releaseTitle ?? 'this release'} is blacklisted for"
+                                    onclick={() => toggleExpand(release)}>
+                                    <ChevronRight
+                                        class={cn(
+                                            "mt-0.5 h-4 w-4 shrink-0 transition-transform",
+                                            release.streamId in expanded && "rotate-90"
+                                        )} />
+                                    <span class="min-w-0">
+                                        <span class="block font-medium break-words">
+                                            {titleText(release)}
+                                        </span>
+                                        <span class="text-muted-foreground block text-xs">
+                                            {scopeText(release)}
+                                        </span>
+                                    </span>
+                                </button>
+                            </Table.Cell>
                             <Table.Cell class="max-w-56 text-xs whitespace-normal">
-                                {#if row.reason}
-                                    {row.reason}
-                                {:else}
-                                    <span class="text-muted-foreground">Not recorded</span>
-                                {/if}
+                                {@render reasonText(release)}
                             </Table.Cell>
                             <Table.Cell class="font-mono text-xs whitespace-nowrap">
-                                {row.fileSizeBytes ? formatBytes(row.fileSizeBytes) : "—"}
+                                {release.fileSizeBytes ? formatBytes(release.fileSizeBytes) : "—"}
                             </Table.Cell>
-                            <Table.Cell>
-                                <div class="flex flex-wrap gap-1">
-                                    <Badge variant="secondary">
-                                        {row.source === "USENET" ? "Usenet" : "Torrent"}
-                                    </Badge>
-                                    <Badge variant={row.permanent ? "default" : "outline"}>
-                                        {row.permanent ? "Permanent" : "Temporary"}
-                                    </Badge>
-                                </div>
-                            </Table.Cell>
+                            <Table.Cell>{@render kindBadges(release)}</Table.Cell>
                             <Table.Cell class="text-right">
-                                <Hint label="Remove from the blacklist so this release can be picked again">
+                                <Hint
+                                    label="Remove this release from the blacklist for all {release.entryCount.toLocaleString()} {release.entryCount === 1 ? 'item' : 'items'}, so it can be picked again">
                                     <Button
                                         size="sm"
                                         variant="outline"
-                                        aria-label="Remove {row.itemTitle} from the blacklist"
-                                        onclick={() => askRemove([row])}>
+                                        aria-label="Remove {release.releaseTitle ?? release.infoHash} from the blacklist"
+                                        onclick={() => askRemoveReleases([release])}>
                                         <Undo2 class="h-3.5 w-3.5" />
                                     </Button>
                                 </Hint>
                             </Table.Cell>
                         </Table.Row>
+                        {#if release.streamId in expanded}
+                            <Table.Row class="hover:bg-transparent">
+                                <Table.Cell colspan={7} class="p-0 whitespace-normal">
+                                    {@render entryList(release)}
+                                </Table.Cell>
+                            </Table.Row>
+                        {/if}
                     {/each}
                 </Table.Body>
             </Table.Root>
         </div>
 
-        <!-- Phones: one stacked card per entry, so nothing scrolls sideways. -->
+        <!-- Phones: one stacked card per release, so nothing scrolls sideways. -->
         <ul class="divide-y rounded-lg border md:hidden">
-            {#each rows as row (keyOf(row))}
-                {const tag = episodeTag(row)}
-                <li class="flex gap-3 p-3">
-                    <Checkbox
-                        class="mt-0.5"
-                        aria-label="Select {row.itemTitle}"
-                        checked={isSelected(row)}
-                        onCheckedChange={(on: boolean) => toggleRow(row, !!on)} />
-                    <div class="flex min-w-0 flex-1 flex-col gap-1.5">
-                        <span class="text-sm font-medium break-words">
-                            {row.itemTitle}{#if tag}<span class="text-muted-foreground font-mono text-xs">
-                                    · {tag}</span>{/if}
-                        </span>
-                        <span class="font-mono text-xs break-all">
-                            {row.releaseTitle ?? "Unknown release"}
-                        </span>
-                        <span class="text-xs">
-                            <span class="text-muted-foreground">Why:</span>
-                            {row.reason ?? "Not recorded"}
-                        </span>
-                        <div class="flex flex-wrap items-center gap-2">
-                            <Badge variant="secondary">
-                                {row.source === "USENET" ? "Usenet" : "Torrent"}
-                            </Badge>
-                            <Badge variant={row.permanent ? "default" : "outline"}>
-                                {row.permanent ? "Permanent" : "Temporary"}
-                            </Badge>
-                            {#if row.fileSizeBytes}
-                                <span class="text-muted-foreground font-mono text-xs">
-                                    {formatBytes(row.fileSizeBytes)}
+            {#each releases as release (release.streamId)}
+                <li class="flex flex-col">
+                    <div class="flex gap-3 p-3">
+                        <Checkbox
+                            class="mt-0.5"
+                            aria-label="Select {release.releaseTitle ?? release.infoHash}"
+                            checked={isSelected(release)}
+                            onCheckedChange={(on: boolean) => toggleRelease(release, !!on)} />
+                        <div class="flex min-w-0 flex-1 flex-col gap-1.5">
+                            <span class="font-mono text-xs break-all">
+                                {release.releaseTitle ?? "Unknown release"}
+                            </span>
+                            <button
+                                type="button"
+                                class="flex items-start gap-1 text-left text-sm"
+                                aria-expanded={release.streamId in expanded}
+                                onclick={() => toggleExpand(release)}>
+                                <ChevronRight
+                                    class={cn(
+                                        "mt-0.5 h-4 w-4 shrink-0 transition-transform",
+                                        release.streamId in expanded && "rotate-90"
+                                    )} />
+                                <span class="min-w-0">
+                                    <span class="font-medium break-words">{titleText(release)}</span>
+                                    <span class="text-muted-foreground text-xs">
+                                        · {scopeText(release)}</span>
                                 </span>
-                            {/if}
-                        </div>
-                        <div>
-                            <Button size="sm" variant="outline" onclick={() => askRemove([row])}>
-                                <Undo2 class="mr-1.5 h-3.5 w-3.5" /> Remove
-                            </Button>
+                            </button>
+                            <span class="text-xs">
+                                <span class="text-muted-foreground">Why:</span>
+                                {@render reasonText(release)}
+                            </span>
+                            <div class="flex flex-wrap items-center gap-2">
+                                {@render kindBadges(release)}
+                                {#if release.fileSizeBytes}
+                                    <span class="text-muted-foreground font-mono text-xs">
+                                        {formatBytes(release.fileSizeBytes)}
+                                    </span>
+                                {/if}
+                            </div>
+                            <div>
+                                <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onclick={() => askRemoveReleases([release])}>
+                                    <Undo2 class="mr-1.5 h-3.5 w-3.5" /> Remove
+                                </Button>
+                            </div>
                         </div>
                     </div>
+                    {@render entryList(release)}
                 </li>
             {/each}
         </ul>
 
         <div class="flex items-center justify-between text-sm">
-            <span class="text-muted-foreground">{total} {total === 1 ? "entry" : "entries"}</span>
+            <span class="text-muted-foreground">
+                {plural(total, "release", "releases")}
+                {#if totalEntries !== total}
+                    · {plural(totalEntries, "entry", "entries")}
+                {/if}
+            </span>
             {#if total > PAGE_SIZE}
                 <div class="flex items-center gap-2">
                     <Button
@@ -559,35 +722,42 @@
 <Dialog.Root
     open={confirm !== null}
     onOpenChange={(isOpen) => {
-        if (!isOpen && !removing) {
-            confirm = null;
-            confirmAllMatching = false;
-        }
+        if (!isOpen && !removing) confirm = null;
     }}>
     <Dialog.Content class="sm:max-w-md">
         <Dialog.Header>
             <Dialog.Title>
-                {#if confirmAllMatching}
-                    Remove {total.toLocaleString()}
-                    {total === 1 ? "release" : "releases"} from the blacklist?
+                {#if confirm?.kind === "all"}
+                    Remove {plural(total, "release", "releases")} from the blacklist?
+                {:else if confirm?.kind === "releases"}
+                    Remove {plural(confirm.releases.length, "release", "releases")} from the blacklist?
                 {:else}
-                    Remove {confirm?.length ?? 0}
-                    {confirm?.length === 1 ? "release" : "releases"} from the blacklist?
+                    Remove this entry from the blacklist?
                 {/if}
             </Dialog.Title>
             <Dialog.Description>
-                {#if confirmAllMatching}
+                {#if confirm?.kind === "all"}
                     {hasFilter
-                        ? `Every entry ${filterSummary} will be removed, not just the ones on this page.`
+                        ? `Every release ${filterSummary} will be removed, not just the ones on this page.`
                         : "No filter is applied, so this clears the entire blacklist."}
+                {/if}
+                {#if confirm?.kind !== "entries"}
+                    That lifts {plural(confirmEntries, "entry", "entries")}, one for each item a
+                    release is blacklisted for.
                 {/if}
                 They can be picked again the next time the affected items are scraped.
             </Dialog.Description>
         </Dialog.Header>
-        {#if confirm && !confirmAllMatching && confirm.length <= 5}
+        {#if confirm?.kind === "releases" && confirm.releases.length <= 5}
             <ul class="text-muted-foreground flex flex-col gap-1 text-sm">
-                {#each confirm as target (keyOf(target))}
-                    <li class="truncate">{target.releaseTitle ?? target.itemTitle}</li>
+                {#each confirm.releases as target (target.streamId)}
+                    <li class="truncate">{target.releaseTitle ?? target.infoHash}</li>
+                {/each}
+            </ul>
+        {:else if confirm?.kind === "entries"}
+            <ul class="text-muted-foreground flex flex-col gap-1 text-sm">
+                {#each confirm.entries as target (target.mediaItemId)}
+                    <li class="truncate">{target.itemTitle} {entryTag(target)}</li>
                 {/each}
             </ul>
         {/if}
@@ -596,13 +766,7 @@
             <Label for="retry-after" class="text-sm">Also retry these items now</Label>
         </div>
         <Dialog.Footer>
-            <Button
-                variant="outline"
-                disabled={removing}
-                onclick={() => {
-                    confirm = null;
-                    confirmAllMatching = false;
-                }}>
+            <Button variant="outline" disabled={removing} onclick={() => (confirm = null)}>
                 Cancel
             </Button>
             <Button disabled={removing} onclick={remove}>

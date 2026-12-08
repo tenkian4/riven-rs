@@ -1,6 +1,12 @@
-import type { BlacklistedStreamPage } from "#lib/gql/schema.js";
+import type {
+	BlacklistedReleasePage,
+	BlacklistedStreamPage,
+} from "#lib/gql/schema.js";
 
-export type { BlacklistedStream } from "#lib/gql/schema.js";
+export type {
+	BlacklistedRelease,
+	BlacklistedStream,
+} from "#lib/gql/schema.js";
 
 export const BLACKLISTED_STREAMS_QUERY = `
     query BlacklistedStreams(
@@ -8,6 +14,7 @@ export const BLACKLISTED_STREAMS_QUERY = `
         $permanent: Boolean
         $source: StreamSource
         $mediaItemId: Int
+        $streamIds: [Int!]
         $page: Int!
         $pageSize: Int
     ) {
@@ -16,6 +23,7 @@ export const BLACKLISTED_STREAMS_QUERY = `
             permanent: $permanent
             source: $source
             mediaItemId: $mediaItemId
+            streamIds: $streamIds
             page: $page
             pageSize: $pageSize
         ) {
@@ -39,6 +47,54 @@ export const BLACKLISTED_STREAMS_QUERY = `
     }
 `;
 
+/** One page of releases, each with how many items it is blacklisted for. */
+export const BLACKLISTED_RELEASES_QUERY = `
+    query BlacklistedReleases(
+        $search: String
+        $permanent: Boolean
+        $source: StreamSource
+        $mediaItemId: Int
+        $page: Int!
+        $pageSize: Int
+    ) {
+        blacklistedReleases(
+            search: $search
+            permanent: $permanent
+            source: $source
+            mediaItemId: $mediaItemId
+            page: $page
+            pageSize: $pageSize
+        ) {
+            total
+            totalEntries
+            items {
+                streamId
+                infoHash
+                releaseTitle
+                rank
+                fileSizeBytes
+                source
+                itemTitle
+                titleCount
+                entryCount
+                permanentCount
+                movieCount
+                showCount
+                seasonCount
+                episodeCount
+                reasons
+            }
+        }
+    }
+`;
+
+export interface BlacklistedReleasesResponse {
+	blacklistedReleases: Pick<
+		BlacklistedReleasePage,
+		"total" | "totalEntries" | "items"
+	>;
+}
+
 export interface BlacklistedStreamsResponse {
 	blacklistedStreams: Pick<BlacklistedStreamPage, "total" | "items">;
 }
@@ -60,6 +116,7 @@ export const REMOVE_BLACKLISTED_STREAMS_MATCHING_MUTATION = `
         $permanent: Boolean
         $source: StreamSource
         $mediaItemId: Int
+        $streamIds: [Int!]
         $retry: Boolean!
     ) {
         removeBlacklistedStreamsMatching(
@@ -67,6 +124,7 @@ export const REMOVE_BLACKLISTED_STREAMS_MATCHING_MUTATION = `
             permanent: $permanent
             source: $source
             mediaItemId: $mediaItemId
+            streamIds: $streamIds
             retry: $retry
         )
     }

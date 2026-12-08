@@ -39,6 +39,63 @@ type AudioTrack {
 }
 
 """
+One release and everything it is blacklisted for (under the query's filter).
+A season pack blacklisted for nine episodes is one of these.
+"""
+type BlacklistedRelease {
+	streamId: Int!
+	infoHash: String!
+	"""
+	The release's name as the scraper saw it.
+	"""
+	releaseTitle: String
+	rank: Int
+	fileSizeBytes: Int
+	"""
+	Usenet (NZB) or torrent.
+	"""
+	source: StreamSource!
+	"""
+	The first (alphabetically) title it applies to; see `titleCount`.
+	"""
+	itemTitle: String!
+	"""
+	How many distinct movies/shows the entries belong to.
+	"""
+	titleCount: Int!
+	"""
+	How many items (movies, shows, seasons, episodes) it is blacklisted for.
+	"""
+	entryCount: Int!
+	"""
+	Of those, how many are permanent. Fewer than `entryCount` means a mix.
+	"""
+	permanentCount: Int!
+	movieCount: Int!
+	showCount: Int!
+	seasonCount: Int!
+	episodeCount: Int!
+	"""
+	Each distinct recorded reason. Empty when none was recorded.
+	"""
+	reasons: [String!]!
+}
+
+type BlacklistedReleasePage {
+	items: [BlacklistedRelease!]!
+	"""
+	Releases matching the filter.
+	"""
+	total: Int!
+	"""
+	Individual (item, release) entries matching it; what a bulk removal clears.
+	"""
+	totalEntries: Int!
+	page: Int!
+	pageSize: Int!
+}
+
+"""
 One blacklisted release for one item.
 """
 type BlacklistedStream {
@@ -967,11 +1024,12 @@ type MutationRoot {
 	Take every blacklist entry matching a filter off the blacklist in one go —
 	the "select all N" behind the Blacklist page, which can span thousands of
 	entries. The filter is the one `blacklistedStreams` takes and matches the
-	same rows; leave every argument empty to clear the whole blacklist.
+	same rows; leave every argument empty to clear the whole blacklist. `streamIds`
+	limits it to those releases (an empty list removes nothing).
 	`retry` works as for `removeBlacklistedStreams`. Returns how many entries
 	were removed.
 	"""
-	removeBlacklistedStreamsMatching(search: String, permanent: Boolean, source: StreamSource, mediaItemId: Int, retry: Boolean! = true): Int!
+	removeBlacklistedStreamsMatching(search: String, permanent: Boolean, source: StreamSource, mediaItemId: Int, streamIds: [Int!], retry: Boolean! = true): Int!
 	resetLibrary: Int!
 	"""
 	Reset items to Indexed state and clear failed_attempts.
@@ -1337,7 +1395,14 @@ type QueryRoot {
 	to usenet or torrent releases; `mediaItemId` to one item and everything
 	beneath it (a show includes its seasons and episodes).
 	"""
-	blacklistedStreams(search: String, permanent: Boolean, source: StreamSource, mediaItemId: Int, page: Int! = 1, pageSize: Int): BlacklistedStreamPage!
+	blacklistedStreams(search: String, permanent: Boolean, source: StreamSource, mediaItemId: Int, streamIds: [Int!], page: Int! = 1, pageSize: Int): BlacklistedStreamPage!
+	"""
+	The blacklist grouped by release: one row per release, however many items
+	it is blacklisted for (a season pack for nine episodes is one row). Takes
+	the same filters as `blacklistedStreams`, which lists a release's
+	individual entries (pass its `streamId` in `streamIds`).
+	"""
+	blacklistedReleases(search: String, permanent: Boolean, source: StreamSource, mediaItemId: Int, page: Int! = 1, pageSize: Int): BlacklistedReleasePage!
 	stats: LibraryStats!
 	"""
 	Get completed-item activity counts grouped by date (past year).
