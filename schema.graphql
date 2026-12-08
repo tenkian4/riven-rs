@@ -1241,6 +1241,19 @@ type QueryRoot {
 	from memory once a minute, so the newest activity can lag by that much.
 	"""
 	indexerStats: [IndexerStats!]!
+	"""
+	Every queue with its job counts.
+	"""
+	queues: [QueueSummary!]!
+	"""
+	One page of a queue's jobs in a given state: newest first for done and
+	dead, next-to-run first for scheduled, queue order for the rest.
+	"""
+	queueJobs(queue: String!, state: QueueJobState!, page: Int! = 1, pageSize: Int): QueueJobPage!
+	"""
+	A single job by id, wherever it currently sits.
+	"""
+	queueJob(queue: String!, id: String!): QueueJob
 	stats: LibraryStats!
 	"""
 	Get completed-item activity counts grouped by date (past year).
@@ -1281,6 +1294,94 @@ type QueryRoot {
 	on the calendar.
 	"""
 	calendar(limit: Int, historyDays: Int): [CalendarEntry!]!
+}
+
+"""
+One job in a queue.
+"""
+type QueueJob {
+	id: String!
+	queue: String!
+	state: QueueJobState!
+	"""
+	How many times the job has run.
+	"""
+	attempts: Int
+	maxAttempts: Int
+	"""
+	Unix seconds a scheduled job becomes runnable.
+	"""
+	runAt: Int
+	lockedBy: String
+	"""
+	Unix seconds a worker claimed it.
+	"""
+	lockedAt: Int
+	"""
+	Unix seconds it last finished (successfully or not).
+	"""
+	doneAt: Int
+	"""
+	The handler's result as apalis stored it (`{"Ok":null}` or an error).
+	"""
+	result: String
+	"""
+	The job's arguments.
+	"""
+	payload: JSON
+}
+
+type QueueJobPage {
+	"""
+	Jobs in this state across all pages.
+	"""
+	total: Int!
+	jobs: [QueueJob!]!
+}
+
+"""
+Where a job is in its life, derived from which apalis structure holds it.
+"""
+enum QueueJobState {
+	"""
+	Ready to run; waiting for a free worker.
+	"""
+	PENDING
+	"""
+	Waiting for a later time: a retry's backoff, or a deliberate delay.
+	"""
+	SCHEDULED
+	"""
+	Claimed by a worker.
+	"""
+	RUNNING
+	"""
+	Finished successfully (kept for a few hours).
+	"""
+	DONE
+	"""
+	Failed for good (kept for a day).
+	"""
+	DEAD
+}
+
+"""
+Job counts for one queue.
+"""
+type QueueSummary {
+	"""
+	The apalis queue name, e.g. `riven:scrape`.
+	"""
+	name: String!
+	pending: Int!
+	scheduled: Int!
+	running: Int!
+	done: Int!
+	dead: Int!
+	"""
+	Workers currently registered on the queue.
+	"""
+	workers: Int!
 }
 
 type RatingScore {

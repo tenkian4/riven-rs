@@ -16,6 +16,7 @@ riven-queue = { path = "../riven-queue" }
 riven-vfs = { path = "../riven-vfs" }
 riven-usenet = { path = "../riven-usenet" }
 apalis-board-api = { workspace = true }
+apalis-redis = { workspace = true }
 plugin-dashboard = { path = "../plugin-dashboard" }
 plugin-calendar = { path = "../plugin-calendar" }
 plugin-seerr = { path = "../plugin-seerr" }

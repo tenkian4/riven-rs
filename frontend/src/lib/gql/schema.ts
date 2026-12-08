@@ -1286,6 +1286,15 @@ export type QueryRoot = {
    * the values that will actually be used at runtime.
    */
   qualityProfiles: Scalars['JSON']['output'];
+  /** A single job by id, wherever it currently sits. */
+  queueJob?: Maybe<QueueJob>;
+  /**
+   * One page of a queue's jobs in a given state: newest first for done and
+   * dead, next-to-run first for scheduled, queue order for the rest.
+   */
+  queueJobs: QueueJobPage;
+  /** Every queue with its job counts. */
+  queues: Array<QueueSummary>;
   rankSettingsSchema: Scalars['JSON']['output'];
   ratings: RatingsResponse;
   resolveExternalId: IdResolution;
@@ -1410,6 +1419,20 @@ export type QueryRootPersonDetailsArgs = {
 };
 
 
+export type QueryRootQueueJobArgs = {
+  id: Scalars['String']['input'];
+  queue: Scalars['String']['input'];
+};
+
+
+export type QueryRootQueueJobsArgs = {
+  page?: Scalars['Int']['input'];
+  pageSize?: InputMaybe<Scalars['Int']['input']>;
+  queue: Scalars['String']['input'];
+  state: QueueJobState;
+};
+
+
 export type QueryRootRatingsArgs = {
   id: Scalars['String']['input'];
   indexer: Scalars['String']['input'];
@@ -1473,6 +1496,59 @@ export type QueryRootTrendingTmdbArgs = {
   page?: InputMaybe<Scalars['Int']['input']>;
   timeWindow: Scalars['String']['input'];
   type: Scalars['String']['input'];
+};
+
+/** One job in a queue. */
+export type QueueJob = {
+  /** How many times the job has run. */
+  attempts?: Maybe<Scalars['Int']['output']>;
+  /** Unix seconds it last finished (successfully or not). */
+  doneAt?: Maybe<Scalars['Int']['output']>;
+  id: Scalars['String']['output'];
+  /** Unix seconds a worker claimed it. */
+  lockedAt?: Maybe<Scalars['Int']['output']>;
+  lockedBy?: Maybe<Scalars['String']['output']>;
+  maxAttempts?: Maybe<Scalars['Int']['output']>;
+  /** The job's arguments. */
+  payload?: Maybe<Scalars['JSON']['output']>;
+  queue: Scalars['String']['output'];
+  /** The handler's result as apalis stored it (`{"Ok":null}` or an error). */
+  result?: Maybe<Scalars['String']['output']>;
+  /** Unix seconds a scheduled job becomes runnable. */
+  runAt?: Maybe<Scalars['Int']['output']>;
+  state: QueueJobState;
+};
+
+export type QueueJobPage = {
+  jobs: Array<QueueJob>;
+  /** Jobs in this state across all pages. */
+  total: Scalars['Int']['output'];
+};
+
+/** Where a job is in its life, derived from which apalis structure holds it. */
+export type QueueJobState =
+  /** Failed for good (kept for a day). */
+  | 'DEAD'
+  /** Finished successfully (kept for a few hours). */
+  | 'DONE'
+  /** Ready to run; waiting for a free worker. */
+  | 'PENDING'
+  /** Claimed by a worker. */
+  | 'RUNNING'
+  /** Waiting for a later time: a retry's backoff, or a deliberate delay. */
+  | 'SCHEDULED';
+
+/** Job counts for one queue. */
+export type QueueSummary = {
+  dead: Scalars['Int']['output'];
+  done: Scalars['Int']['output'];
+  /** The apalis queue name, e.g. `riven:scrape`. */
+  name: Scalars['String']['output'];
+  pending: Scalars['Int']['output'];
+  running: Scalars['Int']['output'];
+  scheduled: Scalars['Int']['output'];
+  /** Workers currently registered on the queue. */
+  workers: Scalars['Int']['output'];
 };
 
 export type RatingScore = {

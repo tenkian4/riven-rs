@@ -3895,6 +3895,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "apalis-board-api",
+ "apalis-redis",
  "argon2",
  "async-graphql",
  "async-graphql-axum",

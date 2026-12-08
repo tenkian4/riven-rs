@@ -22,6 +22,7 @@
         "/settings",
         "/calendar",
         "/logs",
+        "/queues",
         "/auth"
     ];
 
