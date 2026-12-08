@@ -1,6 +1,8 @@
 <script lang="ts">
-    import { untrack } from "svelte";
+    import { onMount, untrack } from "svelte";
     import { toast } from "svelte-sonner";
+    import { gqlClient } from "#lib/graphql-client.js";
+    import Hint from "#lib/components/hint.svelte";
     import { Button } from "#lib/components/ui/button/index.js";
     import { Input } from "#lib/components/ui/input/index.js";
     import { Label } from "#lib/components/ui/label/index.js";
@@ -64,6 +66,44 @@
     const hasUnsavedChanges = $derived(savedRankJson !== "" && rankJson !== savedRankJson);
     const saveLabel = $derived(activeProfileName ? "Save profile" : "Save");
 
+    // Quality upgrades: the resolution a profile wants its files to reach. Recently
+    // released items whose file is below it are searched again for a better one.
+    const CUTOFF_OPTIONS = [
+        { value: "", label: "Off" },
+        { value: "720p", label: "720p" },
+        { value: "1080p", label: "1080p" },
+        { value: "2160p", label: "2160p (4K)" }
+    ];
+    let cutoffs = $state<Record<string, string>>({});
+
+    onMount(async () => {
+        try {
+            const data = await gqlClient<{
+                upgradeCutoffs: { profileName: string; cutoff: string }[];
+            }>(`query { upgradeCutoffs { profileName cutoff } }`);
+            cutoffs = Object.fromEntries(data.upgradeCutoffs.map((c) => [c.profileName, c.cutoff]));
+        } catch {
+            // Shown as "Off" until it loads; saving still works.
+        }
+    });
+
+    async function setCutoff(name: string, value: string) {
+        const before = cutoffs[name];
+        if (value) cutoffs[name] = value;
+        else delete cutoffs[name];
+        try {
+            await gqlClient(
+                `mutation($name: String!, $cutoff: String) { setUpgradeCutoff(profileName: $name, cutoff: $cutoff) }`,
+                { name, cutoff: value || null }
+            );
+            toast.success(value ? `Upgrading ${name} files to ${value}` : `Upgrades off for ${name}`);
+        } catch (e) {
+            if (before) cutoffs[name] = before;
+            else delete cutoffs[name];
+            toast.error(e instanceof Error ? e.message : "Couldn't save the upgrade setting");
+        }
+    }
+
     function profileEnabled(name: string) {
         return customProfiles.find((profile) => profile.name === name)?.enabled ?? false;
     }
@@ -96,6 +136,24 @@
         }
     }
 </script>
+
+{#snippet upgradeSelect(name: string)}
+    <div class="mt-3 flex items-center justify-between gap-3 border-t pt-3 text-xs">
+        <Hint
+            label="Items released in the last 30 days whose file is below this resolution are searched again for a better release. Off means never.">
+            <span class="text-muted-foreground">Upgrade until</span>
+        </Hint>
+        <select
+            aria-label="Upgrade {name} files until"
+            class="border-input bg-background h-7 rounded-md border px-2 text-xs"
+            value={cutoffs[name] ?? ""}
+            onchange={(e) => setCutoff(name, e.currentTarget.value)}>
+            {#each CUTOFF_OPTIONS as option (option.value)}
+                <option value={option.value}>{option.label}</option>
+            {/each}
+        </select>
+    </div>
+{/snippet}
 
 <div>
     <div class="space-y-8">
@@ -132,6 +190,7 @@
                                         </div>
                                     </div>
                                 </button>
+                                {@render upgradeSelect(profile.id)}
                                 <div
                                     class="mt-3 flex items-center justify-between border-t pt-3 text-xs">
                                     <span class="text-muted-foreground">
@@ -172,6 +231,7 @@
                                         </div>
                                     </div>
                                 </button>
+                                <div class="mx-3">{@render upgradeSelect(profile.name)}</div>
                                 <div
                                     class="mx-3 mt-3 flex items-center justify-between border-t pt-3 pb-3 text-xs">
                                     <span class="flex items-center gap-3">

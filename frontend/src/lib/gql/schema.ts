@@ -1074,6 +1074,13 @@ export type MutationRoot = {
    * Enabled profiles are used for multi-version scraping and downloading.
    */
   setProfileEnabled: Scalars['Boolean']['output'];
+  /**
+   * Set the resolution a profile wants its files to reach (`720p`, `1080p` or
+   * `2160p`), or `null` to turn upgrades off for it. Recently released items
+   * whose file for the profile is below it are searched again for a better
+   * release. Returns whether the profile exists.
+   */
+  setUpgradeCutoff: Scalars['Boolean']['output'];
   /** Unpause items (derives next state from current facts). */
   unpauseItems: Scalars['Int']['output'];
   /**
@@ -1250,6 +1257,12 @@ export type MutationRootSendTestNotificationArgs = {
 export type MutationRootSetProfileEnabledArgs = {
   enabled: Scalars['Boolean']['input'];
   name: Scalars['String']['input'];
+};
+
+
+export type MutationRootSetUpgradeCutoffArgs = {
+  cutoff?: InputMaybe<Scalars['String']['input']>;
+  profileName: Scalars['String']['input'];
 };
 
 
@@ -1530,6 +1543,11 @@ export type QueryRoot = {
   traktRecommendations: Array<TmdbListItem>;
   trendingAnilist: AnilistPage;
   trendingTmdb: TmdbPage;
+  /**
+   * Each profile's upgrade cutoff, for the profiles that have one: the
+   * resolution recently released items are upgraded towards.
+   */
+  upgradeCutoffs: Array<UpgradeCutoff>;
   /** Cache + fetch metrics for the in-process usenet streaming engine. */
   usenetStreamingHealth: UsenetStreamingHealth;
   /**
@@ -2161,6 +2179,13 @@ export type Trailer = {
   name: Scalars['String']['output'];
   site?: Maybe<Scalars['String']['output']>;
   url?: Maybe<Scalars['String']['output']>;
+};
+
+/** A profile's upgrade cutoff. */
+export type UpgradeCutoff = {
+  /** `720p`, `1080p` or `2160p`. */
+  cutoff: Scalars['String']['output'];
+  profileName: Scalars['String']['output'];
 };
 
 /** One provider's traffic on one day (for the usage-trend chart). */

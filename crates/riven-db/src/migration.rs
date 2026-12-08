@@ -47,6 +47,7 @@ macro_rules! sql_migrations {
                 migrations.push(Box::new(M043BlacklistReason));
                 migrations.push(Box::new(M044ActivityEvents));
                 migrations.push(Box::new(M045ItemScrapeReports));
+                migrations.push(Box::new(M046QualityUpgrades));
                 migrations
             }
         }
@@ -111,6 +112,12 @@ sql_migration!(
     M045ItemScrapeReports,
     "m045_item_scrape_reports",
     "045_item_scrape_reports.sql"
+);
+
+sql_migration!(
+    M046QualityUpgrades,
+    "m046_quality_upgrades",
+    "046_quality_upgrades.sql"
 );
 
 /// Authentication tables, generated from riven's own entities.

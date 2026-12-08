@@ -18,6 +18,14 @@ use ranking::{
     build_rank_settings_schema, effective_profile_settings, inject_rank_defaults, strip_zero_ranks,
 };
 
+/// A profile's upgrade cutoff.
+#[derive(SimpleObject)]
+pub struct UpgradeCutoff {
+    pub profile_name: String,
+    /// `720p`, `1080p` or `2160p`.
+    pub cutoff: String,
+}
+
 #[derive(Default)]
 pub struct CoreSettingsQuery;
 
@@ -96,6 +104,22 @@ impl CoreSettingsQuery {
         require_settings_access(ctx)?;
         let profiles = repo::list_ranking_profiles().await?;
         Ok(serde_json::to_value(profiles)?)
+    }
+
+    /// Each profile's upgrade cutoff, for the profiles that have one: the
+    /// resolution recently released items are upgraded towards.
+    async fn upgrade_cutoffs(&self, ctx: &Context<'_>) -> Result<Vec<UpgradeCutoff>> {
+        require_settings_access(ctx)?;
+        let mut cutoffs: Vec<UpgradeCutoff> = repo::profile_cutoffs()
+            .await?
+            .into_iter()
+            .map(|(profile_name, cutoff)| UpgradeCutoff {
+                profile_name,
+                cutoff,
+            })
+            .collect();
+        cutoffs.sort_by(|a, b| a.profile_name.cmp(&b.profile_name));
+        Ok(cutoffs)
     }
 
     /// Return instance-level status flags used by frontend bootstrap flows.

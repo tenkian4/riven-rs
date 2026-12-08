@@ -155,6 +155,7 @@ mod tests {
         ("saveCustomProfile", "ManageSettings"),
         ("deleteCustomProfile", "ManageSettings"),
         ("setProfileEnabled", "ManageSettings"),
+        ("setUpgradeCutoff", "ManageSettings"),
         ("updateProfileSettings", "ManageSettings"),
         ("updateSettings", "ManageSettings"),
         ("sendTestNotification", "ManageSettings"),

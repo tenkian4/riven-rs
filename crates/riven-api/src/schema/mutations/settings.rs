@@ -87,6 +87,22 @@ impl SettingsMutations {
         Ok(repo::set_profile_enabled(&name, enabled).await?)
     }
 
+    /// Set the resolution a profile wants its files to reach (`720p`, `1080p` or
+    /// `2160p`), or `null` to turn upgrades off for it. Recently released items
+    /// whose file for the profile is below it are searched again for a better
+    /// release. Returns whether the profile exists.
+    async fn set_upgrade_cutoff(
+        &self,
+        ctx: &Context<'_>,
+        profile_name: String,
+        cutoff: Option<String>,
+    ) -> Result<bool> {
+        require_settings_access(ctx)?;
+        repo::set_profile_cutoff(&profile_name, cutoff.as_deref())
+            .await
+            .map_err(|e| Error::new(e.to_string()))
+    }
+
     /// Update settings for any profile (built-in or custom) by name.
     /// For built-in profiles these are stored as overrides that get merged on
     /// top of the Rust defaults at load time.

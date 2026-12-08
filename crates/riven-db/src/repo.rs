@@ -8,6 +8,7 @@ pub mod requests;
 pub mod state;
 pub mod stats;
 pub mod streams;
+pub mod upgrades;
 pub mod usenet_health;
 pub mod usenet_traffic;
 
@@ -21,6 +22,7 @@ pub use requests::*;
 pub use state::*;
 pub use stats::*;
 pub use streams::*;
+pub use upgrades::*;
 pub use usenet_health::*;
 pub use usenet_traffic::*;
 

@@ -76,7 +76,9 @@ pub async fn start(id: i64, job: &ScrapeJob, queue: &JobQueue) {
         "scrape: asking every enabled scraper for streams"
     );
 
-    if !is_scrapeable(item.state) {
+    // An upgrade search runs on an item that is already complete.
+    let upgrading_completed = job.upgrade && item.state == MediaItemState::Completed;
+    if !is_scrapeable(item.state) && !upgrading_completed {
         tracing::debug!(
             id,
             title = %item.title,
@@ -99,7 +101,10 @@ pub async fn start(id: i64, job: &ScrapeJob, queue: &JobQueue) {
         return;
     }
 
-    if let Err(err) = repo::clear_blacklisted_streams(id).await {
+    // An upgrade search respects the blacklist as it stands.
+    if !job.upgrade
+        && let Err(err) = repo::clear_blacklisted_streams(id).await
+    {
         tracing::warn!(
             id,
             title = %item.title,
@@ -150,13 +155,16 @@ pub async fn start(id: i64, job: &ScrapeJob, queue: &JobQueue) {
     // answered" — an infrastructure failure, not "this item has no streams".
     let unavailable_count = crate::dispatch::count_infrastructure_failures(&outcomes);
     let responses: Vec<ScrapeResponse> = crate::dispatch::decode_hook_responses(outcomes);
-    if let Err(error) = repo::record_scrape_answers(
-        id,
-        scrapers_asked,
-        scrapers_failed.min(scrapers_asked),
-        responses.len().min(scrapers_asked),
-    )
-    .await
+    // The diagnostics report describes the search that finds the item's first
+    // download, not a later look for something better.
+    if !job.upgrade
+        && let Err(error) = repo::record_scrape_answers(
+            id,
+            scrapers_asked,
+            scrapers_failed.min(scrapers_asked),
+            responses.len().min(scrapers_asked),
+        )
+        .await
     {
         tracing::warn!(id, %error, "scrape: could not record the scrapers' answers for diagnostics");
     }
@@ -166,10 +174,9 @@ pub async fn start(id: i64, job: &ScrapeJob, queue: &JobQueue) {
         return;
     };
 
-    if matches!(
-        item.state,
-        MediaItemState::Failed | MediaItemState::Paused | MediaItemState::Completed
-    ) {
+    if matches!(item.state, MediaItemState::Failed | MediaItemState::Paused)
+        || (item.state == MediaItemState::Completed && !job.upgrade)
+    {
         tracing::debug!(
             id,
             title = %item.title,
@@ -179,6 +186,17 @@ pub async fn start(id: i64, job: &ScrapeJob, queue: &JobQueue) {
         queue
             .notify(RivenEvent::MediaItemScrapeErrorIncorrectState { id })
             .await;
+        return;
+    }
+
+    if responses.is_empty() && job.upgrade {
+        // Nothing better to be had right now; the item keeps what it has and is
+        // looked at again after the recheck interval.
+        tracing::debug!(
+            id,
+            title = %item.title,
+            "upgrade: no scraper returned anything, keeping the current file"
+        );
         return;
     }
 
@@ -257,7 +275,11 @@ pub async fn start(id: i64, job: &ScrapeJob, queue: &JobQueue) {
         "scrape: got results, queueing them for parsing and ranking"
     );
     queue
-        .push_parse_scrape_results(ParseScrapeResultsJob { id, responses })
+        .push_parse_scrape_results(ParseScrapeResultsJob {
+            id,
+            responses,
+            upgrade: job.upgrade,
+        })
         .await;
 }
 
@@ -275,7 +297,8 @@ pub async fn parse_results(id: i64, job: &ParseScrapeResultsJob, queue: &JobQueu
         "parse: parsing and ranking the scraper results"
     );
 
-    let processable = is_scrapeable(item.state);
+    let processable =
+        is_scrapeable(item.state) || (job.upgrade && item.state == MediaItemState::Completed);
     if !processable {
         tracing::debug!(
             id,
@@ -370,6 +393,14 @@ pub async fn parse_results(id: i64, job: &ParseScrapeResultsJob, queue: &JobQueu
         .collect()
         .await;
     let new_stream_count = links.iter().filter(|(target, _)| *target == id).count();
+
+    // An upgrade search stops here: it picks a better release (if one exists)
+    // and leaves the item's state, retry counters and notifications alone.
+    if job.upgrade {
+        crate::application::upgrade::choose_and_download(id, queue).await;
+        return;
+    }
+
     if let Err(error) =
         repo::record_scrape_parsed(id, scraped_count, accepted_count, new_stream_count).await
     {

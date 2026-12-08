@@ -111,6 +111,11 @@ pub struct ScrapeJob {
     /// existing jobs in Redis deserialise to 0 via the `default`.
     #[serde(default)]
     pub rate_limit_retries: u32,
+    /// A search for a better release of an item that is already complete: it is
+    /// allowed to run on a `Completed` item and must not change its state, clear
+    /// its blacklist or report a failure. See `application::upgrade`.
+    #[serde(default)]
+    pub upgrade: bool,
 }
 
 impl ScrapeJob {
@@ -124,6 +129,7 @@ impl ScrapeJob {
             season: None,
             episode: None,
             rate_limit_retries: 0,
+            upgrade: false,
         }
     }
 
@@ -146,6 +152,7 @@ impl ScrapeJob {
             season: item.season_number,
             episode: item.episode_number,
             rate_limit_retries: 0,
+            upgrade: false,
         }
     }
 }
@@ -192,4 +199,7 @@ pub struct ParseScrapeResultsJob {
     /// empty run) instead of killing the parse worker's poll stream.
     #[serde(default)]
     pub responses: Vec<ScrapeResponse>,
+    /// Carried over from the [`ScrapeJob`] that produced these results.
+    #[serde(default)]
+    pub upgrade: bool,
 }

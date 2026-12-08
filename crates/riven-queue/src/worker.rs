@@ -33,6 +33,13 @@ impl Scheduler {
     pub async fn run(self) {
         let mut content_tick = tokio::time::interval(Duration::from_secs(120));
         let mut cleanup_tick = tokio::time::interval(Duration::from_secs(60 * 60));
+        // Looks for better releases for recently downloaded items (see
+        // `application::upgrade`). The first pass waits a while so a restart's
+        // own catch-up work isn't competing with it.
+        let mut upgrade_tick = tokio::time::interval_at(
+            tokio::time::Instant::now() + Duration::from_secs(10 * 60),
+            Duration::from_secs(60 * 60),
+        );
         let retry_wait =
             Self::retry_wait_duration(self.job_queue.retry_interval_secs.load(Ordering::SeqCst));
         let mut retry_sleep = std::pin::pin!(tokio::time::sleep(retry_wait));
@@ -61,6 +68,9 @@ impl Scheduler {
                         .reset(tokio::time::Instant::now() + next_wait);
                 }
                 _ = cleanup_tick.tick()        => self.cleanup_runtime_state().await,
+                _ = upgrade_tick.tick()        => {
+                    crate::application::upgrade::run_pass(&self.job_queue).await;
+                }
             }
         }
     }

@@ -1063,6 +1063,13 @@ type MutationRoot {
 	"""
 	setProfileEnabled(name: String!, enabled: Boolean!): Boolean!
 	"""
+	Set the resolution a profile wants its files to reach (`720p`, `1080p` or
+	`2160p`), or `null` to turn upgrades off for it. Recently released items
+	whose file for the profile is below it are searched again for a better
+	release. Returns whether the profile exists.
+	"""
+	setUpgradeCutoff(profileName: String!, cutoff: String): Boolean!
+	"""
 	Update settings for any profile (built-in or custom) by name.
 	For built-in profiles these are stored as overrides that get merged on
 	top of the Rust defaults at load time.
@@ -1395,6 +1402,11 @@ type QueryRoot {
 	Return all ranking profiles (built-in + custom) with their enabled status.
 	"""
 	customProfiles: JSON!
+	"""
+	Each profile's upgrade cutoff, for the profiles that have one: the
+	resolution recently released items are upgraded towards.
+	"""
+	upgradeCutoffs: [UpgradeCutoff!]!
 	"""
 	Return instance-level status flags used by frontend bootstrap flows.
 	Owns the setup-readiness rule so the UI never has to recompute it.
@@ -2061,6 +2073,17 @@ type Trailer {
 	site: String
 	key: String
 	url: String
+}
+
+"""
+A profile's upgrade cutoff.
+"""
+type UpgradeCutoff {
+	profileName: String!
+	"""
+	`720p`, `1080p` or `2160p`.
+	"""
+	cutoff: String!
 }
 
 """
