@@ -35,8 +35,8 @@ anything outside the markers survives regeneration. -->
 
 | Variable | Kind | Read at |
 | --- | --- | --- |
-| `ORIGIN` | variable | `crates/riven-app/src/main.rs:359`<br>`crates/riven-app/src/main.rs:378` |
-| `RIVEN_SETTING__API_KEY` | variable | `crates/riven-app/src/main.rs:546` |
+| `ORIGIN` | variable | `crates/riven-app/src/main.rs:360`<br>`crates/riven-app/src/main.rs:379` |
+| `RIVEN_SETTING__API_KEY` | variable | `crates/riven-app/src/main.rs:547` |
 | `RIVEN_SETTING__PUBLIC_URL` | variable | `crates/riven-app/src/main.rs:156` |
 | `RIVEN_USENET_AUTO_REPAIR` | variable | `crates/riven-app/src/usenet.rs:151` |
 | `RIVEN_USENET_DISABLE_META_COMPACTION` | variable | `crates/riven-app/src/usenet.rs:84` |
