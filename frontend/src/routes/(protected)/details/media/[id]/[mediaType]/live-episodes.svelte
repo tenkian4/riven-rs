@@ -30,6 +30,7 @@
     import { ItemStore } from "#lib/stores/library-items.svelte.js";
     import ListChecks from "@lucide/svelte/icons/list-checks";
     import BlacklistLink from "#lib/components/media/riven/blacklist-link.svelte";
+    import WhyNotFound from "#lib/components/media/riven/why-not-found.svelte";
     import * as Table from "#lib/components/ui/table/index.js";
     import ChevronLeft from "@lucide/svelte/icons/chevron-left";
     import ChevronRight from "@lucide/svelte/icons/chevron-right";
@@ -282,6 +283,10 @@
                 </ItemAction>
             </Hint>
         {/if}
+        <WhyNotFound
+            itemId={rivenEpisode?.id}
+            state={rivenEpisode?.state}
+            title={`${showTitle ?? "Episode"} S${episode.seasonNumber}E${episode.number}`} />
         <BlacklistLink
             itemId={rivenEpisode?.id}
             title={`${showTitle ?? "Episode"} S${episode.seasonNumber}E${episode.number}`} />
@@ -637,6 +642,10 @@
                 </ItemAction>
             </Hint>
         {/if}
+        <WhyNotFound
+            itemId={rivenEpisode?.id}
+            state={rivenEpisode?.state}
+            title={`${showTitle ?? "Episode"} S${episode.seasonNumber}E${episode.number}`} />
         <BlacklistLink
             itemId={rivenEpisode?.id}
             title={`${showTitle ?? "Episode"} S${episode.seasonNumber}E${episode.number}`} />

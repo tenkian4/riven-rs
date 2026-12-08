@@ -1,5 +1,6 @@
 mod anilist;
 mod blacklist;
+mod diagnostics;
 mod external_ids;
 mod indexer_stats;
 pub(crate) mod logs;
@@ -16,6 +17,7 @@ use async_graphql::MergedObject;
 
 pub use anilist::CoreAnilistQuery;
 pub use blacklist::{BlacklistQuery, StreamSource};
+pub use diagnostics::DiagnosticsQuery;
 pub use external_ids::CoreExternalIdsQuery;
 pub use indexer_stats::IndexerStatsQuery;
 pub use logs::LogsQuery;

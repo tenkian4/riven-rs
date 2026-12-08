@@ -99,6 +99,12 @@ sql_migration!(
     "043_blacklist_reason.sql"
 );
 
+sql_migration!(
+    M045ItemScrapeReports,
+    "m045_item_scrape_reports",
+    "045_item_scrape_reports.sql"
+);
+
 /// Authentication tables, generated from riven's own entities.
 ///
 /// Keeps its original name — it already ran on existing databases, where it

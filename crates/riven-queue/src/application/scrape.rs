@@ -111,6 +111,10 @@ pub async fn start(id: i64, job: &ScrapeJob, queue: &JobQueue) {
     let mut outcomes = queue
         .fan_out_and_collect(&scrape_event(job, (job.season, job.episode)))
         .await;
+    // For the "why wasn't this found?" report: the main query's answers only, so
+    // a second ask with scene numbering doesn't double the scraper count.
+    let scrapers_asked = outcomes.len();
+    let scrapers_failed = crate::dispatch::count_infrastructure_failures(&outcomes);
     // Scrapers disagree on numbering: Stremio addons key episodes by
     // Cinemeta's (usually TVDB's), indexers by the release's own. When
     // TheXEM's scene numbering differs, ask again with it; `validate` drops
@@ -146,6 +150,16 @@ pub async fn start(id: i64, job: &ScrapeJob, queue: &JobQueue) {
     // answered" — an infrastructure failure, not "this item has no streams".
     let unavailable_count = crate::dispatch::count_infrastructure_failures(&outcomes);
     let responses: Vec<ScrapeResponse> = crate::dispatch::decode_hook_responses(outcomes);
+    if let Err(error) = repo::record_scrape_answers(
+        id,
+        scrapers_asked,
+        scrapers_failed.min(scrapers_asked),
+        responses.len().min(scrapers_asked),
+    )
+    .await
+    {
+        tracing::warn!(id, %error, "scrape: could not record the scrapers' answers for diagnostics");
+    }
 
     // Reload: the scrapers took wall-clock time and the item may have moved.
     let Some(item) = load_media_item_or_log(id, "scrape finalize").await else {
@@ -293,6 +307,7 @@ pub async fn parse_results(id: i64, job: &ParseScrapeResultsJob, queue: &JobQueu
     let ranked = tokio::task::spawn_blocking(move || rank_streams(parse_context.parse, streams))
         .await
         .unwrap_or_default();
+    let accepted_count = ranked.len();
 
     tracing::debug!(
         id,
@@ -355,6 +370,11 @@ pub async fn parse_results(id: i64, job: &ParseScrapeResultsJob, queue: &JobQueu
         .collect()
         .await;
     let new_stream_count = links.iter().filter(|(target, _)| *target == id).count();
+    if let Err(error) =
+        repo::record_scrape_parsed(id, scraped_count, accepted_count, new_stream_count).await
+    {
+        tracing::warn!(id, %error, "parse: could not record the scrape funnel for diagnostics");
+    }
 
     // Releases that named a different episode by title were linked to that
     // episode instead; give it a chance to download them.
