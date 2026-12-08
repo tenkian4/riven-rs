@@ -215,7 +215,10 @@ pub async fn get_streams_for_item(media_item_id: i64) -> Result<Vec<Stream>> {
         .await?)
 }
 
-fn build_stream_query(ranks: &ResolutionRanks, limit_one: bool) -> String {
+/// The query that ranks an item's usable streams. `priority_term` is an extra
+/// `ORDER BY` term (see [`order_term`]) that settles ties between otherwise
+/// identical releases; empty to keep the stored-first order.
+fn build_stream_query(ranks: &ResolutionRanks, limit_one: bool, priority_term: &str) -> String {
     format!(
         r#"SELECT s.* FROM streams s
            JOIN media_item_streams ms ON s.id = ms.stream_id
@@ -235,6 +238,7 @@ fn build_stream_query(ranks: &ResolutionRanks, limit_one: bool) -> String {
                    WHEN 'unknown' THEN {unknown}
                    ELSE 0
                END DESC,
+               {priority_term}
                s.id ASC
            LIMIT {limit}"#,
         r2160p = ranks.r2160p,
@@ -244,7 +248,27 @@ fn build_stream_query(ranks: &ResolutionRanks, limit_one: bool) -> String {
         r480p = ranks.r480p,
         r360p = ranks.r360p,
         unknown = ranks.unknown,
+        priority_term = priority_term,
         limit = if limit_one { 1 } else { 500 }
+    )
+}
+
+/// The statement for an item's ranked streams, with the indexer priority
+/// tie-break when priorities are configured and differ.
+async fn ranked_stream_statement(
+    media_item_id: i64,
+    ranks: &ResolutionRanks,
+    limit_one: bool,
+) -> Statement {
+    // A settings read that fails only costs the tie-break, never the download.
+    let priorities = super::load_indexer_priorities().await.unwrap_or_default();
+    let (term, patterns) = super::order_term(&priorities, 2).unwrap_or_default();
+    let mut values: Vec<sea_orm::Value> = vec![media_item_id.into()];
+    values.extend(patterns.into_iter().map(Into::into));
+    Statement::from_sql_and_values(
+        DbBackend::Postgres,
+        build_stream_query(ranks, limit_one, &term),
+        values,
     )
 }
 
@@ -340,14 +364,8 @@ pub async fn get_non_blacklisted_streams(
     ranks: &ResolutionRanks,
 ) -> Result<Vec<Stream>> {
     // Raw Statement: dynamic ranking SQL with the resolution CASE expression.
-    let sql = build_stream_query(ranks, false);
-    Ok(Stream::find_by_statement(Statement::from_sql_and_values(
-        DbBackend::Postgres,
-        sql,
-        [media_item_id.into()],
-    ))
-    .all(orm())
-    .await?)
+    let statement = ranked_stream_statement(media_item_id, ranks, false).await;
+    Ok(Stream::find_by_statement(statement).all(orm()).await?)
 }
 
 /// Fetch only the highest-ranked non-blacklisted stream for an item.
@@ -355,14 +373,8 @@ pub async fn get_best_stream(
     media_item_id: i64,
     ranks: &ResolutionRanks,
 ) -> Result<Option<Stream>> {
-    let sql = build_stream_query(ranks, true);
-    Ok(Stream::find_by_statement(Statement::from_sql_and_values(
-        DbBackend::Postgres,
-        sql,
-        [media_item_id.into()],
-    ))
-    .one(orm())
-    .await?)
+    let statement = ranked_stream_statement(media_item_id, ranks, true).await;
+    Ok(Stream::find_by_statement(statement).one(orm()).await?)
 }
 
 pub async fn get_filesystem_entries(media_item_id: i64) -> Result<Vec<FileSystemEntry>> {

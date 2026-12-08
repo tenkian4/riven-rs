@@ -43,5 +43,6 @@ Fields of each entry:
 | `apikey` | secret | Yes | — | — |
 | `movie_categories` | text | No | `2000` | Comma-separated Newznab category IDs sent with movie searches. 2000 = Movies. |
 | `tv_categories` | text | No | `5000` | Comma-separated Newznab category IDs sent with TV searches. 5000 = TV. |
+| `priority` | number | No | `100` | When two indexers offer the same release, the one with the lower number is tried first. Equal numbers keep the order they were found in. |
 <!-- END GENERATED -->
 

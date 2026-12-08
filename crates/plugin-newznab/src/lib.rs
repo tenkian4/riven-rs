@@ -522,6 +522,13 @@ impl Plugin for NewznabPlugin {
                             "Comma-separated Newznab category IDs sent with TV searches. \
                              5000 = TV.",
                         ),
+                    SettingField::new("priority", "Priority", FieldType::Number)
+                        .with_default("100")
+                        .with_description(
+                            "When two indexers offer the same release, the one with the lower \
+                             number is tried first. Equal numbers keep the order they were \
+                             found in.",
+                        ),
                 ]),
         ]
     }
