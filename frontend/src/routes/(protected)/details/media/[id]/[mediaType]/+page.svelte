@@ -4,6 +4,7 @@
     import type { PageProps } from "./$types";
     import type { MediaDetails, TmdbListItem } from "#lib/gql/schema.js";
     import { formatBytes } from "#lib/helpers.js";
+    import { externalLinks, homepageLink } from "#lib/external-links.js";
     import { fade, fly } from "svelte/transition";
     import { cubicOut } from "svelte/easing";
     import * as Carousel from "#lib/components/ui/carousel/index.js";
@@ -52,17 +53,6 @@
     import { resolve } from "$app/paths";
 
     let { data }: PageProps = $props();
-
-    const externalMeta: Record<string, { name: string; url: string }> = {
-        imdb: { name: "IMDb", url: "https://www.imdb.com/title/" },
-        facebook: { name: "Facebook", url: "https://www.facebook.com/" },
-        instagram: { name: "Instagram", url: "https://www.instagram.com/" },
-        twitter: { name: "Twitter", url: "https://www.twitter.com/" },
-        reddit: { name: "Reddit", url: "https://www.reddit.com/r/" },
-        "themoviedb.com": { name: "TMDB", url: "https://www.themoviedb.org/tv/" },
-        eidr: { name: "EIDR", url: "https://ui.eidr.org/view/content?id=" }
-    };
-    const getExternal = (key: string) => externalMeta[key.replace("_id", "")];
 
     function entityHref(id: number | string, type: string, query?: string) {
         const path = resolve("/(protected)/details/entity/[id]/[type]", {
@@ -1281,9 +1271,9 @@
                                                     class="text-muted-foreground text-xs font-semibold tracking-wider uppercase"
                                                     >Origin</span>
                                                 <span class="text-foreground"
-                                                    >{data.mediaDetails.details.originCountry.join(
-                                                        ", "
-                                                    )}</span>
+                                                    >{data.mediaDetails.details.originCountry
+                                                        .map((c) => c.toUpperCase())
+                                                        .join(", ")}</span>
                                             </div>
                                         {/if}
                                         {#if data.mediaDetails?.details.spokenLanguages?.length}
@@ -1318,24 +1308,29 @@
                                 {/if}
 
                                 <!-- External Links -->
-                                {#if data.mediaDetails?.details.homepage || data.mediaDetails?.details.imdbId || data.mediaDetails?.details.externalIds}
+                                {const links = $derived(
+                                    [
+                                        homepageLink(data.mediaDetails?.details.homepage),
+                                        ...externalLinks(
+                                            data.mediaDetails?.details.externalIds ?? [],
+                                            data.mediaDetails?.type === "movie" ? "movie" : "tv"
+                                        )
+                                    ].filter((link) => link !== null)
+                                )}
+                                {#if links.length || data.mediaDetails?.details.imdbId}
                                     <div class="flex flex-col gap-2">
                                         <span
                                             class="text-muted-foreground text-xs font-semibold tracking-wider uppercase"
                                             >Links</span>
                                         <div class="flex flex-wrap gap-2">
-                                            {#if data.mediaDetails?.details.homepage}
+                                            {#each links as link (link.label)}
                                                 <a
-                                                    href={data.mediaDetails.details.homepage?.startsWith(
-                                                        "http"
-                                                    )
-                                                        ? data.mediaDetails.details.homepage
-                                                        : data.mediaDetails.details.homepage}
+                                                    href={link.href}
                                                     target="_blank"
                                                     rel="external noopener noreferrer"
                                                     class="text-foreground rounded-md border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-medium transition-colors hover:bg-white/10"
-                                                    >Website</a>
-                                            {/if}
+                                                    >{link.label}</a>
+                                            {/each}
                                             {#if data.mediaDetails?.details.imdbId}
                                                 <a
                                                     href="https://www.imdb.com/title/{data
@@ -1345,21 +1340,6 @@
                                                     rel="noopener noreferrer"
                                                     class="text-foreground rounded-md border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-medium transition-colors hover:bg-white/10"
                                                     >Parental Guide</a>
-                                            {/if}
-                                            {#if data.mediaDetails?.details.externalIds}
-                                                {const validLinks = $derived(Object.entries(
-                                                    data.mediaDetails.details.externalIds
-                                                ).filter(
-                                                    ([key, value]) => value && getExternal(key)
-                                                ))}
-                                                {#each validLinks as [key, value] (key)}
-                                                    <a
-                                                        href={`${getExternal(key).url}${value}`}
-                                                        target="_blank"
-                                                        rel="external noopener noreferrer"
-                                                        class="text-foreground rounded-md border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-medium transition-colors hover:bg-white/10"
-                                                        >{getExternal(key).name}</a>
-                                                {/each}
                                             {/if}
                                         </div>
                                     </div>
