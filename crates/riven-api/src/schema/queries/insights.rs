@@ -1,9 +1,10 @@
 //! Dashboard insight panels: downloads per day by source, storage, quality mix,
 //! time to available, and wanted items that are stuck.
 //!
-//! These are aggregates of the same library the `stats` query already exposes,
-//! so they need no more than a login. A stuck item's one-line reason comes from
-//! the same reading as the item page's "Diagnosis" box.
+//! These show library sizes, the biggest titles and which wanted items are
+//! stuck, so they are for the people who can act on them: the same capability
+//! as the item page's "Diagnosis" box, which also supplies a stuck item's
+//! one-line reason.
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -14,6 +15,7 @@ use riven_db::repo;
 use riven_queue::JobQueue;
 
 use super::diagnostics::DiagnosisSeverity;
+use crate::schema::auth::{Capability, require};
 
 /// How many stuck items the dashboard lists.
 const STUCK_LIMIT: i64 = 8;
@@ -252,6 +254,7 @@ pub struct InsightsQuery;
 impl InsightsQuery {
     /// Everything the dashboard's insight panels show, in one round trip.
     async fn library_insights(&self, ctx: &Context<'_>) -> Result<LibraryInsights> {
+        require(ctx, Capability::RetryItems)?;
         let queue = ctx.data::<Arc<JobQueue>>()?;
         let max_attempts = queue.maximum_scrape_attempts.load(Ordering::Relaxed);
         let tta = repo::time_to_available().await?;

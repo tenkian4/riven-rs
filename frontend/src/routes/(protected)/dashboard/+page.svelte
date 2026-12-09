@@ -1,6 +1,8 @@
 <script lang="ts">
     import PageShell from "#lib/components/page-shell.svelte";
     import { gqlClient } from "#lib/graphql-client.js";
+    import { page } from "$app/state";
+    import { can } from "#lib/permissions.js";
     import { cn } from "#lib/utils.js";
     import type { PageData } from "./$types";
     import ActivityCard from "#lib/components/dashboard/activity-card.svelte";
@@ -54,6 +56,8 @@
         usenetTraffic: null
     });
     let indexerStats = $state.raw<IndexerStats[]>([]);
+    // The insight panels are for managers and admins, who can act on them.
+    const canSeeInsights = $derived(can(page.data.permissions, "RETRY_ITEMS"));
     let insights = $state.raw<InsightsResult["libraryInsights"] | null>(null);
 
     let serviceStatuses = $state.raw<ServiceStatuses | null>(null);
@@ -146,6 +150,7 @@
                 // keep the last snapshot
             }
             try {
+                if (!canSeeInsights) throw new Error("no insights for this role");
                 const result = await gqlClient<InsightsResult>(INSIGHTS_QUERY);
                 if (!cancelled) insights = result.libraryInsights;
             } catch {
@@ -203,11 +208,13 @@
         {/each}
     </section>
 
-    <NeedsAttentionCard attention={insights?.needsAttention} />
-    <DownloadsPerDayCard downloads={insights?.downloads ?? []} />
-    <TimeToAvailableCard tta={insights?.timeToAvailable} />
-    <StorageCard storage={insights?.storage} />
-    <QualityCard quality={insights?.quality} />
+    {#if canSeeInsights}
+        <NeedsAttentionCard attention={insights?.needsAttention} />
+        <DownloadsPerDayCard downloads={insights?.downloads ?? []} />
+        <TimeToAvailableCard tta={insights?.timeToAvailable} />
+        <StorageCard storage={insights?.storage} />
+        <QualityCard quality={insights?.quality} />
+    {/if}
     <ActivityCard activity={statistics?.activity ?? {}} />
     <LibraryChartsCard stats={statistics?.stats} />
     <ProviderSplitCard data={statistics?.providerBreakdown ?? []} />
