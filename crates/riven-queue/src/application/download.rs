@@ -368,9 +368,33 @@ pub async fn has_realistic_download_candidate(item: &MediaItem, queue: &JobQueue
 
     let active_profiles: Vec<(String, RankSettings)> = load_active_profiles().await;
     let title_ctx = TitleMatchContext::new(item, hierarchy.as_ref());
+    // The walk skips a release outside the profile's size limits without
+    // blacklisting it, so the same limits must apply here. Otherwise an
+    // oversized pack (a 50 GB multi-season torrent for a 22 minute episode)
+    // counts as a candidate forever, the walk never uses it up, and the item
+    // is never searched again.
     active_profiles.iter().any(|(_, settings)| {
-        !rank_streams_for_profile(&streams, item, settings, &title_ctx).is_empty()
+        let (max_size_bytes, min_size_bytes) =
+            profile_size_bounds(&profile_bitrate_limits(settings), item);
+        rank_streams_for_profile(&streams, item, settings, &title_ctx)
+            .iter()
+            .any(|stream| fits_size_bounds(stream, max_size_bytes, min_size_bytes))
     })
+}
+
+/// Whether a release's size is within a profile's limits. A release with no
+/// known size always fits: there is nothing to judge it by.
+fn fits_size_bounds(
+    stream: &Stream,
+    max_size_bytes: Option<u64>,
+    min_size_bytes: Option<u64>,
+) -> bool {
+    match stream.file_size_bytes {
+        Some(size) if size >= 0 => {
+            passes_size_bounds(size.unsigned_abs(), max_size_bytes, min_size_bytes)
+        }
+        _ => true,
+    }
 }
 
 /// Memoizes cache-check results per `(plugin, provider)` so the same provider
@@ -812,15 +836,12 @@ async fn run_downloads(
                 break;
             }
 
-            if let Some(size) = stream.file_size_bytes
-                && size >= 0
-                && !passes_size_bounds(size.unsigned_abs(), max_size_bytes, min_size_bytes)
-            {
+            if !fits_size_bounds(stream, max_size_bytes, min_size_bytes) {
                 tracing::debug!(
                     id,
                     info_hash = %stream.info_hash,
                     title = %item.title,
-                    file_size = size,
+                    file_size = stream.file_size_bytes,
                     max_size_bytes,
                     min_size_bytes,
                     "download: skipping stream, its file size is outside the configured bitrate limits"
@@ -1140,5 +1161,57 @@ mod download_methods_tests {
         let m = DownloadMethods::from_plugins(&[]);
         assert!(!m.can_fetch("c5933e80dcd75a1234"));
         assert!(!m.can_fetch("nzb-c21f5b5add"));
+    }
+}
+
+#[cfg(test)]
+mod size_bounds_tests {
+    use super::*;
+
+    fn stream(size: Option<i64>) -> Stream {
+        Stream {
+            id: 1,
+            info_hash: "abc".into(),
+            parsed_data: None,
+            rank: None,
+            file_size_bytes: size,
+            magnet: String::new(),
+            created_at: chrono::Utc::now(),
+            updated_at: None,
+        }
+    }
+
+    const GB: i64 = 1_000_000_000;
+
+    #[test]
+    fn an_oversized_pack_does_not_fit_an_episode_limit() {
+        assert!(!fits_size_bounds(
+            &stream(Some(50 * GB)),
+            Some(4 * GB as u64),
+            None
+        ));
+    }
+
+    #[test]
+    fn a_release_inside_the_limits_fits() {
+        assert!(fits_size_bounds(
+            &stream(Some(2 * GB)),
+            Some(4 * GB as u64),
+            None
+        ));
+    }
+
+    #[test]
+    fn an_undersized_release_does_not_fit_a_minimum() {
+        assert!(!fits_size_bounds(
+            &stream(Some(GB / 10)),
+            None,
+            Some(GB as u64)
+        ));
+    }
+
+    #[test]
+    fn a_release_of_unknown_size_always_fits() {
+        assert!(fits_size_bounds(&stream(None), Some(1), Some(u64::MAX)));
     }
 }
