@@ -7,9 +7,9 @@
     import { Button, type ButtonSize } from "#lib/components/ui/button/index.js";
     import * as Dialog from "#lib/components/ui/dialog/index.js";
     import Hint from "#lib/components/hint.svelte";
-    import CircleHelp from "@lucide/svelte/icons/circle-help";
+    import Stethoscope from "@lucide/svelte/icons/stethoscope";
     import LoaderCircle from "@lucide/svelte/icons/loader-circle";
-    import type { WhyNotFound } from "#lib/gql/schema.js";
+    import type { Diagnosis } from "#lib/gql/schema.js";
 
     /**
      * A button that explains why an item hasn't downloaded: what the last search
@@ -32,8 +32,8 @@
     let { itemId, title, itemState, label, size = "sm", class: className = "" }: Props = $props();
 
     const QUERY = `
-        query WhyNotFound($id: Int!) {
-            whyNotFound(mediaItemId: $id) {
+        query Diagnosis($id: Int!) {
+            diagnosis(mediaItemId: $id) {
                 severity
                 headline
                 details
@@ -59,16 +59,16 @@
     let open = $state(false);
     let loading = $state(false);
     let error = $state<string | null>(null);
-    let result = $state<WhyNotFound | null>(null);
+    let result = $state<Diagnosis | null>(null);
 
     async function load() {
         loading = true;
         error = null;
         try {
-            const data = await gqlClient<{ whyNotFound: WhyNotFound | null }>(QUERY, {
+            const data = await gqlClient<{ diagnosis: Diagnosis | null }>(QUERY, {
                 id: Number(itemId)
             });
-            result = data.whyNotFound;
+            result = data.diagnosis;
         } catch (e) {
             error = e instanceof Error ? e.message : "Couldn't work out why";
         } finally {
@@ -109,7 +109,7 @@
             class="border-border text-muted-foreground hover:bg-muted hover:text-foreground border bg-transparent {label
                 ? 'px-4'
                 : 'px-2'} {className}">
-            <CircleHelp class="h-3.5 w-3.5 {label ? 'mr-1.5' : ''}" />
+            <Stethoscope class="h-3.5 w-3.5 {label ? 'mr-1.5' : ''}" />
             {label ?? ""}
         </Button>
     </Hint>

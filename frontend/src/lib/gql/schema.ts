@@ -302,6 +302,25 @@ export type DebridUserInfo = {
   username?: Maybe<Scalars['String']['output']>;
 };
 
+export type Diagnosis = {
+  blacklistedStreams: Scalars['Int']['output'];
+  /** What was found, in order. */
+  details: Array<Scalars['String']['output']>;
+  failedAttempts: Scalars['Int']['output'];
+  /** The last search's numbers. `null` if it predates reports or never ran. */
+  funnel?: Maybe<ScrapeFunnel>;
+  /** The most likely reason, in one line. */
+  headline: Scalars['String']['output'];
+  /** Releases attached to the item / still usable / blacklisted for it. */
+  linkedStreams: Scalars['Int']['output'];
+  /** Failed searches before Riven gives up; `0` means no limit. */
+  maxAttempts: Scalars['Int']['output'];
+  severity: DiagnosisSeverity;
+  /** What a person could try. */
+  suggestions: Array<Scalars['String']['output']>;
+  usableStreams: Scalars['Int']['output'];
+};
+
 export type DiagnosisSeverity =
   /** Nothing wrong: fine, or not time yet. */
   | 'INFO'
@@ -1469,6 +1488,8 @@ export type QueryRoot = {
   /** Get debrid account information for all configured stores. */
   debridAccountInfo: Array<DebridUserInfo>;
   defaultRankProfile: Scalars['JSON']['output'];
+  /** Diagnosis of why an item hasn't downloaded. `null` if there is no such item. */
+  diagnosis?: Maybe<Diagnosis>;
   /**
    * Query and grab totals per indexer, busiest first. Counters are flushed
    * from memory once a minute, so the newest activity can lag by that much.
@@ -1611,8 +1632,6 @@ export type QueryRoot = {
    */
   usenetTraffic: UsenetTraffic;
   viewer: Viewer;
-  /** Why an item hasn't downloaded. `null` if there is no such item. */
-  whyNotFound?: Maybe<WhyNotFound>;
   /** Count of movies and shows per release year. */
   yearReleases: Array<YearRelease>;
 };
@@ -1656,6 +1675,11 @@ export type QueryRootCalendarArgs = {
 
 export type QueryRootCompanyDetailsArgs = {
   id: Scalars['Int']['input'];
+};
+
+
+export type QueryRootDiagnosisArgs = {
+  mediaItemId: Scalars['Int']['input'];
 };
 
 
@@ -1810,11 +1834,6 @@ export type QueryRootTrendingTmdbArgs = {
   page?: InputMaybe<Scalars['Int']['input']>;
   timeWindow: Scalars['String']['input'];
   type: Scalars['String']['input'];
-};
-
-
-export type QueryRootWhyNotFoundArgs = {
-  mediaItemId: Scalars['Int']['input'];
 };
 
 /** One job in a queue. */
@@ -2403,25 +2422,6 @@ export type VideoMetadata = {
 export type Viewer = {
   capabilities: Array<Capability>;
   role: UserRole;
-};
-
-export type WhyNotFound = {
-  blacklistedStreams: Scalars['Int']['output'];
-  /** What was found, in order. */
-  details: Array<Scalars['String']['output']>;
-  failedAttempts: Scalars['Int']['output'];
-  /** The last search's numbers. `null` if it predates reports or never ran. */
-  funnel?: Maybe<ScrapeFunnel>;
-  /** The most likely reason, in one line. */
-  headline: Scalars['String']['output'];
-  /** Releases attached to the item / still usable / blacklisted for it. */
-  linkedStreams: Scalars['Int']['output'];
-  /** Failed searches before Riven gives up; `0` means no limit. */
-  maxAttempts: Scalars['Int']['output'];
-  severity: DiagnosisSeverity;
-  /** What a person could try. */
-  suggestions: Array<Scalars['String']['output']>;
-  usableStreams: Scalars['Int']['output'];
 };
 
 export type YearRelease = {

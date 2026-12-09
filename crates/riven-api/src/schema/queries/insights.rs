@@ -3,7 +3,7 @@
 //!
 //! These are aggregates of the same library the `stats` query already exposes,
 //! so they need no more than a login. A stuck item's one-line reason comes from
-//! the same reading as the item page's "Why not found?" box.
+//! the same reading as the item page's "Diagnosis" box.
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;

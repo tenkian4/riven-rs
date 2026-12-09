@@ -50,7 +50,7 @@ pub struct ScrapeFunnel {
 }
 
 #[derive(SimpleObject)]
-pub struct WhyNotFound {
+pub struct Diagnosis {
     pub severity: DiagnosisSeverity,
     /// The most likely reason, in one line.
     pub headline: String,
@@ -86,12 +86,12 @@ pub struct DiagnosticsQuery;
 
 #[Object]
 impl DiagnosticsQuery {
-    /// Why an item hasn't downloaded. `null` if there is no such item.
-    async fn why_not_found(
+    /// Diagnosis of why an item hasn't downloaded. `null` if there is no such item.
+    async fn diagnosis(
         &self,
         ctx: &Context<'_>,
         media_item_id: i64,
-    ) -> Result<Option<WhyNotFound>> {
+    ) -> Result<Option<Diagnosis>> {
         require(ctx, Capability::RetryItems)?;
         let queue = ctx.data::<Arc<JobQueue>>()?;
         let max_attempts = queue.maximum_scrape_attempts.load(Ordering::Relaxed);
@@ -101,7 +101,7 @@ impl DiagnosticsQuery {
         };
         let diagnosis = repo::diagnose(&facts, Utc::now().date_naive(), max_attempts);
 
-        Ok(Some(WhyNotFound {
+        Ok(Some(Diagnosis {
             severity: diagnosis.severity.into(),
             headline: diagnosis.headline,
             details: diagnosis.details,

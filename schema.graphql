@@ -351,6 +351,37 @@ type DebridUserInfo {
 	points: Int
 }
 
+type Diagnosis {
+	severity: DiagnosisSeverity!
+	"""
+	The most likely reason, in one line.
+	"""
+	headline: String!
+	"""
+	What was found, in order.
+	"""
+	details: [String!]!
+	"""
+	What a person could try.
+	"""
+	suggestions: [String!]!
+	"""
+	The last search's numbers. `null` if it predates reports or never ran.
+	"""
+	funnel: ScrapeFunnel
+	"""
+	Releases attached to the item / still usable / blacklisted for it.
+	"""
+	linkedStreams: Int!
+	usableStreams: Int!
+	blacklistedStreams: Int!
+	failedAttempts: Int!
+	"""
+	Failed searches before Riven gives up; `0` means no limit.
+	"""
+	maxAttempts: Int!
+}
+
 enum DiagnosisSeverity {
 	"""
 	Nothing wrong: fine, or not time yet.
@@ -1569,9 +1600,9 @@ type QueryRoot {
 	"""
 	activityEvents(kinds: [ActivityKind!], search: String, mediaItemId: Int, page: Int! = 1, pageSize: Int): ActivityPage!
 	"""
-	Why an item hasn't downloaded. `null` if there is no such item.
+	Diagnosis of why an item hasn't downloaded. `null` if there is no such item.
 	"""
-	whyNotFound(mediaItemId: Int!): WhyNotFound
+	diagnosis(mediaItemId: Int!): Diagnosis
 	"""
 	Everything the dashboard's insight panels show, in one round trip.
 	"""
@@ -2376,37 +2407,6 @@ tests membership; it never derives anything from `role`.
 type Viewer {
 	role: UserRole!
 	capabilities: [Capability!]!
-}
-
-type WhyNotFound {
-	severity: DiagnosisSeverity!
-	"""
-	The most likely reason, in one line.
-	"""
-	headline: String!
-	"""
-	What was found, in order.
-	"""
-	details: [String!]!
-	"""
-	What a person could try.
-	"""
-	suggestions: [String!]!
-	"""
-	The last search's numbers. `null` if it predates reports or never ran.
-	"""
-	funnel: ScrapeFunnel
-	"""
-	Releases attached to the item / still usable / blacklisted for it.
-	"""
-	linkedStreams: Int!
-	usableStreams: Int!
-	blacklistedStreams: Int!
-	failedAttempts: Int!
-	"""
-	Failed searches before Riven gives up; `0` means no limit.
-	"""
-	maxAttempts: Int!
 }
 
 type YearRelease {
