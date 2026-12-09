@@ -1202,6 +1202,22 @@
                         <div class="mb-4 flex items-center justify-between gap-3">
                             <div class="[&>div]:mb-0">{@render sectionHeading("Episodes")}</div>
                             <div class="flex flex-wrap items-center justify-end gap-2">
+                                {#if selectedRivenSeason?.id && selectedRivenSeason.state !== "Completed"}
+                                    <ItemAction
+                                        kind="pause"
+                                        size="sm"
+                                        variant="secondary"
+                                        class="border-border text-muted-foreground hover:bg-muted hover:text-foreground border bg-transparent"
+                                        title={`${data.mediaDetails.details.title} · Season ${selectedSeason}`}
+                                        isPaused={selectedRivenSeason.state === "Paused"}
+                                        ids={[selectedRivenSeason.id.toString()]}>
+                                        {#if selectedRivenSeason.state === "Paused"}
+                                            <Play class="mr-1.5 h-3.5 w-3.5" /> Resume season
+                                        {:else}
+                                            <Pause class="mr-1.5 h-3.5 w-3.5" /> Pause season
+                                        {/if}
+                                    </ItemAction>
+                                {/if}
                                 <Diagnosis
                                     itemId={selectedRivenSeason?.id}
                                     itemState={selectedRivenSeason?.state}

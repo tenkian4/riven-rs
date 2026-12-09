@@ -383,7 +383,13 @@ pub async fn create_episode(
     // conflict target and the enum-bearing RETURNING. The bound state is passed
     // as text and cast to media_item_state in the VALUES clause.
     let sql = r#"INSERT INTO media_items (title, tvdb_id, item_type, state, episode_number, absolute_number, runtime, parent_id, aired_at, aired_at_utc, is_requested, season_number, created_at, item_request_id, scene_season_number, scene_episode_number)
-           VALUES ($1, $2, 'episode', $3::media_item_state, $4, $5, $6, $7, $8, $13, $9, $10, $11, $12, $14, $15)
+           VALUES ($1, $2, 'episode',
+                   -- An episode (re)created under a paused season starts paused, so
+                   -- pausing a season holds even if its episodes were removed and a
+                   -- metadata refresh brings them back.
+                   CASE WHEN (SELECT state FROM media_items WHERE id = $7) = 'paused'
+                        THEN 'paused'::media_item_state ELSE $3::media_item_state END,
+                   $4, $5, $6, $7, $8, $13, $9, $10, $11, $12, $14, $15)
            ON CONFLICT (parent_id, episode_number) WHERE item_type = 'episode'
            DO UPDATE SET
                title           = EXCLUDED.title,
