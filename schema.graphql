@@ -1203,6 +1203,12 @@ type MutationRoot {
 	"""
 	removeItems(ids: [Int!]!): Int!
 	"""
+	Fetch a show's or movie's metadata again now, including its seasons and
+	episodes, instead of waiting for the next scheduled refresh. Returns
+	`false` if there is no such item.
+	"""
+	refreshMetadata(mediaItemId: Int!): Boolean!
+	"""
 	Pause items.
 	"""
 	pauseItems(ids: [Int!]!): Int!

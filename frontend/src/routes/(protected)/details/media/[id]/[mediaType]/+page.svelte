@@ -10,6 +10,8 @@
     import * as Carousel from "#lib/components/ui/carousel/index.js";
     import { Badge } from "#lib/components/ui/badge/index.js";
     import { Button } from "#lib/components/ui/button/index.js";
+    import { can } from "#lib/permissions.js";
+    import Hint from "#lib/components/hint.svelte";
     import * as Dialog from "#lib/components/ui/dialog/index.js";
     import Play from "@lucide/svelte/icons/play";
     import FileJson from "@lucide/svelte/icons/file-json";
@@ -289,6 +291,30 @@
         }
 
         await hydrateInitialState();
+    }
+
+    let refreshingMetadata = $state(false);
+
+    /** Fetch this show's or movie's metadata (seasons and episodes) again now. */
+    async function refreshMetadata() {
+        if (!rivenId || refreshingMetadata) return;
+        refreshingMetadata = true;
+        try {
+            const result = await gqlClient<{ refreshMetadata: boolean }>(
+                `mutation RefreshMetadata($id: Int!) { refreshMetadata(mediaItemId: $id) }`,
+                { id: Number(rivenId) }
+            );
+            if (result.refreshMetadata) {
+                toast.success("Refreshing metadata. New episodes appear in a minute or so.");
+                setTimeout(() => void hydrateInitialState(), 15_000);
+            } else {
+                toast.error("This isn't in your library yet.");
+            }
+        } catch {
+            toast.error("Couldn't refresh the metadata.");
+        } finally {
+            refreshingMetadata = false;
+        }
     }
 
     let rivenId = $derived(riven?.id ?? data.mediaDetails?.details?.id);
@@ -969,6 +995,23 @@
                                         <Download class="mr-1.5 h-4 w-4" />
                                         Request More
                                     </ItemRequest>
+                                {/if}
+
+                                {#if rivenId && can(page.data.permissions, "RETRY_ITEMS")}
+                                    <Hint label="Fetch the latest seasons and episodes now, instead of waiting for the scheduled refresh">
+                                        <Button
+                                            size="default"
+                                            variant="secondary"
+                                            disabled={refreshingMetadata}
+                                            onclick={refreshMetadata}
+                                            class="border-border text-muted-foreground hover:bg-muted hover:text-foreground border bg-transparent px-4">
+                                            <RefreshCw
+                                                class="mr-1.5 h-4 w-4 {refreshingMetadata
+                                                    ? 'animate-spin'
+                                                    : ''}" />
+                                            Refresh metadata
+                                        </Button>
+                                    </Hint>
                                 {/if}
 
                                 <ItemManualScrape

@@ -1028,6 +1028,12 @@ export type MutationRoot = {
    */
   previewManualNzb: DiscoveredStream;
   /**
+   * Fetch a show's or movie's metadata again now, including its seasons and
+   * episodes, instead of waiting for the next scheduled refresh. Returns
+   * `false` if there is no such item.
+   */
+  refreshMetadata: Scalars['Boolean']['output'];
+  /**
    * Re-acquire a usenet title whose release is broken (missing data) or was
    * never ingested. The item is "completed" only because it still has a
    * media filesystem entry, so reset alone bounces back to completed; we
@@ -1223,6 +1229,11 @@ export type MutationRootPreviewManualNzbArgs = {
   itemType: MediaItemType;
   nzbUrl: Scalars['String']['input'];
   seasonNumber?: InputMaybe<Scalars['Int']['input']>;
+};
+
+
+export type MutationRootRefreshMetadataArgs = {
+  mediaItemId: Scalars['Int']['input'];
 };
 
 

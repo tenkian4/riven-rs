@@ -157,6 +157,13 @@ pub async fn start(job: &IndexJob, queue: &JobQueue) {
                 error: e.to_string(),
             })
             .await;
+        // Without this the half-saved metadata (a season with no episodes, say)
+        // stays that way until the next scheduled reindex, which can be days
+        // away. Back off on the same tiers as every other retry.
+        let delay = repo::cooldown_for_failed_attempts(item.failed_attempts + 1);
+        queue
+            .schedule_index_at(IndexJob::from_item(&item), Utc::now() + delay)
+            .await;
         return;
     }
 

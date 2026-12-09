@@ -135,6 +135,7 @@ mod tests {
         ("pauseItems", "PauseItems"),
         ("unpauseItems", "PauseItems"),
         ("retryItems", "RetryItems"),
+        ("refreshMetadata", "RetryItems"),
         ("resetItems", "ResetItems"),
         ("removeItems", "DeleteItems"),
         ("deleteFilesystemEntry", "DeleteItems"),

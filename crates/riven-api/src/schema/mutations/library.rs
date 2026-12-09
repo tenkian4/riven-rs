@@ -1,7 +1,8 @@
 use async_graphql::*;
 use riven_core::events::RivenEvent;
+use riven_core::types::MediaItemType;
 use riven_db::repo;
-use riven_queue::JobQueue;
+use riven_queue::{IndexJob, JobQueue};
 use std::sync::Arc;
 
 use crate::schema::auth::{Capability, require, require_settings_access};
@@ -145,6 +146,26 @@ impl LibraryMutations {
         }
 
         Ok(count)
+    }
+
+    /// Fetch a show's or movie's metadata again now, including its seasons and
+    /// episodes, instead of waiting for the next scheduled refresh. Returns
+    /// `false` if there is no such item.
+    async fn refresh_metadata(&self, ctx: &Context<'_>, media_item_id: i64) -> Result<bool> {
+        require(ctx, Capability::RetryItems)?;
+        let queue = ctx.data::<Arc<JobQueue>>()?;
+        let Some(item) = repo::get_media_item(media_item_id).await? else {
+            return Ok(false);
+        };
+        if !matches!(item.item_type, MediaItemType::Show | MediaItemType::Movie) {
+            return Err(Error::new(
+                "Only a show or a movie can be refreshed; use the show's id for a season or episode",
+            ));
+        }
+        queue
+            .schedule_index_at(IndexJob::from_item(&item), chrono::Utc::now())
+            .await;
+        Ok(true)
     }
 
     /// Pause items.
