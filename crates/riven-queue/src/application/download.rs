@@ -256,13 +256,34 @@ pub async fn run(id: i64, job: &DownloadJob, queue: &JobQueue) {
         )
         .await
     } else {
+        // Releases nothing enabled can fetch are left out, not tried and
+        // blacklisted: they would only use up attempts. If that leaves
+        // nothing, search again for something that can be fetched.
+        let methods = download_methods(queue).await;
+        let fetchable: Vec<Stream> = all_streams
+            .iter()
+            .filter(|s| methods.can_fetch(&s.info_hash))
+            .cloned()
+            .collect();
+        if fetchable.is_empty() {
+            tracing::info!(
+                id,
+                title = %item.title,
+                candidates = all_streams.len(),
+                torrents_enabled = methods.torrent,
+                usenet_enabled = methods.usenet,
+                "download: none of the scraped releases can be fetched by an enabled downloader; searching again"
+            );
+            rescrape_for_lost_handles(&item, queue).await;
+            return;
+        }
         run_downloads(
             id,
             &item,
             queue,
             start_time,
             &active_profiles,
-            &all_streams,
+            &fetchable,
             &plugin_providers,
             &mut cache,
             hierarchy.as_ref(),
@@ -336,6 +357,11 @@ pub async fn has_realistic_download_candidate(item: &MediaItem, queue: &JobQueue
             return false;
         }
     };
+    let methods = download_methods(queue).await;
+    let streams: Vec<Stream> = streams
+        .into_iter()
+        .filter(|s| methods.can_fetch(&s.info_hash))
+        .collect();
     if streams.is_empty() {
         return false;
     }
@@ -468,6 +494,77 @@ async fn fetch_provider_cache(
         }
     }
     Ok(out)
+}
+
+/// Which kinds of release the enabled downloaders can actually fetch right now.
+///
+/// A release that nothing enabled can fetch (a torrent when no debrid store is
+/// configured, say) can never be downloaded, and trying it only burns failed
+/// attempts and blacklists it. Counting it as a candidate also stops the item
+/// from being searched again, so a Usenet copy that an indexer could find is
+/// never looked for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct DownloadMethods {
+    pub torrent: bool,
+    pub usenet: bool,
+}
+
+impl DownloadMethods {
+    /// Whether some enabled downloader could fetch a release with this hash.
+    pub fn can_fetch(&self, info_hash: &str) -> bool {
+        if riven_core::nzb::is_nzb_info_hash(info_hash) {
+            self.usenet
+        } else {
+            self.torrent
+        }
+    }
+
+    /// Fold each downloader's answer into what is fetchable. `providers` is
+    /// `None` when the plugin didn't answer with a provider list (it then
+    /// isn't broken out per store, so it is assumed to handle anything).
+    pub fn from_plugins(plugins: &[(String, Option<usize>)]) -> Self {
+        let mut methods = Self {
+            torrent: false,
+            usenet: false,
+        };
+        for (name, providers) in plugins {
+            let configured = providers.is_none_or(|n| n > 0);
+            if name == USENET_PLUGIN {
+                methods.usenet |= configured;
+            } else {
+                // The other downloader (StremThru) fetches torrents through the
+                // debrid stores it lists, and NZBs through separately
+                // configured newz stores that its list doesn't include, so
+                // being enabled at all is what makes an NZB fetchable.
+                methods.torrent |= configured;
+                methods.usenet = true;
+            }
+        }
+        methods
+    }
+}
+
+/// The Usenet downloader's plugin name.
+const USENET_PLUGIN: &str = "usenet";
+
+async fn download_methods(queue: &JobQueue) -> DownloadMethods {
+    let names = queue
+        .registry
+        .subscriber_names(EventType::MediaItemDownloadRequested)
+        .await;
+    let mut plugins = Vec::with_capacity(names.len());
+    for name in names {
+        let response = queue
+            .registry
+            .dispatch_to_plugin(&name, &RivenEvent::MediaItemDownloadProviderListRequested)
+            .await;
+        let providers = match response {
+            Some(Ok(HookResponse::ProviderList(list))) => Some(list.len()),
+            _ => None,
+        };
+        plugins.push((name, providers));
+    }
+    DownloadMethods::from_plugins(&plugins)
 }
 
 /// Build the flat `(plugin, provider)` iteration order used by the download
@@ -1000,4 +1097,48 @@ async fn fetch_done_profiles(id: i64, item_type: MediaItemType) -> Vec<String> {
         repo::get_downloaded_profile_names(id).await
     };
     result.unwrap_or_default()
+}
+
+#[cfg(test)]
+mod download_methods_tests {
+    use super::DownloadMethods;
+
+    fn plugins(list: &[(&str, Option<usize>)]) -> Vec<(String, Option<usize>)> {
+        list.iter().map(|(n, p)| (n.to_string(), *p)).collect()
+    }
+
+    #[test]
+    fn a_debrid_downloader_with_no_stores_fetches_no_torrents() {
+        let m =
+            DownloadMethods::from_plugins(&plugins(&[("stremthru", Some(0)), ("usenet", Some(1))]));
+        assert!(!m.can_fetch("c5933e80dcd75a1234"));
+        assert!(m.can_fetch("nzb-c21f5b5add"));
+    }
+
+    #[test]
+    fn a_debrid_store_makes_torrents_fetchable() {
+        let m = DownloadMethods::from_plugins(&plugins(&[("stremthru", Some(2))]));
+        assert!(m.can_fetch("c5933e80dcd75a1234"));
+    }
+
+    #[test]
+    fn usenet_without_an_nntp_provider_fetches_no_nzbs() {
+        let m = DownloadMethods::from_plugins(&plugins(&[("usenet", Some(0))]));
+        assert!(!m.can_fetch("nzb-c21f5b5add"));
+        assert!(!m.can_fetch("c5933e80dcd75a1234"));
+    }
+
+    #[test]
+    fn a_downloader_that_lists_no_providers_is_assumed_to_fetch_anything() {
+        let m = DownloadMethods::from_plugins(&plugins(&[("other", None)]));
+        assert!(m.can_fetch("c5933e80dcd75a1234"));
+        assert!(m.can_fetch("nzb-c21f5b5add"));
+    }
+
+    #[test]
+    fn no_downloaders_fetch_nothing() {
+        let m = DownloadMethods::from_plugins(&[]);
+        assert!(!m.can_fetch("c5933e80dcd75a1234"));
+        assert!(!m.can_fetch("nzb-c21f5b5add"));
+    }
 }
