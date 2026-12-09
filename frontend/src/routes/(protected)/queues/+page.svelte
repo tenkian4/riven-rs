@@ -49,7 +49,22 @@
     let loadingJobs = $state(false);
     let openJob = $state<QueueJob | null>(null);
     let throughput = $state<QueueThroughput | null>(null);
-    let throughputWindow = $state<ThroughputWindow>("FORTNIGHT");
+    // The graph's timeframe is remembered in the browser, like the job dialog's size.
+    const WINDOW_KEY = "riven.queues.throughputWindow";
+    const WINDOWS: ThroughputWindow[] = ["HOUR", "DAY", "WEEK", "FORTNIGHT", "MONTH"];
+    function loadWindow(): ThroughputWindow {
+        if (typeof localStorage === "undefined") return "FORTNIGHT";
+        const saved = localStorage.getItem(WINDOW_KEY);
+        return WINDOWS.find((w) => w === saved) ?? "FORTNIGHT";
+    }
+    let throughputWindow = $state<ThroughputWindow>(loadWindow());
+    $effect(() => {
+        try {
+            localStorage.setItem(WINDOW_KEY, throughputWindow);
+        } catch {
+            // Storage unavailable: the choice just won't persist.
+        }
+    });
     let showEmpty = $state(false);
     let paused = $state(false);
     let connected = $state(true);
