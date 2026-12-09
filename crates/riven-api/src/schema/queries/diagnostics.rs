@@ -87,11 +87,7 @@ pub struct DiagnosticsQuery;
 #[Object]
 impl DiagnosticsQuery {
     /// Diagnosis of why an item hasn't downloaded. `null` if there is no such item.
-    async fn diagnosis(
-        &self,
-        ctx: &Context<'_>,
-        media_item_id: i64,
-    ) -> Result<Option<Diagnosis>> {
+    async fn diagnosis(&self, ctx: &Context<'_>, media_item_id: i64) -> Result<Option<Diagnosis>> {
         require(ctx, Capability::RetryItems)?;
         let queue = ctx.data::<Arc<JobQueue>>()?;
         let max_attempts = queue.maximum_scrape_attempts.load(Ordering::Relaxed);
