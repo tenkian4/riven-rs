@@ -1,2 +1,5 @@
 allowBuilds:
   "@tailwindcss/oxide": true
+overrides:
+  # graphql-ws pulls in ws; versions below 8.23.0 have a memory-exhaustion DoS (GHSA-37g9-w4hg-h9qr).
+  ws: ">=8.23.0"
