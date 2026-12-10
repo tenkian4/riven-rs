@@ -216,7 +216,7 @@
         {/snippet}
     </Popover.Trigger>
     <Popover.Content
-        class="border-primary/25 bg-popover/95 text-popover-foreground relative w-[460px] max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-2xl border p-0 shadow-2xl backdrop-blur-2xl"
+        class="border-primary/25 bg-popover/95 text-popover-foreground relative w-[580px] max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-2xl border p-0 shadow-2xl backdrop-blur-2xl"
         {side}
         {align}
         {sideOffset}>
@@ -240,51 +240,36 @@
                         </span>
                     {/if}
                 </div>
-                <div class="flex items-center gap-1">
-                    {#if notificationStore.unreadCount > 0}
-                        <Tooltip>
-                            {#snippet trigger()}
-                                <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    aria-label="Mark all as read"
-                                    class="text-muted-foreground hover:text-foreground h-7 gap-1 px-2 text-xs"
-                                    onclick={handleMarkAllAsRead}>
-                                    <CheckCheck class="size-3.5" />
-                                    <span class="hidden sm:inline">Read all</span>
-                                </Button>
-                            {/snippet}
-                            {#snippet content()}
-                                <p>Mark all as read</p>
-                            {/snippet}
-                        </Tooltip>
-                    {/if}
-                    {#if notificationStore.notifications.length > 0}
-                        <Tooltip>
-                            {#snippet trigger()}
-                                <Button
-                                    variant="ghost"
-                                    size="icon"
-                                    aria-label="Clear all notifications"
-                                    class="text-muted-foreground hover:text-destructive h-7 w-7"
-                                    onclick={handleClearAll}>
-                                    <Trash2 class="size-3.5" />
-                                </Button>
-                            {/snippet}
-                            {#snippet content()}
-                                <p>Clear all</p>
-                            {/snippet}
-                        </Tooltip>
-                    {/if}
+                <div class="flex items-center gap-1.5">
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={notificationStore.unreadCount === 0}
+                        aria-label="Mark all as read"
+                        class="text-muted-foreground hover:text-foreground h-8 gap-1.5 px-2.5 text-xs disabled:opacity-40"
+                        onclick={handleMarkAllAsRead}>
+                        <CheckCheck class="size-3.5" />
+                        <span>Mark all read</span>
+                    </Button>
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={notificationStore.notifications.length === 0}
+                        aria-label="Clear all notifications"
+                        class="text-muted-foreground hover:text-destructive h-8 gap-1.5 px-2.5 text-xs disabled:opacity-40"
+                        onclick={handleClearAll}>
+                        <Trash2 class="size-3.5" />
+                        <span class="hidden sm:inline">Delete all</span>
+                    </Button>
                     <Tooltip>
                         {#snippet trigger()}
                             <Button
                                 variant="ghost"
                                 size="icon"
                                 aria-label="Close notifications"
-                                class="text-muted-foreground hover:text-foreground h-7 w-7"
+                                class="text-muted-foreground hover:text-foreground h-8 w-8"
                                 onclick={handleClose}>
-                                <X class="size-3.5" />
+                                <X class="size-4" />
                             </Button>
                         {/snippet}
                         {#snippet content()}
@@ -344,9 +329,9 @@
             </div>
 
             <!-- Timeline Feed -->
-            <div class="notification-scroll max-h-[min(28rem,calc(100vh-18rem))] overflow-y-auto px-4 py-3">
+            <div class="notification-scroll min-h-[24rem] max-h-[min(36rem,calc(100vh-14rem))] overflow-y-auto px-5 py-4">
                 {#if filteredNotifications.length === 0}
-                    <div class="flex flex-col items-center justify-center py-12 text-center">
+                    <div class="flex min-h-[20rem] flex-col items-center justify-center text-center">
                         <div
                             class="border-border/60 bg-muted/25 mb-3 flex size-12 items-center justify-center rounded-2xl border">
                             <Bell class="text-muted-foreground/60 size-6" />
@@ -420,8 +405,7 @@
                                         {/if}
                                     </div>
 
-                                    <div
-                                        class="flex items-center gap-0.5 opacity-80 transition-opacity group-hover/notif:opacity-100">
+                                    <div class="flex items-center gap-1">
                                         {#if !notification.read}
                                             <Tooltip>
                                                 {#snippet trigger()}
@@ -429,7 +413,7 @@
                                                         variant="ghost"
                                                         size="icon"
                                                         aria-label="Mark as read"
-                                                        class="text-muted-foreground hover:text-primary size-6 rounded-md"
+                                                        class="text-muted-foreground hover:bg-primary/15 hover:text-primary size-7 rounded-md"
                                                         onclick={(event) => {
                                                             event.stopPropagation();
                                                             handleMarkAsRead(notification.id);
@@ -449,8 +433,8 @@
                                                 <Button
                                                     variant="ghost"
                                                     size="icon"
-                                                    aria-label="Remove notification"
-                                                    class="text-muted-foreground hover:text-destructive size-6 rounded-md"
+                                                    aria-label="Delete notification"
+                                                    class="text-muted-foreground hover:bg-destructive/15 hover:text-destructive size-7 rounded-md"
                                                     onclick={(event) => {
                                                         event.stopPropagation();
                                                         handleRemove(notification.id);
@@ -460,7 +444,7 @@
                                                 </Button>
                                             {/snippet}
                                             {#snippet content()}
-                                                <p>Remove</p>
+                                                <p>Delete</p>
                                             {/snippet}
                                         </Tooltip>
                                     </div>

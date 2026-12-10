@@ -29,6 +29,8 @@ interface GraphQLResponse<T> {
 interface GraphQLSubscribeHandlers<T> {
 	onData: (data: T) => void;
 	onError?: (error: Error) => void;
+	onConnected?: () => void;
+	onDisconnected?: () => void;
 }
 
 /**
@@ -57,6 +59,7 @@ function getGraphQLData<T>(result: GraphQLResponse<T>): T {
 /// Constructed on first use because module evaluation runs during SSR
 /// where `window` is undefined.
 let wsClient: GraphQLWSClient | null = null;
+let wsConnected = false;
 
 function getWsClient(): GraphQLWSClient {
 	if (wsClient) return wsClient;
@@ -81,6 +84,12 @@ function getWsClient(): GraphQLWSClient {
 			new Promise((resolve) =>
 				setTimeout(resolve, Math.min(1000 * 2 ** retries, 20000)),
 			),
+	});
+	wsClient.on("connected", () => {
+		wsConnected = true;
+	});
+	wsClient.on("closed", () => {
+		wsConnected = false;
 	});
 	return wsClient;
 }
@@ -128,7 +137,17 @@ export function gqlSubscribeClient<T>(
 	handlers: GraphQLSubscribeHandlers<T>,
 ): () => void {
 	let active = true;
-	const unsubscribe = getWsClient().subscribe<T>(
+	const client = getWsClient();
+	const offConnected = client.on("connected", () => {
+		if (active) handlers.onConnected?.();
+	});
+	const offClosed = client.on("closed", () => {
+		if (active) handlers.onDisconnected?.();
+	});
+	if (wsConnected) {
+		handlers.onConnected?.();
+	}
+	const unsubscribe = client.subscribe<T>(
 		{ query, variables: variables ?? {} },
 		{
 			next: (result) => {
@@ -155,6 +174,8 @@ export function gqlSubscribeClient<T>(
 
 	return () => {
 		active = false;
+		offConnected();
+		offClosed();
 		unsubscribe();
 	};
 }

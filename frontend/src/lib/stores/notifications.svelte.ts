@@ -359,6 +359,15 @@ class NotificationStore {
 		this.#unsubscribe = gqlSubscribeClient<{
 			notifications: RivenNotificationPayload;
 		}>(NOTIFICATIONS_SUBSCRIPTION, undefined, {
+			onConnected: () => {
+				this.#connectionStatus = "connected";
+				this.#reconnectAttempts = 0;
+			},
+			onDisconnected: () => {
+				if (this.#connectionRefs > 0 && this.#connectionStatus !== "error") {
+					this.#connectionStatus = "connecting";
+				}
+			},
 			onData: (payload) => {
 				this.#connectionStatus = "connected";
 				this.#reconnectAttempts = 0;
