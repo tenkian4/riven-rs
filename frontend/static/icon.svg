@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#131320"/>
+      <stop offset="55%" stop-color="#0b0b12"/>
+      <stop offset="100%" stop-color="#07070c"/>
+    </linearGradient>
+    <radialGradient id="glowYellow" cx="38%" cy="32%" r="55%">
+      <stop offset="0%" stop-color="#facc15" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#facc15" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowCyan" cx="72%" cy="74%" r="50%">
+      <stop offset="0%" stop-color="#06b6d4" stop-opacity="0.26"/>
+      <stop offset="100%" stop-color="#06b6d4" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="peakMainLeft" x1="20%" y1="0%" x2="80%" y2="100%">
+      <stop offset="0%" stop-color="#fef08a"/>
+      <stop offset="45%" stop-color="#facc15"/>
+      <stop offset="100%" stop-color="#eab308"/>
+    </linearGradient>
+    <linearGradient id="peakMainRight" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ca8a04"/>
+      <stop offset="100%" stop-color="#713f12"/>
+    </linearGradient>
+    <linearGradient id="peakCyanLeft" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#67e8f9"/>
+      <stop offset="55%" stop-color="#22d3ee"/>
+      <stop offset="100%" stop-color="#0891b2"/>
+    </linearGradient>
+    <linearGradient id="peakCyanRight" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0e7490"/>
+      <stop offset="100%" stop-color="#164e63"/>
+    </linearGradient>
+    <linearGradient id="ringGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#facc15" stop-opacity="0.55"/>
+      <stop offset="50%" stop-color="#ffffff" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#22d3ee" stop-opacity="0.55"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Full-bleed dark obsidian background (safe for maskable & squircle crops) -->
+  <rect width="512" height="512" fill="url(#bgGrad)"/>
+  <rect width="512" height="512" fill="url(#glowYellow)"/>
+  <rect width="512" height="512" fill="url(#glowCyan)"/>
+
+  <!-- Subtle geometric background facets -->
+  <polygon points="0,512 220,210 512,410 512,512" fill="#000000" fill-opacity="0.28"/>
+  <polygon points="512,0 290,230 512,350" fill="#22d3ee" fill-opacity="0.04"/>
+
+  <!-- Subtle inner architectural diamond halo -->
+  <polygon
+    points="256,74 438,256 256,438 74,256"
+    fill="#10101a"
+    fill-opacity="0.65"
+    stroke="url(#ringGrad)"
+    stroke-width="3"/>
+
+  <!-- Riven Faceted Mountain / Prism Emblem (strictly inside 64% maskable safe zone) -->
+  <!-- Secondary Cyan Peak (right) -->
+  <polygon points="312,188 398,350 312,350" fill="url(#peakCyanRight)"/>
+  <polygon points="312,188 232,350 312,350" fill="url(#peakCyanLeft)"/>
+  <polygon points="312,188 304,350 312,350" fill="#cffafe" fill-opacity="0.45"/>
+
+  <!-- Primary Yellow Peak (left-center, cleanly overlapping foreground) -->
+  <polygon points="218,144 334,350 218,350" fill="url(#peakMainRight)"/>
+  <polygon points="218,144 114,350 218,350" fill="url(#peakMainLeft)"/>
+  <polygon points="218,144 206,350 218,350" fill="#fef9c3" fill-opacity="0.55"/>
+
+  <!-- Sleek glowing horizon underline -->
+  <rect x="136" y="366" width="240" height="8" rx="4" fill="url(#peakMainLeft)" fill-opacity="0.9"/>
+  <rect x="284" y="366" width="92" height="8" rx="4" fill="url(#peakCyanLeft)" fill-opacity="0.95"/>
+</svg>
