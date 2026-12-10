@@ -162,14 +162,13 @@ self.addEventListener("install", (event) => {
 	async function addFilesToCache(): Promise<void> {
 		try {
 			const cache = await caches.open(CACHE);
-			await cache.addAll(ASSETS);
+			await Promise.allSettled(ASSETS.map((asset) => cache.add(asset)));
 			await caches.open(EXTERNAL_IMAGES_CACHE);
-			await self.skipWaiting();
 			console.log(`Service Worker ${version} installed successfully`);
 		} catch (err) {
 			console.error("Failed to cache assets during install:", err);
-			throw err;
 		}
+		await self.skipWaiting();
 	}
 
 	event.waitUntil(addFilesToCache());
