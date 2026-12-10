@@ -38,7 +38,7 @@
         crossorigin="anonymous" />
 </svelte:head>
 
-<Toaster richColors closeButton />
+<Toaster />
 
 {#if isSetupRoute}
     <main class="bg-background h-screen w-screen overflow-hidden">

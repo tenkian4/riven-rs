@@ -6,9 +6,9 @@ const CACHE = `cache-${version}`;
 const EXTERNAL_IMAGES_CACHE = `external-images-${version}`;
 // Manifest paths are relative to the base path; the fetch handler matches on
 // `url.pathname`, so resolve them against the worker's scope.
-const ASSETS = [...immutable, ...assets].map(
-	({ path }) => new URL(path, self.registration.scope).pathname,
-);
+const ASSETS = [...immutable, ...assets]
+	.map(({ path }) => new URL(path, self.registration.scope).pathname)
+	.filter((pathname) => pathname !== "/site.webmanifest");
 
 const IMAGE_DOMAINS = [
 	"tmdb.org",
@@ -164,6 +164,7 @@ self.addEventListener("install", (event) => {
 			const cache = await caches.open(CACHE);
 			await cache.addAll(ASSETS);
 			await caches.open(EXTERNAL_IMAGES_CACHE);
+			await self.skipWaiting();
 			console.log(`Service Worker ${version} installed successfully`);
 		} catch (err) {
 			console.error("Failed to cache assets during install:", err);
@@ -190,6 +191,7 @@ self.addEventListener("activate", (event) => {
 				});
 
 			await Promise.all(deletePromises);
+			await self.clients.claim();
 			console.log(`Service Worker ${version} activated successfully`);
 		} catch (err) {
 			console.error("Failed to delete old caches:", err);
@@ -202,6 +204,9 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
 	if (event.request.method !== "GET") return;
+
+	const reqUrl = new URL(event.request.url);
+	if (reqUrl.pathname === "/site.webmanifest") return;
 
 	async function respond(): Promise<Response> {
 		const url = new URL(event.request.url);

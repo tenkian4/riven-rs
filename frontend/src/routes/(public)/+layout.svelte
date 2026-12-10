@@ -30,7 +30,7 @@
         crossorigin="anonymous" />
 </svelte:head>
 
-<Toaster richColors closeButton />
+<Toaster />
 
 <div class="bg-background min-h-svh overflow-x-hidden">
     {@render children?.()}
