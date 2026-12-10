@@ -29,6 +29,8 @@
     import Ellipsis from "@lucide/svelte/icons/ellipsis";
     import Stethoscope from "@lucide/svelte/icons/stethoscope";
     import Ban from "@lucide/svelte/icons/ban";
+    import Download from "@lucide/svelte/icons/download";
+    import Trash2 from "@lucide/svelte/icons/trash-2";
     import Hint from "#lib/components/hint.svelte";
     import { page } from "$app/state";
     import { can } from "#lib/permissions.js";
@@ -167,6 +169,68 @@
         }
     }
 
+    const SHEET_WIDTH_KEY = "riven.episodes.sheetWidth";
+    const DEFAULT_SHEET_WIDTH = 736;
+    const MIN_SHEET_WIDTH = 400;
+
+    function clampSheetWidth(width: number): number {
+        const max = typeof window !== "undefined" ? Math.max(MIN_SHEET_WIDTH, window.innerWidth - 16) : 1200;
+        return Math.round(Math.min(max, Math.max(MIN_SHEET_WIDTH, width)));
+    }
+
+    function loadSheetWidth(): number {
+        if (typeof localStorage === "undefined") return DEFAULT_SHEET_WIDTH;
+        const stored = Number(localStorage.getItem(SHEET_WIDTH_KEY));
+        return Number.isFinite(stored) && stored >= MIN_SHEET_WIDTH
+            ? clampSheetWidth(stored)
+            : DEFAULT_SHEET_WIDTH;
+    }
+
+    function saveSheetWidth(width: number) {
+        try {
+            localStorage.setItem(SHEET_WIDTH_KEY, String(width));
+        } catch {
+            // Storage unavailable
+        }
+    }
+
+    let sheetWidth = $state(loadSheetWidth());
+    let isResizingSheet = $state(false);
+
+    function startSheetResize(e: PointerEvent) {
+        e.preventDefault();
+        const target = e.currentTarget as HTMLElement;
+        target.setPointerCapture(e.pointerId);
+        isResizingSheet = true;
+    }
+
+    function moveSheetResize(e: PointerEvent) {
+        if (!isResizingSheet) return;
+        sheetWidth = clampSheetWidth(window.innerWidth - e.clientX);
+    }
+
+    function endSheetResize(e: PointerEvent) {
+        if (!isResizingSheet) return;
+        isResizingSheet = false;
+        const target = e.currentTarget as HTMLElement;
+        if (target.hasPointerCapture(e.pointerId)) {
+            target.releasePointerCapture(e.pointerId);
+        }
+        saveSheetWidth(sheetWidth);
+    }
+
+    function handleSheetResizeKeydown(e: KeyboardEvent) {
+        if (e.key === "ArrowLeft") {
+            e.preventDefault();
+            sheetWidth = clampSheetWidth(sheetWidth + 32);
+            saveSheetWidth(sheetWidth);
+        } else if (e.key === "ArrowRight") {
+            e.preventDefault();
+            sheetWidth = clampSheetWidth(sheetWidth - 32);
+            saveSheetWidth(sheetWidth);
+        }
+    }
+
     let selectedVersionIdxByEpisode = $state<Record<number, number>>({});
 
     function getEpisodeEntries(rivenEpisode: GqlEpisodeFull | undefined): GqlFilesystemEntry[] {
@@ -230,11 +294,11 @@
         {/snippet}
         {#snippet meta()}
             <span
-                class="text-muted-foreground rounded-xl border border-white/10 bg-white/5 px-2 py-0.5 text-sm backdrop-blur-sm"
+                class="border-border/60 bg-background/60 text-muted-foreground rounded-xl border px-2 py-0.5 text-sm backdrop-blur-sm"
                 >{episode.aired}</span>
             {#if episode.runtime}
                 <span
-                    class="text-muted-foreground rounded-xl border border-white/10 bg-white/5 px-2 py-0.5 text-sm backdrop-blur-sm"
+                    class="border-border/60 bg-background/60 text-muted-foreground rounded-xl border px-2 py-0.5 text-sm backdrop-blur-sm"
                     >{episode.runtime} min</span>
             {/if}
         {/snippet}
@@ -248,12 +312,14 @@
         index >= 0 && index < selectedEpisodes.length - 1 ? selectedEpisodes[index + 1] : undefined
     )}
     {#if previous || next}
-        <nav aria-label="Episodes" class="mt-3 flex items-center justify-between gap-2">
+        <nav
+            aria-label="Episodes"
+            class="border-border/60 bg-muted/20 flex shrink-0 items-center justify-between gap-2 border-b px-4 py-2 sm:px-6">
             {#if previous}
                 <button
                     type="button"
                     onclick={() => goToEpisode(previous.number)}
-                    class="text-muted-foreground hover:text-foreground flex min-w-0 items-center gap-1 text-xs transition-colors">
+                    class="text-muted-foreground hover:bg-accent hover:text-foreground flex min-w-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors">
                     <ChevronLeft class="h-3.5 w-3.5 shrink-0" />
                     <span class="truncate">{previous.number}. {previous.name}</span>
                 </button>
@@ -264,7 +330,7 @@
                 <button
                     type="button"
                     onclick={() => goToEpisode(next.number)}
-                    class="text-muted-foreground hover:text-foreground flex min-w-0 items-center gap-1 text-xs transition-colors">
+                    class="text-muted-foreground hover:bg-accent hover:text-foreground flex min-w-0 items-center gap-1 rounded-md px-2 py-1 text-xs font-medium transition-colors">
                     <span class="truncate">{next.number}. {next.name}</span>
                     <ChevronRight class="h-3.5 w-3.5 shrink-0" />
                 </button>
@@ -277,67 +343,70 @@
     episode: EpisodeSummary[][number],
     rivenEpisode: GqlEpisodeFull | undefined
 )}
-    <div class="mt-2 flex flex-wrap items-center gap-2">
-        <span class="text-muted-foreground font-serif text-sm">{showTitle}</span>
-        <span class="text-muted-foreground">•</span>
+    {@const episodeLabel = `${showTitle ?? "Episode"} S${episode.seasonNumber}E${episode.number}`}
+    <div class="mt-2.5 flex flex-wrap items-center gap-2">
+        {#if rivenEpisode?.state}
+            <StatusBadge class="text-xs" state={rivenEpisode.state} />
+        {/if}
         {#if episode.aired}
             <Badge variant="outline" class="font-mono text-xs">{episode.aired}</Badge>
         {/if}
         {#if episode.runtime}
             <Badge variant="outline" class="font-mono text-xs">{episode.runtime} min</Badge>
         {/if}
-        {#if rivenEpisode}
-            <StatusBadge class="text-xs" state={rivenEpisode.state} />
-        {/if}
+    </div>
+
+    <div class="mt-3 flex flex-wrap items-center gap-2">
         {#if episode.number != null && showExternalId}
-            <Hint label="Manual scrape — search indexers for this episode and pick a release yourself">
-                <ItemManualScrape
-                    size="sm"
-                    variant="secondary"
-                    class="border-border text-muted-foreground hover:bg-muted hover:text-foreground border bg-transparent px-2"
-                    title={episode.name}
-                    itemId={showItemId}
-                    externalId={showExternalId}
-                    mediaType="tv"
-                    seasonNumber={episode.seasonNumber}
-                    episodeNumber={episode.number}>
-                    <Search class="h-3.5 w-3.5" />
-                </ItemManualScrape>
-            </Hint>
+            <ItemManualScrape
+                size="sm"
+                variant="outline"
+                class="border-border text-muted-foreground hover:bg-muted hover:text-foreground h-8 gap-1.5 bg-transparent px-3 text-xs"
+                title={episode.name}
+                itemId={showItemId}
+                externalId={showExternalId}
+                mediaType="tv"
+                seasonNumber={episode.seasonNumber}
+                episodeNumber={episode.number}>
+                <Search class="h-3.5 w-3.5" />
+                Manual Scrape
+            </ItemManualScrape>
         {/if}
         {#if rivenEpisode?.id != null}
-            <Hint label="Reset — wipe this episode’s files and results and start over from scratch">
-                <ItemAction
-                    kind="reset"
-                    size="sm"
-                    variant="secondary"
-                    class="border-border text-muted-foreground hover:bg-muted hover:text-foreground border bg-transparent px-2"
-                    title={episode.name}
-                    ids={[rivenEpisode.id.toString()]}
-                    onSuccess={onItemActionSuccess}>
-                    <RotateCcw class="h-3.5 w-3.5" />
-                </ItemAction>
-            </Hint>
-            <Hint label="Retry — run this episode through the pipeline again (re-scrape and re-download)">
-                <ItemAction
-                    kind="retry"
-                    size="sm"
-                    variant="secondary"
-                    class="border-border text-muted-foreground hover:bg-muted hover:text-foreground border bg-transparent px-2"
-                    title={episode.name}
-                    ids={[rivenEpisode.id.toString()]}
-                    onSuccess={onItemActionSuccess}>
-                    <RefreshCw class="h-3.5 w-3.5" />
-                </ItemAction>
-            </Hint>
+            <ItemAction
+                kind="reset"
+                size="sm"
+                variant="outline"
+                class="border-border text-muted-foreground hover:bg-muted hover:text-foreground h-8 gap-1.5 bg-transparent px-3 text-xs"
+                title={episode.name}
+                ids={[rivenEpisode.id.toString()]}
+                onSuccess={onItemActionSuccess}>
+                <RotateCcw class="h-3.5 w-3.5" />
+                Reset
+            </ItemAction>
+            <ItemAction
+                kind="retry"
+                size="sm"
+                variant="outline"
+                class="border-border text-muted-foreground hover:bg-muted hover:text-foreground h-8 gap-1.5 bg-transparent px-3 text-xs"
+                title={episode.name}
+                ids={[rivenEpisode.id.toString()]}
+                onSuccess={onItemActionSuccess}>
+                <RefreshCw class="h-3.5 w-3.5" />
+                Retry
+            </ItemAction>
         {/if}
         <Diagnosis
             itemId={rivenEpisode?.id}
             itemState={rivenEpisode?.state}
-            title={`${showTitle ?? "Episode"} S${episode.seasonNumber}E${episode.number}`} />
+            title={episodeLabel}
+            label="Diagnosis"
+            class="h-8 px-3 text-xs" />
         <BlacklistLink
             itemId={rivenEpisode?.id}
-            title={`${showTitle ?? "Episode"} S${episode.seasonNumber}E${episode.number}`} />
+            title={episodeLabel}
+            label="Blacklist"
+            class="h-8 px-3 text-xs" />
     </div>
 {/snippet}
 
@@ -350,268 +419,273 @@
 )}
     {const fs = $derived(allEntries[selectedIdx] ?? allEntries[0])}
     {const meta = $derived(fs?.mediaMetadata ?? fallbackMeta)}
-    <div class="flex flex-col gap-6">
-        <div class="mb-4 flex items-center justify-between gap-3">
-            <div class="flex items-center gap-3">
+    <section class="flex flex-col gap-3">
+        <div class="flex items-center justify-between gap-3">
+            <div class="flex items-center gap-2.5">
                 <div
-                    class="bg-primary h-6 w-1 rounded-full shadow-[0_0_10px_color-mix(in_oklab,var(--primary)_50%,transparent)]">
+                    class="bg-primary h-5 w-1 rounded-full shadow-[0_0_10px_color-mix(in_oklab,var(--primary)_50%,transparent)]">
                 </div>
-                <h2 class="text-foreground text-xl font-bold tracking-tight drop-shadow-md">
+                <h2 class="text-foreground text-lg font-bold tracking-tight">
                     File Details
                 </h2>
             </div>
             {#if allEntries.length > 1}
                 <select
+                    aria-label="Select file version"
                     value={selectedIdx}
                     onchange={(e) => onSelectIdx(Number(e.currentTarget.value))}
-                    class="bg-background border-border text-foreground rounded-md border px-2 py-1 font-mono text-xs">
+                    class="border-border bg-muted/50 text-foreground rounded-lg border px-2.5 py-1 font-mono text-xs">
                     {#each allEntries as entry, i (entry.id)}
                         <option value={i}>{getFsLabel(entry, episodeNumber)}</option>
                     {/each}
                 </select>
             {/if}
         </div>
-        <div class="flex flex-col gap-4 text-sm">
-            {#if meta?.filename || fs?.originalFilename}
-                <div>
-                    <p
-                        class="text-primary font-mono text-xs font-semibold tracking-wider uppercase">
-                        Filename
-                    </p>
-                    <p class="text-muted-foreground mt-1 font-mono text-xs break-all">
-                        {meta?.filename ?? fs?.originalFilename}
-                    </p>
-                </div>
-            {/if}
 
-            {#if meta?.video}
-                <div class="flex flex-col gap-2">
-                    <span
-                        class="text-primary font-mono text-xs font-semibold tracking-wider uppercase">
-                        Video
-                    </span>
-                    <div class="flex flex-wrap gap-2">
-                        {#if meta.video.resolutionWidth && meta.video.resolutionHeight}
-                            <Badge variant="outline" class="font-mono text-xs">
-                                {meta.video.resolutionWidth}x{meta.video.resolutionHeight}
-                            </Badge>
-                        {/if}
-                        {#if meta.video.codec}
-                            <Badge variant="outline" class="font-mono text-xs"
-                                >{meta.video.codec}</Badge>
-                        {/if}
-                        {#if meta.video.bitDepth}
-                            <Badge variant="outline" class="font-mono text-xs">
-                                {meta.video.bitDepth}-bit
-                            </Badge>
-                        {/if}
-                        {#if meta.video.hdrType}
-                            <Badge variant="outline" class="font-mono text-xs"
-                                >{meta.video.hdrType}</Badge>
-                        {/if}
-                        {#if meta.video.frameRate}
-                            <Badge variant="outline" class="font-mono text-xs">
-                                {meta.video.frameRate} FPS
-                            </Badge>
-                        {/if}
+        <div class="border-border/60 bg-card/50 flex flex-col gap-4 rounded-xl border p-4 sm:p-5">
+            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                {#if meta?.video}
+                    <div class="flex flex-col gap-1.5">
+                        <span
+                            class="text-muted-foreground font-mono text-[11px] font-semibold tracking-wider uppercase">
+                            Video
+                        </span>
+                        <div class="flex flex-wrap gap-1.5">
+                            {#if meta.video.resolutionWidth && meta.video.resolutionHeight}
+                                <Badge variant="outline" class="font-mono text-xs">
+                                    {meta.video.resolutionWidth}x{meta.video.resolutionHeight}
+                                </Badge>
+                            {/if}
+                            {#if meta.video.codec}
+                                <Badge variant="outline" class="font-mono text-xs"
+                                    >{meta.video.codec}</Badge>
+                            {/if}
+                            {#if meta.video.bitDepth}
+                                <Badge variant="outline" class="font-mono text-xs">
+                                    {meta.video.bitDepth}-bit
+                                </Badge>
+                            {/if}
+                            {#if meta.video.hdrType}
+                                <Badge variant="outline" class="font-mono text-xs"
+                                    >{meta.video.hdrType}</Badge>
+                            {/if}
+                            {#if meta.video.frameRate}
+                                <Badge variant="outline" class="font-mono text-xs">
+                                    {meta.video.frameRate} FPS
+                                </Badge>
+                            {/if}
+                        </div>
                     </div>
-                </div>
-            {/if}
+                {/if}
 
-            {#if meta?.audioTracks?.length}
-                <div class="flex flex-col gap-2">
-                    <span
-                        class="text-primary font-mono text-xs font-semibold tracking-wider uppercase">
-                        Audio
-                    </span>
-                    <div class="flex flex-wrap gap-2">
-                        {#each meta.audioTracks as track, i (i)}
-                            <Badge variant="outline" class="font-mono text-xs">
-                                {track.codec}{track.channels
-                                    ? track.channels === 8
-                                        ? " 7.1"
-                                        : track.channels === 6
-                                          ? " 5.1"
-                                          : ` ${track.channels}ch`
-                                    : ""}{track.language
-                                    ? ` (${track.language.toUpperCase()})`
-                                    : ""}
-                            </Badge>
-                        {/each}
+                {#if meta?.audioTracks?.length}
+                    <div class="flex flex-col gap-1.5">
+                        <span
+                            class="text-muted-foreground font-mono text-[11px] font-semibold tracking-wider uppercase">
+                            Audio
+                        </span>
+                        <div class="flex flex-wrap gap-1.5">
+                            {#each meta.audioTracks as track, i (i)}
+                                <Badge variant="outline" class="font-mono text-xs">
+                                    {track.codec}{track.channels
+                                        ? track.channels === 8
+                                            ? " 7.1"
+                                            : track.channels === 6
+                                              ? " 5.1"
+                                              : ` ${track.channels}ch`
+                                        : ""}{track.language
+                                        ? ` (${track.language.toUpperCase()})`
+                                        : ""}
+                                </Badge>
+                            {/each}
+                        </div>
                     </div>
-                </div>
-            {/if}
+                {/if}
 
-            {#if meta?.subtitleTracks?.length}
-                <div class="flex flex-col gap-2">
-                    <span
-                        class="text-primary font-mono text-xs font-semibold tracking-wider uppercase">
-                        Subtitles
-                    </span>
-                    <div class="flex flex-wrap gap-2">
-                        {#each meta.subtitleTracks as track, i (i)}
-                            <Badge variant="outline" class="font-mono text-xs">
-                                {track.language ? track.language.toUpperCase() : "Unknown"}
-                            </Badge>
-                        {/each}
+                {#if meta?.subtitleTracks?.length}
+                    <div class="flex flex-col gap-1.5">
+                        <span
+                            class="text-muted-foreground font-mono text-[11px] font-semibold tracking-wider uppercase">
+                            Subtitles
+                        </span>
+                        <div class="flex flex-wrap gap-1.5">
+                            {#each meta.subtitleTracks as track, i (i)}
+                                <Badge variant="outline" class="font-mono text-xs">
+                                    {track.language ? track.language.toUpperCase() : "Unknown"}
+                                </Badge>
+                            {/each}
+                        </div>
                     </div>
-                </div>
-            {/if}
+                {/if}
 
-            {#if meta?.qualitySource || meta?.isRemux || meta?.isProper || meta?.isRepack}
-                <div class="flex flex-col gap-2">
-                    <span
-                        class="text-primary font-mono text-xs font-semibold tracking-wider uppercase">
-                        Source
-                    </span>
-                    <div class="flex flex-wrap gap-2">
-                        {#if meta?.qualitySource}
-                            <Badge variant="outline" class="font-mono text-xs"
-                                >{meta.qualitySource}</Badge>
-                        {/if}
-                        {#if meta?.isRemux}
-                            <Badge variant="outline" class="font-mono text-xs">REMUX</Badge>
-                        {/if}
-                        {#if meta?.isProper}
-                            <Badge variant="outline" class="font-mono text-xs">PROPER</Badge>
-                        {/if}
-                        {#if meta?.isRepack}
-                            <Badge variant="outline" class="font-mono text-xs">REPACK</Badge>
-                        {/if}
+                {#if meta?.qualitySource || meta?.isRemux || meta?.isProper || meta?.isRepack}
+                    <div class="flex flex-col gap-1.5">
+                        <span
+                            class="text-muted-foreground font-mono text-[11px] font-semibold tracking-wider uppercase">
+                            Source
+                        </span>
+                        <div class="flex flex-wrap gap-1.5">
+                            {#if meta?.qualitySource}
+                                <Badge variant="outline" class="font-mono text-xs"
+                                    >{meta.qualitySource}</Badge>
+                            {/if}
+                            {#if meta?.isRemux}
+                                <Badge variant="outline" class="font-mono text-xs">REMUX</Badge>
+                            {/if}
+                            {#if meta?.isProper}
+                                <Badge variant="outline" class="font-mono text-xs">PROPER</Badge>
+                            {/if}
+                            {#if meta?.isRepack}
+                                <Badge variant="outline" class="font-mono text-xs">REPACK</Badge>
+                            {/if}
+                        </div>
                     </div>
-                </div>
-            {/if}
+                {/if}
 
-            {#if fs?.fileSize || meta?.bitrate || meta?.duration}
-                <div class="flex flex-col gap-2">
-                    <span
-                        class="text-primary font-mono text-xs font-semibold tracking-wider uppercase">
-                        Metrics
-                    </span>
-                    <div class="flex flex-wrap gap-4">
-                        {#if fs?.fileSize}
-                            <div class="flex items-center gap-2">
-                                <span class="text-muted-foreground text-xs">Size</span>
-                                <span class="font-mono text-xs">{formatBytes(fs.fileSize)}</span>
-                            </div>
-                        {/if}
-                        {#if meta?.bitrate}
-                            <div class="flex items-center gap-2">
-                                <span class="text-muted-foreground text-xs">Bitrate</span>
-                                <span class="font-mono text-xs"
-                                    >{Math.round(meta.bitrate / 1000000)} Mbps</span>
-                            </div>
-                        {/if}
-                        {#if meta?.duration}
-                            <div class="flex items-center gap-2">
-                                <span class="text-muted-foreground text-xs">Duration</span>
-                                <span class="font-mono text-xs">
+                {#if fs?.fileSize || meta?.bitrate || meta?.duration}
+                    <div class="flex flex-col gap-1.5">
+                        <span
+                            class="text-muted-foreground font-mono text-[11px] font-semibold tracking-wider uppercase">
+                            Metrics
+                        </span>
+                        <div class="flex flex-wrap gap-3 text-xs">
+                            {#if fs?.fileSize}
+                                <span class="font-mono">{formatBytes(fs.fileSize)}</span>
+                            {/if}
+                            {#if meta?.bitrate}
+                                <span class="text-muted-foreground font-mono">
+                                    {Math.round(meta.bitrate / 1000000)} Mbps
+                                </span>
+                            {/if}
+                            {#if meta?.duration}
+                                <span class="text-muted-foreground font-mono">
                                     {Math.floor(meta.duration / 60)}m {meta.duration % 60}s
                                 </span>
-                            </div>
-                        {/if}
+                            {/if}
+                        </div>
                     </div>
-                </div>
-            {/if}
+                {/if}
 
-            {#if meta?.containerFormat?.length}
-                <div class="flex flex-col gap-2">
-                    <span
-                        class="text-primary font-mono text-xs font-semibold tracking-wider uppercase">
-                        Container
-                    </span>
-                    <div class="flex flex-wrap gap-2">
-                        {#each meta.containerFormat as fmt (fmt)}
-                            <Badge variant="outline" class="font-mono text-xs">{fmt}</Badge>
-                        {/each}
+                {#if meta?.containerFormat?.length}
+                    <div class="flex flex-col gap-1.5">
+                        <span
+                            class="text-muted-foreground font-mono text-[11px] font-semibold tracking-wider uppercase">
+                            Container
+                        </span>
+                        <div class="flex flex-wrap gap-1.5">
+                            {#each meta.containerFormat as fmt (fmt)}
+                                <Badge variant="outline" class="font-mono text-xs">{fmt}</Badge>
+                            {/each}
+                        </div>
                     </div>
-                </div>
-            {/if}
+                {/if}
 
-            {#if fs?.provider || fs?.plugin}
-                <div class="flex flex-col gap-2">
-                    <span
-                        class="text-primary font-mono text-xs font-semibold tracking-wider uppercase">
-                        Provider
-                    </span>
-                    <div class="flex flex-wrap gap-2">
-                        {#if fs?.provider}
-                            <Badge variant="outline" class="font-mono text-xs">{fs.provider}</Badge>
-                        {/if}
-                        {#if fs?.plugin}
-                            <Badge variant="outline" class="font-mono text-xs">{fs.plugin}</Badge>
-                        {/if}
+                {#if fs?.provider || fs?.plugin}
+                    <div class="flex flex-col gap-1.5">
+                        <span
+                            class="text-muted-foreground font-mono text-[11px] font-semibold tracking-wider uppercase">
+                            Provider
+                        </span>
+                        <div class="flex flex-wrap gap-1.5">
+                            {#if fs?.provider}
+                                <Badge variant="outline" class="font-mono text-xs"
+                                    >{fs.provider}</Badge>
+                            {/if}
+                            {#if fs?.plugin}
+                                <Badge variant="outline" class="font-mono text-xs"
+                                    >{fs.plugin}</Badge>
+                            {/if}
+                        </div>
                     </div>
+                {/if}
+            </div>
+
+            {#if meta?.filename || fs?.originalFilename || fs?.path}
+                <div class="border-border/60 flex flex-col gap-3 border-t pt-4">
+                    {#if meta?.filename || fs?.originalFilename}
+                        <div>
+                            <p
+                                class="text-muted-foreground font-mono text-[11px] font-semibold tracking-wider uppercase">
+                                Filename
+                            </p>
+                            <p class="text-foreground/90 mt-1 font-mono text-xs break-all">
+                                {meta?.filename ?? fs?.originalFilename}
+                            </p>
+                        </div>
+                    {/if}
+                    {#if fs?.path}
+                        <div>
+                            <p
+                                class="text-muted-foreground font-mono text-[11px] font-semibold tracking-wider uppercase">
+                                Path
+                            </p>
+                            <p class="text-muted-foreground mt-1 font-mono text-xs break-all">
+                                {fs.path}
+                            </p>
+                        </div>
+                    {/if}
                 </div>
             {/if}
 
             {#if fs?.id}
-                <div class="flex flex-wrap gap-2">
+                <div class="border-border/60 flex flex-wrap items-center gap-2 border-t pt-4">
                     <!-- `?download=1` for Content-Disposition; see the movie page. -->
                     <a
                         href={`/media/${fs.id}?download=1`}
                         download={fs.originalFilename ?? ""}
                         rel="external"
-                        class="rounded-md border px-3 py-1.5 text-xs font-medium transition-colors hover:bg-white/10">
+                        class="border-border bg-secondary/50 text-foreground hover:bg-accent inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-xs font-medium transition-colors">
+                        <Download class="h-3.5 w-3.5" />
                         Download
                     </a>
+                    <button
+                        type="button"
+                        class="border-destructive/30 text-destructive/80 hover:border-destructive/70 hover:bg-destructive/10 hover:text-destructive inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-xs font-medium transition-colors"
+                        onclick={() => {
+                            if (fs.id == null) return;
+                            if (episodeNumber != null) selectedVersionIdxByEpisode[episodeNumber] = 0;
+                            onDeleteFilesystemEntry(fs.id, getFsLabel(fs, episodeNumber));
+                        }}>
+                        <Trash2 class="h-3.5 w-3.5" />
+                        Remove Version
+                    </button>
+                    <button
+                        type="button"
+                        class="border-destructive/30 text-destructive/80 hover:border-destructive/70 hover:bg-destructive/10 hover:text-destructive inline-flex h-8 items-center gap-1.5 rounded-md border px-3 text-xs font-medium transition-colors"
+                        onclick={() => {
+                            if (fs.id == null) return;
+                            if (episodeNumber != null) selectedVersionIdxByEpisode[episodeNumber] = 0;
+                            onBlacklistFilesystemEntry(fs.id, getFsLabel(fs, episodeNumber));
+                        }}>
+                        <Ban class="h-3.5 w-3.5" />
+                        Blacklist Release
+                    </button>
                 </div>
-            {/if}
-
-            {#if fs?.path}
-                <div>
-                    <p
-                        class="text-primary font-mono text-xs font-semibold tracking-wider uppercase">
-                        Path
-                    </p>
-                    <p class="text-muted-foreground mt-1 font-mono text-xs break-all">{fs.path}</p>
-                </div>
-            {/if}
-
-            {#if fs?.id}
-                <button
-                    type="button"
-                    class="text-destructive/70 hover:text-destructive border-destructive/30 hover:border-destructive/70 mt-2 rounded-md border px-3 py-1.5 text-xs transition-colors"
-                    onclick={() => {
-                        if (fs.id == null) return;
-                        if (episodeNumber != null) selectedVersionIdxByEpisode[episodeNumber] = 0;
-						onDeleteFilesystemEntry(fs.id, getFsLabel(fs, episodeNumber));
-                    }}>
-                    Remove this version
-                </button>
-                <button
-                    type="button"
-                    class="text-destructive/70 hover:text-destructive border-destructive/30 hover:border-destructive/70 mt-2 rounded-md border px-3 py-1.5 text-xs transition-colors"
-                    onclick={() => {
-                        if (fs.id == null) return;
-                        if (episodeNumber != null) selectedVersionIdxByEpisode[episodeNumber] = 0;
-                        onBlacklistFilesystemEntry(fs.id, getFsLabel(fs, episodeNumber));
-                    }}>
-                    Blacklist this release
-                </button>
             {/if}
         </div>
-    </div>
+    </section>
 {/snippet}
 
 {#snippet episodeBody(
     episode: EpisodeSummary[][number],
     rivenEpisode: GqlEpisodeFull | undefined
 )}
-    <div class="mt-6 flex flex-1 flex-col gap-8 overflow-y-auto px-6 pb-36">
-        {#if episode.overview}
-            <p class="text-muted-foreground text-base leading-relaxed">{episode.overview}</p>
-        {/if}
-
+    <div class="flex flex-1 flex-col gap-6 overflow-y-auto px-4 py-5 pb-8 sm:px-6">
         {#if episode.image}
             <div
-                class="relative w-full max-w-160 shrink-0 overflow-hidden rounded-xl shadow-lg ring-1 ring-white/10">
+                class="border-border relative w-full shrink-0 overflow-hidden rounded-xl border shadow-md">
                 <img
                     alt={episode.name}
                     class="aspect-video w-full object-cover"
                     src={episode.image}
                     loading="lazy" />
             </div>
+        {/if}
+
+        {#if episode.overview}
+            <p class="text-muted-foreground text-sm leading-relaxed sm:text-base">
+                {episode.overview}
+            </p>
         {/if}
 
         {#if getEpisodeEntries(rivenEpisode).length > 0 || rivenEpisode?.filesystemEntry?.mediaMetadata}
@@ -713,14 +787,17 @@
                 </Drawer.Trigger>
             {/if}
             <Drawer.Content class="max-h-[85vh] overflow-hidden outline-none">
-                <div class="mx-auto flex w-full min-h-0 max-w-4xl flex-1 flex-col px-4 pb-6 md:px-6">
-                    <Drawer.Header class="shrink-0 px-0 pt-2 pb-0 text-left">
-                        <Drawer.Title class="text-2xl font-bold tracking-tight">
-                            S{episode.seasonNumber}E{episode.number} - {episode.name}
+                <div class="mx-auto flex min-h-0 w-full max-w-4xl flex-1 flex-col">
+                    <Drawer.Header class="border-border/60 shrink-0 border-b px-4 pt-3 pb-4 text-left">
+                        <p class="text-primary font-mono text-xs font-semibold tracking-wider uppercase">
+                            {showTitle ? `${showTitle} · ` : ""}S{episode.seasonNumber}E{episode.number}
+                        </p>
+                        <Drawer.Title class="text-foreground mt-1 text-xl font-bold tracking-tight">
+                            {episode.name}
                         </Drawer.Title>
                         {@render episodeMetadata(episode, rivenEpisode)}
-                        {@render episodeNav(episode)}
                     </Drawer.Header>
+                    {@render episodeNav(episode)}
                     {@render episodeBody(episode, detailedEpisode)}
                 </div>
             </Drawer.Content>
@@ -736,15 +813,45 @@
             {/if}
             <Sheet.Content
                 side="right"
-                style="width: min(calc(100vw - 1rem), 46rem); max-width: min(calc(100vw - 1rem), 46rem);"
-                class="data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[side=right]:data-[state=open]:slide-in-from-right-10 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[side=right]:data-[state=closed]:slide-out-to-right-10 border-border bg-popover/95 text-popover-foreground flex h-full w-full max-w-[min(100vw-1rem,46rem)] flex-col overflow-hidden border-l backdrop-blur-2xl duration-300 ease-out">
-                <Sheet.Header class="px-6 pt-6">
-                    <Sheet.Title class="text-2xl font-bold tracking-tight">
-                        S{episode.seasonNumber}E{episode.number} - {episode.name}
+                style="width: min(calc(100vw - 1rem), {sheetWidth}px); max-width: min(calc(100vw - 1rem), {sheetWidth}px);"
+                class={cn(
+                    "data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[side=right]:data-[state=open]:slide-in-from-right-10 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[side=right]:data-[state=closed]:slide-out-to-right-10 border-border bg-popover/95 text-popover-foreground flex h-full w-full flex-col gap-0 overflow-hidden border-l p-0 backdrop-blur-2xl duration-300 ease-out",
+                    isResizingSheet && "select-none"
+                )}>
+                <!-- Resize grab handle -->
+                <button
+                    type="button"
+                    aria-label="Resize episode details panel"
+                    title="Drag to resize · Double-click to reset"
+                    onpointerdown={startSheetResize}
+                    onpointermove={moveSheetResize}
+                    onpointerup={endSheetResize}
+                    onpointercancel={endSheetResize}
+                    ondblclick={() => {
+                        sheetWidth = DEFAULT_SHEET_WIDTH;
+                        saveSheetWidth(sheetWidth);
+                    }}
+                    onkeydown={handleSheetResizeKeydown}
+                    class="group absolute inset-y-0 left-0 z-20 flex w-3 cursor-col-resize touch-none items-center justify-center border-0 bg-transparent p-0 outline-none select-none">
+                    <span
+                        class={cn(
+                            "h-12 w-1 rounded-full transition-all",
+                            isResizingSheet
+                                ? "bg-primary h-16 w-1.5"
+                                : "bg-border group-hover:bg-primary/80 group-focus-visible:bg-primary group-hover:h-16"
+                        )}>
+                    </span>
+                </button>
+                <Sheet.Header class="border-border/60 shrink-0 border-b px-6 pt-6 pb-4 pr-12 text-left">
+                    <p class="text-primary font-mono text-xs font-semibold tracking-wider uppercase">
+                        {showTitle ? `${showTitle} · ` : ""}S{episode.seasonNumber}E{episode.number}
+                    </p>
+                    <Sheet.Title class="text-foreground mt-1 text-2xl font-bold tracking-tight">
+                        {episode.name}
                     </Sheet.Title>
                     {@render episodeMetadata(episode, rivenEpisode)}
-                    {@render episodeNav(episode)}
                 </Sheet.Header>
+                {@render episodeNav(episode)}
                 {@render episodeBody(episode, detailedEpisode)}
             </Sheet.Content>
         </Sheet.Root>
