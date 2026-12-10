@@ -240,7 +240,7 @@
     <!-- Backdrop -->
     <div
         transition:fade={{ duration: skipTransition ? 0 : 200 }}
-        class="fixed inset-0 z-70 bg-zinc-950/98 backdrop-blur-xl"
+        class="bg-background/95 fixed inset-0 z-70 backdrop-blur-xl"
         role="presentation">
     </div>
 
@@ -256,8 +256,8 @@
         aria-modal="true"
         aria-label="Search">
         <!-- Header -->
-        <div class="flex shrink-0 items-center gap-3 border-b border-white/5 px-4 py-3">
-            <Search class="size-4 shrink-0 text-white/50" />
+        <div class="border-border flex shrink-0 items-center gap-3 border-b px-4 py-3">
+            <Search class="text-muted-foreground size-4 shrink-0" />
             <!-- svelte-ignore a11y_autofocus -->
             <input
                 {@attach focusInput}
@@ -268,12 +268,12 @@
                 aria-label="Search"
                 autocomplete="off"
                 enterkeyhint="search"
-                class="h-full flex-1 bg-transparent text-sm font-medium text-white outline-none placeholder:text-white/40" />
+                class="text-foreground placeholder:text-muted-foreground h-full flex-1 bg-transparent text-sm font-medium outline-none" />
             <button
                 type="button"
                 onclick={clearAndClose}
                 aria-label="Close search"
-                class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white/50 transition-all hover:bg-white/10 hover:text-white active:scale-95">
+                class="text-muted-foreground hover:bg-accent hover:text-foreground flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-all active:scale-95">
                 <X class="size-5" />
             </button>
         </div>
@@ -292,7 +292,7 @@
                         <button
                             type="button"
                             onclick={() => handleResultClick(item)}
-                            class="block w-full rounded-xl text-left transition-transform duration-150 outline-none focus-visible:ring-2 focus-visible:ring-white/50 active:scale-[0.97]">
+                            class="focus-visible:ring-ring block w-full rounded-xl text-left transition-transform duration-150 outline-none focus-visible:ring-2 active:scale-[0.97]">
                             <PortraitCard
                                 title={item.title}
                                 subtitle={getSubtitle(item)}
@@ -307,13 +307,13 @@
                 </div>
             {:else if query.trim() && !loading}
                 <div class="flex flex-col items-center justify-center gap-2 py-24 text-center">
-                    <p class="text-base font-medium text-white/60">No results found</p>
-                    <p class="text-sm text-white/30">Try a different search term</p>
+                    <p class="text-foreground/80 text-base font-medium">No results found</p>
+                    <p class="text-muted-foreground text-sm">Try a different search term</p>
                 </div>
             {:else}
                 <div class="flex flex-col items-center justify-center gap-2 py-24 text-center">
-                    <Search class="size-8 text-white/20" />
-                    <p class="text-sm text-white/40">Start typing to search</p>
+                    <Search class="text-muted-foreground/40 size-8" />
+                    <p class="text-muted-foreground text-sm">Start typing to search</p>
                 </div>
             {/if}
         </div>

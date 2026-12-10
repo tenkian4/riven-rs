@@ -49,7 +49,7 @@
         <h2 class="text-base font-semibold">Total Indexer Queries</h2>
 
         {#if queryRows.length === 0}
-            <p class="mt-6 text-sm text-neutral-400">No indexer queries recorded yet.</p>
+            <p class="mt-6 text-sm text-muted-foreground">No indexer queries recorded yet.</p>
         {:else}
             <Chart.Container
                 config={queryConfig}
@@ -82,7 +82,7 @@
         <h2 class="text-base font-semibold">Total Indexer Successful Grabs</h2>
 
         {#if grabRows.length === 0}
-            <p class="mt-6 text-sm text-neutral-400">No grabs recorded yet.</p>
+            <p class="mt-6 text-sm text-muted-foreground">No grabs recorded yet.</p>
         {:else}
             <Chart.Container
                 config={grabConfig}

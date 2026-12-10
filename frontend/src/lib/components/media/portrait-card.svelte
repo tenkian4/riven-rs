@@ -35,7 +35,7 @@
 <div
     class={cn(
         "group bg-card ring-border hover:ring-primary/30 relative aspect-2/3 w-full overflow-hidden rounded-xl shadow-sm ring-1 transition-all duration-500 hover:shadow-2xl hover:shadow-black/50",
-        isSelected && "ring-primary shadow-[0_0_30px_rgba(var(--primary),0.3)] ring-2",
+        isSelected && "ring-primary shadow-[0_0_30px_color-mix(in_oklab,var(--primary)_30%,transparent)] ring-2",
         className
     )}>
     <!-- Background / Image -->

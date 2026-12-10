@@ -36,7 +36,7 @@
                 </Badge>
             {/each}
         {:else}
-            <p class="text-sm text-neutral-400">No data.</p>
+            <p class="text-sm text-muted-foreground">No data.</p>
         {/if}
     </div>
 </section>

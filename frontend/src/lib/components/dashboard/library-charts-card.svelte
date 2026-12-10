@@ -48,8 +48,8 @@
                         class="inline-block h-3 w-3 shrink-0 rounded-sm"
                         style="background-color: {item.color}"></span>
                 {/if}
-                <span class="text-sm text-neutral-300">{item.label}</span>
-                <span class="ml-auto font-mono text-sm text-neutral-50">
+                <span class="text-sm text-foreground/80">{item.label}</span>
+                <span class="ml-auto font-mono text-sm text-foreground">
                     {item.value.toLocaleString()}
                 </span>
             </div>
@@ -65,8 +65,8 @@
             {#each stateRows as item (item.label)}
                 <div>
                     <div class="mb-1 flex items-center justify-between gap-3 text-sm">
-                        <span class="text-neutral-300">{item.label}</span>
-                        <span class="font-mono text-neutral-50">{item.value.toLocaleString()}</span>
+                        <span class="text-foreground/80">{item.label}</span>
+                        <span class="font-mono text-foreground">{item.value.toLocaleString()}</span>
                     </div>
                     <div class="bg-muted h-2 overflow-hidden rounded-full">
                         <div

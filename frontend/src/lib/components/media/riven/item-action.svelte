@@ -155,7 +155,7 @@
                 </Button>
             {/snippet}
         </AlertDialog.Trigger>
-        <AlertDialog.Content class="border border-white/10 bg-zinc-950/95 backdrop-blur-2xl">
+        <AlertDialog.Content class="border-border bg-popover/95 text-popover-foreground border backdrop-blur-2xl">
             <AlertDialog.Header>
                 <AlertDialog.Title>
                     {presentation.heading} "{title ?? "Media Item"}"

@@ -145,16 +145,16 @@
     </div>
 
     {#if !hasActivity}
-        <p class="text-sm text-neutral-400">No usenet activity recorded yet.</p>
+        <p class="text-sm text-muted-foreground">No usenet activity recorded yet.</p>
     {:else}
         <div class="grid grid-cols-2 gap-x-8 gap-y-4 sm:grid-cols-4 lg:grid-cols-8">
             {#each tiles as tile (tile.label)}
                 <div>
-                    <p class="text-[11px] text-neutral-500">{tile.label}</p>
+                    <p class="text-[11px] text-foreground0">{tile.label}</p>
                     <p
                         class={[
                             "mt-1 text-lg font-semibold tabular-nums",
-                            tile.warn ? "text-amber-300" : "text-neutral-100"
+                            tile.warn ? "text-amber-300" : "text-foreground"
                         ]}>
                         {tile.value}
                     </p>
@@ -166,7 +166,7 @@
             <div class="mt-6 w-full space-y-3">
                 {#each caches as cache (cache.title)}
                     <div>
-                        <div class="flex items-center justify-between text-[11px] text-neutral-400">
+                        <div class="flex items-center justify-between text-[11px] text-muted-foreground">
                             <span>{cache.title}</span>
                             <span class="tabular-nums">
                                 {formatBytes(cache.bytesUsed)} / {formatBytes(cache.bytesMax)}
@@ -175,7 +175,7 @@
                             </span>
                         </div>
                         <div
-                            class="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-white/[0.06]">
+                            class="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-muted">
                             <div
                                 class="h-full rounded-full bg-sky-500/70"
                                 style="width: {cache.fill}%">
@@ -188,7 +188,7 @@
 
         {#if daily}
             <div class="mt-8">
-                <p class="mb-2 text-[11px] text-neutral-500">
+                <p class="mb-2 text-[11px] text-foreground0">
                     Daily download volume ({daily.unit}, last 2 weeks)
                 </p>
                 <div bind:clientWidth={width} class="min-w-0">
@@ -224,10 +224,10 @@
                         <span
                             class="h-2.5 w-2.5 shrink-0 rounded-full"
                             style="background: {PALETTE[i % PALETTE.length]}"></span>
-                        <span class="min-w-0 flex-1 truncate text-[13px] text-neutral-200">
+                        <span class="min-w-0 flex-1 truncate text-[13px] text-foreground">
                             {p.host}
                         </span>
-                        <span class="shrink-0 text-[12px] text-neutral-400 tabular-nums">
+                        <span class="shrink-0 text-[12px] text-muted-foreground tabular-nums">
                             {formatBytes(p.bytesDownloaded)} · {p.articlesDownloaded.toLocaleString()}
                             articles
                         </span>

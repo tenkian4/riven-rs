@@ -88,14 +88,14 @@
 
     <div>
         {#if cards.length === 0}
-            <p class="text-sm text-neutral-400">Nothing playing.</p>
+            <p class="text-sm text-muted-foreground">Nothing playing.</p>
         {:else}
             <div class="grid gap-3 lg:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
                 {#each cards as session (session.key)}
                     <div class="border-border/60 border-b pb-3">
                         <div class="flex gap-2.5">
                             <div
-                                class="h-16 w-12 shrink-0 overflow-hidden rounded-md border border-white/8 bg-white/[0.04]">
+                                class="h-16 w-12 shrink-0 overflow-hidden rounded-md border border-border bg-muted/50">
                                 {#if session.imageUrl}
                                     <img
                                         src={session.imageUrl}
@@ -104,7 +104,7 @@
                                         loading="lazy" />
                                 {:else}
                                     <div
-                                        class="flex h-full w-full items-center justify-center text-[10px] text-neutral-500">
+                                        class="flex h-full w-full items-center justify-center text-[10px] text-foreground0">
                                         {session.itemType ?? "Media"}
                                     </div>
                                 {/if}
@@ -115,7 +115,7 @@
                                     <div class="min-w-0">
                                         <div class="flex flex-wrap items-center gap-1.5">
                                             <span
-                                                class="truncate text-[13px] leading-tight font-semibold text-neutral-100">
+                                                class="truncate text-[13px] leading-tight font-semibold text-foreground">
                                                 {session.displayTitle}
                                             </span>
                                             {#if session.episodeCode}
@@ -128,7 +128,7 @@
                                         </div>
                                         {#if session.parentTitle}
                                             <p
-                                                class="mt-0.5 line-clamp-1 text-[11px] text-neutral-300">
+                                                class="mt-0.5 line-clamp-1 text-[11px] text-foreground/80">
                                                 {session.itemTitle}
                                             </p>
                                         {/if}
@@ -141,28 +141,28 @@
                                 </div>
 
                                 <div
-                                    class="mt-1.5 flex flex-wrap gap-x-2 gap-y-1 text-[10px] text-neutral-500">
+                                    class="mt-1.5 flex flex-wrap gap-x-2 gap-y-1 text-[10px] text-foreground0">
                                     <span class="truncate"
                                         >{session.userName ?? "Unknown user"} on {session.server}</span>
-                                    <span class="text-neutral-600">•</span>
+                                    <span class="text-muted-foreground/70">•</span>
                                     <span>{session.methodLabel}</span>
                                     {#if session.itemType}
-                                        <span class="text-neutral-600">•</span>
+                                        <span class="text-muted-foreground/70">•</span>
                                         <span>{session.itemType}</span>
                                     {/if}
                                 </div>
 
                                 <div
-                                    class="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-neutral-500">
+                                    class="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-foreground0">
                                     <span class="truncate">
-                                        <span class="text-neutral-400">{session.deviceLabel}</span>
-                                        <span class="ml-1 text-neutral-200"
+                                        <span class="text-muted-foreground">{session.deviceLabel}</span>
+                                        <span class="ml-1 text-foreground"
                                             >{session.deviceValue}</span>
                                     </span>
                                     {#if session.showClient}
                                         <span class="truncate">
-                                            <span class="text-neutral-400">Client</span>
-                                            <span class="ml-1 text-neutral-200"
+                                            <span class="text-muted-foreground">Client</span>
+                                            <span class="ml-1 text-foreground"
                                                 >{session.clientName}</span>
                                         </span>
                                     {/if}
@@ -171,22 +171,22 @@
                                 {#if session.startTime && session.endTime}
                                     <div class="mt-1.5">
                                         <div
-                                            class="mb-1 flex items-center justify-between text-[10px] text-neutral-500">
+                                            class="mb-1 flex items-center justify-between text-[10px] text-foreground0">
                                             <span>{session.startTime}</span>
                                             <span>{session.endTime}</span>
                                         </div>
                                         <div
-                                            class="relative h-1 overflow-hidden rounded-full bg-white/8">
+                                            class="relative h-1 overflow-hidden rounded-full bg-muted">
                                             <div
                                                 class="relative h-full rounded-full bg-[var(--chart-1)]"
                                                 style={`width: ${session.progress}%`}>
                                                 <span
-                                                    class="absolute top-1/2 right-0 h-2 w-2 translate-x-1/2 -translate-y-1/2 rounded-full border border-white/70 bg-[var(--chart-1)] shadow-[0_0_8px_color-mix(in_oklab,var(--chart-1)_45%,transparent)]"
+                                                    class="absolute top-1/2 right-0 h-2 w-2 translate-x-1/2 -translate-y-1/2 rounded-full border border-foreground/70 bg-[var(--chart-1)] shadow-[0_0_8px_color-mix(in_oklab,var(--chart-1)_45%,transparent)]"
                                                 ></span>
                                             </div>
                                         </div>
                                         {#if session.remaining}
-                                            <p class="mt-1 text-right text-[10px] text-neutral-500">
+                                            <p class="mt-1 text-right text-[10px] text-foreground0">
                                                 {session.remaining} left
                                             </p>
                                         {/if}

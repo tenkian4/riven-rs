@@ -44,8 +44,8 @@
             }
         }}
         aria-label="Go back"
-        class="fixed top-4 left-4 z-40 flex h-10 w-10 items-center justify-center rounded-full border border-white/5 bg-white/5 shadow-lg backdrop-blur-xl transition-all duration-300 hover:bg-white/10 active:scale-95 md:hidden">
-        <ChevronLeft class="size-5 text-white/70" />
+        class="border-border/60 bg-card/80 text-foreground hover:bg-accent fixed top-4 left-4 z-40 flex h-10 w-10 items-center justify-center rounded-full border shadow-lg backdrop-blur-xl transition-all duration-300 active:scale-95 md:hidden">
+        <ChevronLeft class="size-5" />
     </button>
 {/if}
 
@@ -54,20 +54,20 @@
     class="fixed right-0 bottom-6 left-0 z-40 flex justify-center px-4 md:hidden">
     <!-- Unified Pill Container -->
     <div
-        class="flex h-11 w-full max-w-md items-center gap-2 rounded-full border border-white/5 bg-white/5 p-1 pl-4 shadow-lg backdrop-blur-xl transition-all duration-300 focus-within:border-white/10 focus-within:bg-black/40 focus-within:ring-1 focus-within:ring-white/20 hover:bg-white/10">
+        class="border-border/60 bg-card/85 focus-within:border-border focus-within:ring-ring/40 hover:bg-card flex h-11 w-full max-w-md items-center gap-2 rounded-full border p-1 pl-4 shadow-lg backdrop-blur-xl transition-all duration-300 focus-within:ring-1">
         <!-- Search Icon -->
-        <Search class="size-4 shrink-0 text-white/50" />
+        <Search class="text-muted-foreground size-4 shrink-0" />
 
         <!-- Tap-to-search trigger -->
         <button type="button"
             onclick={() => (searchModalOpen = true)}
             aria-label="Open search"
-            class="h-full flex-1 bg-transparent text-left text-sm font-medium text-white/40 outline-none">
+            class="text-muted-foreground h-full flex-1 bg-transparent text-left text-sm font-medium outline-none">
             Search...
         </button>
 
         <!-- Actions Divider -->
-        <div class="h-5 w-px bg-white/10"></div>
+        <div class="bg-border h-5 w-px"></div>
 
         <!-- Actions -->
         <div class="flex items-center gap-0.5 pr-0.5">
@@ -76,14 +76,14 @@
                 side="top"
                 align="end"
                 sideOffset={20}
-                class="flex h-9 w-9 items-center justify-center rounded-full text-white/50 transition-all hover:bg-white/10 hover:text-white" />
+                class="text-muted-foreground hover:bg-accent hover:text-foreground flex h-9 w-9 items-center justify-center rounded-full transition-all" />
 
             <Button
                 variant="ghost"
                 size="icon"
                 aria-label={sidebar.open ? "Close menu" : "Open menu"}
                 aria-expanded={sidebar.open}
-                class="flex h-9 w-9 items-center justify-center rounded-full text-white/50 transition-all hover:bg-white/10 hover:text-white"
+                class="text-muted-foreground hover:bg-accent hover:text-foreground flex h-9 w-9 items-center justify-center rounded-full transition-all"
                 onclick={() => (sidebar.open = !sidebar.open)}>
                 <div class="relative flex size-5 items-center justify-center">
                     <div

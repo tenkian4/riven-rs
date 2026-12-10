@@ -622,7 +622,7 @@
             {/snippet}
         </Dialog.Trigger>
         <Dialog.Content
-            class="flex max-h-[85vh] w-full flex-col overflow-hidden border-white/10 bg-zinc-950/95 backdrop-blur-xl sm:max-h-[80vh] sm:max-w-4xl">
+            class="border-border bg-popover/95 text-popover-foreground flex max-h-[85vh] w-full flex-col overflow-hidden backdrop-blur-xl sm:max-h-[80vh] sm:max-w-4xl">
             <Dialog.Header>
                 <Dialog.Title>Manual Scrape</Dialog.Title>
                 <Dialog.Description>
@@ -633,21 +633,21 @@
 
             {#if error}
                 <p
-                    class="rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-200">
+                    class="border-destructive/30 bg-destructive/10 text-destructive rounded-md border px-3 py-2 text-sm">
                     {error}
                 </p>
             {/if}
 
             <div class="min-h-0 flex-1 overflow-y-auto pr-1">
                 <div class="space-y-5">
-                    <div class="rounded-2xl border border-white/10 bg-white/5 p-4">
+                    <div class="border-border bg-card/60 rounded-2xl border p-4">
                         <div
                             class="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
                             <div class="space-y-2">
-                                <p class="text-base font-semibold text-white">
+                                <p class="text-foreground text-base font-semibold">
                                     {title ?? "Unknown item"}
                                 </p>
-                                <p class="text-xs text-zinc-400">
+                                <p class="text-muted-foreground text-xs">
                                     {mediaType === "movie"
                                         ? "Movie discovery"
                                         : isEpisodeMode
@@ -659,7 +659,7 @@
                                     class={`inline-flex w-fit items-center rounded-full border px-2.5 py-1 text-xs transition ${
                                         cachedOnly
                                             ? "border-emerald-400/40 bg-emerald-500/10 text-emerald-200"
-                                            : "border-white/10 bg-transparent text-zinc-400"
+                                            : "border-border text-muted-foreground bg-transparent"
                                     }`}
                                     onclick={() => {
                                         cachedOnly = !cachedOnly;
@@ -668,7 +668,7 @@
                                 </button>
                                 <button
                                     type="button"
-                                    class="inline-flex w-fit items-center rounded-full border border-white/10 px-2.5 py-1 text-xs text-zinc-400 transition hover:border-white/20 hover:text-zinc-200"
+                                    class="border-border text-muted-foreground hover:border-border hover:text-foreground inline-flex w-fit items-center rounded-full border px-2.5 py-1 text-xs transition"
                                     onclick={() => {
                                         advancedOpen = !advancedOpen;
                                     }}>
@@ -694,14 +694,14 @@
                                     <Label>Seasons</Label>
                                     <button
                                         type="button"
-                                        class="text-xs text-zinc-400 transition hover:text-zinc-200 disabled:cursor-not-allowed disabled:opacity-50"
+                                        class="text-muted-foreground hover:text-foreground text-xs transition disabled:cursor-not-allowed disabled:opacity-50"
                                         onclick={() => (selectedSeasons = [])}
                                         disabled={selectedSeasons.length === 0}>
                                         Deselect all
                                     </button>
                                 </div>
                                 <div
-                                    class="max-h-56 overflow-y-auto rounded-xl border border-white/10 bg-black/20 p-2">
+                                    class="border-border bg-muted/40 max-h-56 overflow-y-auto rounded-xl border p-2">
                                     <SeasonSelector
                                         {seasons}
                                         {selectedSeasons}
@@ -757,7 +757,7 @@
                                     <Input
                                         bind:value={nzbUrl}
                                         placeholder="https://.../release.nzb" />
-                                    <p class="text-center text-[0.65rem] text-zinc-500">or</p>
+                                    <p class="text-muted-foreground text-center text-[0.65rem]">or</p>
                                     <input
                                         bind:this={nzbFileInput}
                                         type="file"
@@ -804,11 +804,11 @@
                         {/if}
                     </div>
 
-                    <div class="rounded-2xl border border-white/10 bg-white/5 p-4">
+                    <div class="border-border bg-card/60 rounded-2xl border p-4">
                         <div class="mb-4 flex items-center justify-between gap-3">
                             <div>
-                                <p class="text-sm font-semibold text-white">Stream Candidates</p>
-                                <p class="text-xs text-zinc-400">
+                                <p class="text-foreground text-sm font-semibold">Stream Candidates</p>
+                                <p class="text-muted-foreground text-xs">
                                     Fresh discovery results from the scraper plugins.
                                 </p>
                             </div>
@@ -832,7 +832,7 @@
                                     </DropdownMenu.Trigger>
                                     <DropdownMenu.Content
                                         align="end"
-                                        class="rounded-2xl border border-white/10 bg-zinc-950/95 shadow-2xl shadow-black/50 backdrop-blur-2xl">
+                                        class="border-border bg-popover/95 text-popover-foreground rounded-2xl border shadow-2xl backdrop-blur-2xl">
                                         <DropdownMenu.Label>Sort by</DropdownMenu.Label>
                                         <DropdownMenu.Separator />
                                         <DropdownMenu.RadioGroup bind:value={sortBy}>
@@ -862,13 +862,13 @@
                                     </DropdownMenu.Trigger>
                                     <DropdownMenu.Content
                                         align="end"
-                                        class="max-h-80 overflow-y-auto rounded-2xl border border-white/10 bg-zinc-950/95 shadow-2xl shadow-black/50 backdrop-blur-2xl">
+                                        class="border-border bg-popover/95 text-popover-foreground max-h-80 overflow-y-auto rounded-2xl border shadow-2xl backdrop-blur-2xl">
                                         <div class="flex items-center justify-between gap-3 px-1.5 py-1">
                                             <DropdownMenu.Label class="p-0"
                                                 >Filters</DropdownMenu.Label>
                                             <button
                                                 type="button"
-                                                class="text-xs text-zinc-400 transition hover:text-zinc-200 disabled:cursor-not-allowed disabled:opacity-50"
+                                                class="text-muted-foreground hover:text-foreground text-xs transition disabled:cursor-not-allowed disabled:opacity-50"
                                                 onclick={resetFilters}
                                                 disabled={activeFilterCount === 0}>
                                                 Reset
@@ -926,7 +926,7 @@
 
                         {#if !visibleStreams.length}
                             <div
-                                class="rounded-xl border border-dashed border-white/15 px-6 py-12 text-center text-sm text-zinc-400">
+                                class="border-border text-muted-foreground rounded-xl border border-dashed px-6 py-12 text-center text-sm">
                                 {#if loading}
                                     <LoaderCircle class="mx-auto mb-3 h-5 w-5 animate-spin" />
                                     Waiting for backend results...
@@ -946,12 +946,12 @@
                                 class="max-h-[48vh] overflow-y-auto rounded-xl pr-1 sm:max-h-[52vh]
                                     [&::-webkit-scrollbar]:block [&::-webkit-scrollbar]:w-1.5
                                     [&::-webkit-scrollbar-thumb]:rounded-full
-                                    [&::-webkit-scrollbar-thumb]:bg-white/15
+                                    [&::-webkit-scrollbar-thumb]:bg-muted-foreground/30
                                     [&::-webkit-scrollbar-track]:bg-transparent">
                                 <div class="space-y-3">
                                     {#each visibleStreams as stream (stream.key)}
                                         <div
-                                            class="rounded-xl border border-white/10 bg-black/20 p-4">
+                                            class="border-border bg-muted/30 rounded-xl border p-4">
                                             <div
                                                 class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
                                                 <div class="min-w-0 space-y-2">
@@ -998,15 +998,15 @@
                                                         {/if}
                                                     </div>
                                                     <p
-                                                        class="text-sm break-all text-zinc-200">
+                                                        class="text-foreground text-sm break-all">
                                                         {stream.title}
                                                     </p>
-                                                    <p class="truncate text-xs text-zinc-400">
+                                                    <p class="text-muted-foreground truncate text-xs">
                                                         {shortHash(stream.infoHash)}
                                                     </p>
                                                 </div>
                                                 <div
-                                                    class="flex flex-wrap gap-2 text-xs text-zinc-400 md:justify-end">
+                                                    class="text-muted-foreground flex flex-wrap gap-2 text-xs md:justify-end">
                                                     <span class="inline-flex items-center gap-1">
                                                         <HardDrive class="h-3.5 w-3.5" />
                                                         {stream.fileSizeBytes ? formatBytes(stream.fileSizeBytes) : "Unknown size"}
@@ -1057,7 +1057,7 @@
             </div>
 
             <div
-                class="mt-5 flex shrink-0 items-center justify-between gap-3 border-t border-white/10 pt-4">
+                class="border-border mt-5 flex shrink-0 items-center justify-between gap-3 border-t pt-4">
 				<Button variant="outline" onclick={closeDialog}>
                     <ChevronLeft class="mr-2 h-4 w-4" />
                     Close

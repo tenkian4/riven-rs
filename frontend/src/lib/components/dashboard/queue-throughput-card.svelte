@@ -73,7 +73,7 @@
     const wholeNumber = (value: number) => (Number.isInteger(value) ? String(value) : "");
 </script>
 
-<section class="rounded-2xl border border-white/10 bg-white/5 p-5">
+<section class="rounded-2xl border border-border bg-card p-5">
     <div class="flex flex-wrap items-start justify-between gap-3">
         <div>
             <h2 class="text-base font-semibold">Throughput</h2>
@@ -90,28 +90,28 @@
     </div>
 
     <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div class="rounded-xl bg-black/20 p-3">
+        <div class="rounded-xl bg-muted/40 p-3">
             <div class="text-muted-foreground flex items-center gap-1.5 text-xs">
                 <span class="size-2 rounded-full bg-emerald-500"></span>Completed
             </div>
             <div class="text-2xl font-semibold">{(throughput?.completed ?? 0).toLocaleString()}</div>
         </div>
-        <div class="rounded-xl bg-black/20 p-3">
+        <div class="rounded-xl bg-muted/40 p-3">
             <div class="text-muted-foreground flex items-center gap-1.5 text-xs">
                 <span class="size-2 rounded-full bg-red-500"></span>Failed
             </div>
             <div class="text-2xl font-semibold">{(throughput?.failed ?? 0).toLocaleString()}</div>
         </div>
-        <div class="rounded-xl bg-black/20 p-3">
+        <div class="rounded-xl bg-muted/40 p-3">
             <div class="text-muted-foreground text-xs">Failure rate</div>
             <div class="text-2xl font-semibold">{failureRate.toFixed(1)}%</div>
         </div>
     </div>
 
     {#if showTable}
-        <div class="mt-4 max-h-72 overflow-auto rounded-xl border border-white/10">
+        <div class="mt-4 max-h-72 overflow-auto rounded-xl border border-border">
             <table class="w-full text-sm">
-                <thead class="text-muted-foreground bg-black/20 text-left text-xs">
+                <thead class="text-muted-foreground bg-muted/40 text-left text-xs">
                     <tr>
                         <th class="px-3 py-2">Period starting</th>
                         <th class="px-3 py-2">Completed</th>
@@ -120,7 +120,7 @@
                 </thead>
                 <tbody>
                     {#each [...recordedRows].reverse() as row (row.at)}
-                        <tr class="border-t border-white/5">
+                        <tr class="border-t border-border/60">
                             <td class="px-3 py-1.5">{new Date(row.at * 1000).toLocaleString()}</td>
                             <td class="px-3 py-1.5">{row.completed}</td>
                             <td class="px-3 py-1.5">{row.failed}</td>

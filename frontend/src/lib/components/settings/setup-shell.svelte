@@ -29,10 +29,7 @@
 <div class="bg-background min-h-screen w-full">
     <div class="relative min-h-screen overflow-hidden">
         <div
-            class="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top,#31231c_0%,transparent_34%),radial-gradient(circle_at_right,#1b171d_0%,transparent_26%),linear-gradient(180deg,#0f0d10_0%,#151115_100%)]">
-        </div>
-        <div
-            class="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(255,255,255,0.03),transparent_18%,transparent_82%,rgba(255,255,255,0.02))]">
+            class="bg-primary/5 pointer-events-none absolute top-[-20%] left-[-10%] h-[500px] w-[500px] rounded-full blur-[120px]">
         </div>
 
         <div
@@ -45,7 +42,7 @@
                     </p>
                     <div class="mt-3 flex items-center gap-3">
                         <div
-                            class="text-primary flex size-10 items-center justify-center rounded-xl border border-white/10 bg-white/5">
+                            class="border-border bg-card text-primary flex size-10 items-center justify-center rounded-xl border">
                             <Mountain class="size-5" />
                         </div>
                         <h1 class="text-3xl font-bold tracking-tight md:text-4xl">Riven</h1>
@@ -62,17 +59,17 @@
                             onclick={() => goToStep(index)}
                             class="group relative h-auto min-w-28 justify-start gap-2 rounded-none border px-3 py-3 text-left first:rounded-l-xl first:border-r-0 last:rounded-r-xl sm:min-w-33 {index ===
                             stepIndex
-                                ? 'border-white/14 bg-white/6 hover:bg-white/6'
+                                ? 'border-primary/40 bg-primary/10 hover:bg-primary/15'
                                 : index < stepIndex
-                                  ? 'bg-background/40 hover:bg-background/55 border-white/12'
-                                  : 'bg-background/20 hover:bg-background/30 border-white/10'}">
+                                  ? 'bg-card/60 hover:bg-card border-border/80'
+                                  : 'bg-card/30 hover:bg-card/50 border-border/50'}">
                             <span
                                 class="flex size-7 items-center justify-center rounded-full border text-[11px] font-semibold {index ===
                                 stepIndex
-                                    ? 'text-foreground border-white/16 bg-white/10'
+                                    ? 'border-primary/50 bg-primary/15 text-primary'
                                     : index < stepIndex
-                                      ? 'text-foreground border-white/14 bg-white/6'
-                                      : 'text-muted-foreground border-white/10'}">
+                                      ? 'border-border bg-muted text-foreground'
+                                      : 'border-border/60 text-muted-foreground'}">
                                 {index + 1}
                             </span>
                             <span class="truncate pr-1 text-sm font-medium">{step.label}</span>

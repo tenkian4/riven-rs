@@ -159,7 +159,7 @@
     <Sheet.Content
         side="right"
         style="width: min(calc(100vw - 1rem), 46rem); max-width: min(calc(100vw - 1rem), 46rem);"
-        class="data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[side=right]:data-[state=open]:slide-in-from-right-10 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[side=right]:data-[state=closed]:slide-out-to-right-10 flex h-full w-full max-w-[min(100vw-1rem,46rem)] flex-col overflow-hidden border-l border-white/10 bg-zinc-950/95 backdrop-blur-2xl duration-300 ease-out">
+        class="data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[side=right]:data-[state=open]:slide-in-from-right-10 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[side=right]:data-[state=closed]:slide-out-to-right-10 border-border bg-popover/95 text-popover-foreground flex h-full w-full max-w-[min(100vw-1rem,46rem)] flex-col overflow-hidden border-l backdrop-blur-2xl duration-300 ease-out">
         <Sheet.Header class="px-6 pt-6">
             <Sheet.Title class="text-3xl font-black tracking-tight drop-shadow-md"
                 >{collectionName}</Sheet.Title>
@@ -201,7 +201,7 @@
 
                 <div class="flex items-center gap-3">
                     <div
-                        class="bg-primary h-6 w-1 rounded-full shadow-[0_0_10px_rgba(var(--primary),0.5)]">
+                        class="bg-primary h-6 w-1 rounded-full shadow-[0_0_10px_color-mix(in_oklab,var(--primary)_50%,transparent)]">
                     </div>
                     <h3 class="text-foreground text-xl font-bold tracking-tight drop-shadow-md">
                         {collectionData.parts?.length ?? 0} Movies
@@ -224,7 +224,7 @@
                                 {#snippet meta()}
                                     {#if part.year}
                                         <span
-                                            class="text-muted-foreground rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-xs backdrop-blur-sm">
+                                            class="border-border bg-muted/60 text-muted-foreground rounded-full border px-2 py-0.5 text-xs backdrop-blur-sm">
                                             {part.year}
                                         </span>
                                     {/if}
@@ -237,7 +237,7 @@
         </div>
 
         {#if collectionData?.parts?.length}
-            <Sheet.Footer class="border-t border-white/5 bg-black/20 p-6 backdrop-blur-md">
+            <Sheet.Footer class="border-border bg-card/80 border-t p-6 backdrop-blur-md">
                 <Button
                     onclick={requestAll}
                     disabled={requestLoading || !can(page.data.permissions, "REQUEST_ITEMS")}

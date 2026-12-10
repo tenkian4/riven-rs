@@ -21,26 +21,26 @@
         {:else}
             <div class="grid grid-cols-1 gap-x-10 gap-y-6 sm:grid-cols-3">
                 <div>
-                    <p class="text-4xl font-semibold tracking-tight text-neutral-50">
+                    <p class="text-4xl font-semibold tracking-tight text-foreground">
                         {formatDuration(tta.medianHours)}
                     </p>
-                    <p class="mt-1 text-sm text-neutral-300">Typical (median)</p>
+                    <p class="mt-1 text-sm text-foreground/80">Typical (median)</p>
                     <p class="text-muted-foreground text-xs">half of items arrive faster than this</p>
                 </div>
                 <div>
-                    <p class="text-4xl font-semibold tracking-tight text-neutral-50">
+                    <p class="text-4xl font-semibold tracking-tight text-foreground">
                         {formatDuration(tta.p90Hours)}
                     </p>
-                    <p class="mt-1 text-sm text-neutral-300">Slow end (90th percentile)</p>
+                    <p class="mt-1 text-sm text-foreground/80">Slow end (90th percentile)</p>
                     <p class="text-muted-foreground text-xs">
                         nine in ten arrive within this; the rest are usually waiting for a release
                     </p>
                 </div>
                 <div>
-                    <p class="text-4xl font-semibold tracking-tight text-neutral-50">
+                    <p class="text-4xl font-semibold tracking-tight text-foreground">
                         {tta.items.toLocaleString()}
                     </p>
-                    <p class="mt-1 text-sm text-neutral-300">Items measured</p>
+                    <p class="mt-1 text-sm text-foreground/80">Items measured</p>
                     <p class="text-muted-foreground text-xs">added in the last 30 days that have a file</p>
                 </div>
             </div>

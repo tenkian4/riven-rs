@@ -21,7 +21,7 @@
         "grid grid-cols-3 gap-4 min-[450px]:grid-cols-4 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-7 xl:grid-cols-8 2xl:grid-cols-9" as const;
 
     const badgeClass =
-        "border-white/10 text-zinc-300 hover:text-white bg-white/5 px-3 py-1 text-xs font-mono font-medium backdrop-blur-md transition-colors hover:bg-white/10 rounded-xl";
+        "border-border text-muted-foreground hover:text-foreground bg-card/60 px-3 py-1 text-xs font-mono font-medium backdrop-blur-md transition-colors hover:bg-accent rounded-xl";
 
     const CONFETTI_CONFIG = {
         colors: [
@@ -346,7 +346,7 @@
                                 <!-- Also Known As -->
                                 <div class="lg:mt-3">
                                     {@render alsoKnownAs(
-                                        "text-xs font-semibold uppercase tracking-wide lg:text-sm lg:normal-case lg:tracking-normal text-zinc-400",
+                                        "text-xs font-semibold uppercase tracking-wide lg:text-sm lg:normal-case lg:tracking-normal text-muted-foreground",
                                         "hidden lg:inline"
                                     )}
                                 </div>
@@ -368,7 +368,7 @@
                                 </h3>
                                 <div class="relative">
                                     <p
-                                        class="line-clamp-4 font-serif text-lg leading-relaxed text-zinc-300 lg:text-xl">
+                                        class="text-foreground/85 line-clamp-4 font-serif text-lg leading-relaxed lg:text-xl">
                                         {data.entity.biography}
                                     </p>
                                     {#if data.entity.biography.length > 300 && data.entity.imdbId}
@@ -452,7 +452,7 @@
                 <h2 class="text-foreground text-3xl font-bold tracking-tight">
                     {title}
                 </h2>
-                <span class="font-mono text-lg font-medium text-zinc-400">({credits.length})</span>
+                <span class="text-muted-foreground font-mono text-lg font-medium">({credits.length})</span>
             </div>
             <div class={GRID_CLASSES}>
                 {@render creditList(credits)}

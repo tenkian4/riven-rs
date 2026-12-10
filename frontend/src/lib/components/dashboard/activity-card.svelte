@@ -35,7 +35,7 @@
                     <span
                         class="inline-block h-3 w-3 shrink-0 rounded-sm"
                         style="background-color: {item.color}"></span>
-                    <span class="text-xs text-neutral-400">{item.label}</span>
+                    <span class="text-xs text-muted-foreground">{item.label}</span>
                 </div>
             {/each}
         </div>

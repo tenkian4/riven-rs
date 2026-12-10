@@ -93,13 +93,13 @@
 </script>
 
 <header
-    class="pointer-events-none absolute top-0 left-0 z-30 hidden h-20 w-full items-center bg-linear-to-b from-black/50 to-transparent px-4 transition-all duration-500 md:flex md:px-16">
+    class="from-background/80 pointer-events-none absolute top-0 left-0 z-30 hidden h-20 w-full items-center bg-linear-to-b to-transparent px-4 transition-all duration-500 md:flex md:px-16">
     <div class="pointer-events-auto flex w-full items-center justify-center">
         <div class="mx-auto w-full max-w-lg transition-all duration-300 focus-within:max-w-xl">
             <InputGroup.Root
-                class="h-11 w-full rounded-full border border-white/5 bg-white/5 shadow-lg backdrop-blur-xl transition-all duration-300 focus-within:border-white/10 focus-within:bg-black/40 focus-within:ring-1 focus-within:ring-white/20 hover:bg-white/10">
+                class="border-border/60 bg-card/70 focus-within:border-border focus-within:bg-card/90 focus-within:ring-ring/40 hover:bg-card/85 h-11 w-full rounded-full border shadow-lg backdrop-blur-xl transition-all duration-300 focus-within:ring-1">
                 <InputGroup.Addon align="inline-start" class="pl-4">
-                    <Search class="size-4 text-white/50" />
+                    <Search class="text-muted-foreground size-4" />
                 </InputGroup.Addon>
                 <InputGroup.Input
                     bind:ref={inputRef}
@@ -107,7 +107,7 @@
                     placeholder="Search movies, shows, people..."
                     aria-label="Search"
                     bind:value={inputValue}
-                    class="text-sm font-medium placeholder:text-white/40"
+                    class="placeholder:text-muted-foreground text-sm font-medium"
                     oninput={handleInput}
                     onkeydown={(e) => {
                         if (e.key === "Enter") {
@@ -118,7 +118,7 @@
                     autocomplete="off" />
                 <InputGroup.Addon align="inline-end" class="pr-4">
                     <Kbd.Root
-                        class="h-5 min-h-0 border-white/10 bg-white/5 px-1.5 text-[10px] text-white/50"
+                        class="border-border bg-muted/60 text-muted-foreground h-5 min-h-0 px-1.5 text-[10px]"
                         >{modifierKey}K</Kbd.Root>
                 </InputGroup.Addon>
             </InputGroup.Root>

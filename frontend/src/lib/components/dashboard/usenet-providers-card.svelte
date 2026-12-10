@@ -37,7 +37,7 @@
     </div>
 
     {#if cards.length === 0}
-        <p class="text-sm text-neutral-400">No usenet providers configured.</p>
+        <p class="text-sm text-muted-foreground">No usenet providers configured.</p>
     {:else}
         <div class="grid gap-3 lg:grid-cols-2 xl:grid-cols-3">
             {#each cards as p (p.key)}
@@ -45,14 +45,14 @@
                     <div class="flex items-start justify-between gap-2">
                         <div class="min-w-0">
                             <div class="flex items-center gap-1.5">
-                                <span class="truncate text-[13px] font-semibold text-neutral-100">
+                                <span class="truncate text-[13px] font-semibold text-foreground">
                                     {p.host}
                                 </span>
                                 {#if p.isBackup}
                                     <Badge variant="outline" class="text-[10px]">Backup</Badge>
                                 {/if}
                             </div>
-                            <p class="mt-0.5 text-[11px] text-neutral-500">Priority {p.priority}</p>
+                            <p class="mt-0.5 text-[11px] text-foreground0">Priority {p.priority}</p>
                         </div>
                         <Badge variant={p.status.variant} class="shrink-0 text-[10px]">
                             {p.status.label}
@@ -60,7 +60,7 @@
                     </div>
 
                     <div class="mt-3">
-                        <div class="flex items-center justify-between text-[11px] text-neutral-400">
+                        <div class="flex items-center justify-between text-[11px] text-muted-foreground">
                             <span>Connections</span>
                             <span class="tabular-nums">
                                 {p.activeConnections} active · {p.idleConnections} idle · {p.maxConnections}
@@ -68,7 +68,7 @@
                             </span>
                         </div>
                         <div
-                            class="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-white/[0.06]">
+                            class="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-muted">
                             <div
                                 class="h-full rounded-full bg-emerald-500/70"
                                 style="width: {p.usage}%">

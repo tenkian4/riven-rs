@@ -81,7 +81,7 @@
     <div class="mb-5 flex items-center gap-3">
         <h2 class="text-base font-semibold">Usenet Health</h2>
         {#if summary.total > 0}
-            <span class="text-[11px] text-neutral-500">
+            <span class="text-[11px] text-foreground0">
                 {summary.healthy} healthy
                 {#if summary.unhealthy > 0}
                     · <span class="text-red-400">{summary.unhealthy} missing data</span>
@@ -100,9 +100,9 @@
     </div>
 
     {#if summary.total === 0}
-        <p class="text-sm text-neutral-400">No usenet titles checked yet.</p>
+        <p class="text-sm text-muted-foreground">No usenet titles checked yet.</p>
     {:else if problems.length === 0}
-        <p class="text-sm text-neutral-400">
+        <p class="text-sm text-muted-foreground">
             All {summary.healthy} checked usenet {summary.healthy === 1 ? "title is" : "titles are"} healthy.
         </p>
     {:else}
@@ -112,7 +112,7 @@
                 {const state = $derived(action[`${t.infoHash}:${t.fileIndex}`])}
                 <div class="border-border/60 flex items-center gap-3 border-b py-2.5">
                     <div
-                        class="h-14 w-10 shrink-0 overflow-hidden rounded border border-white/8 bg-white/[0.04]">
+                        class="h-14 w-10 shrink-0 overflow-hidden rounded border border-border bg-muted/50">
                         {#if t.posterPath}
                             <img
                                 src={t.posterPath}
@@ -123,13 +123,13 @@
                     </div>
 
                     <div class="min-w-0 flex-1">
-                        <p class="truncate text-[13px] font-semibold text-neutral-100">
+                        <p class="truncate text-[13px] font-semibold text-foreground">
                             {t.title ?? t.infoHash}
                         </p>
                         {#if t.subtitle}
-                            <p class="truncate text-[11px] text-neutral-400">{t.subtitle}</p>
+                            <p class="truncate text-[11px] text-muted-foreground">{t.subtitle}</p>
                         {/if}
-                        <p class="mt-0.5 text-[11px] text-neutral-500">
+                        <p class="mt-0.5 text-[11px] text-foreground0">
                             checked {t.checkedAt ? relativeTime(t.checkedAt * 1000) : "never"}
                             {#if t.status === "unhealthy" && t.sampledSegments > 0}
                                 · {t.missingPct.toFixed(1)}% of {t.sampledSegments} sampled missing
@@ -153,7 +153,7 @@
                     {#if needsRegrab(t.status) && t.mediaItemId != null}
                         <button
                             type="button"
-                            class="shrink-0 rounded-md border border-white/10 px-2.5 py-1 text-[11px] font-medium text-neutral-200 transition hover:bg-white/[0.06] disabled:opacity-50"
+                            class="shrink-0 rounded-md border border-border px-2.5 py-1 text-[11px] font-medium text-foreground transition hover:bg-accent disabled:opacity-50"
                             title="Reset and re-scrape for a complete release"
                             disabled={state === "working"}
                             onclick={() => regrab(t)}>
@@ -170,7 +170,7 @@
                     {:else}
                         <button
                             type="button"
-                            class="shrink-0 rounded-md border border-white/10 px-2.5 py-1 text-[11px] font-medium text-neutral-200 transition hover:bg-white/[0.06] disabled:opacity-50"
+                            class="shrink-0 rounded-md border border-border px-2.5 py-1 text-[11px] font-medium text-foreground transition hover:bg-accent disabled:opacity-50"
                             title="Re-run the availability check now"
                             disabled={state === "working"}
                             onclick={() => recheck(t)}>

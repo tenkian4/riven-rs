@@ -30,14 +30,14 @@
 {#snippet Field({
     label,
     value,
-    valueClass = "mt-0.5 text-sm font-medium text-neutral-100"
+    valueClass = "mt-0.5 text-sm font-medium text-foreground"
 }: {
     label: string;
     value: string | number;
     valueClass?: string;
 })}
     <div>
-        <p class="text-xs font-medium text-neutral-400">{label}</p>
+        <p class="text-xs font-medium text-muted-foreground">{label}</p>
         <p class={valueClass}>{value}</p>
     </div>
 {/snippet}
@@ -62,7 +62,7 @@
 
             <div class="border-border/60 border-b pb-5">
                 <div class="flex items-center justify-between gap-3">
-                    <h3 class="text-base font-semibold text-neutral-50">
+                    <h3 class="text-base font-semibold text-foreground">
                         {getServiceDisplayName(downloader.store)}
                     </h3>
                     <Badge variant={premium.variant} class={premium.class}>{premium.label}</Badge>

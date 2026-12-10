@@ -151,7 +151,7 @@
                 </Button>
             {/snippet}
         </AlertDialog.Trigger>
-        <AlertDialog.Content class="border border-white/10 bg-zinc-950/95 backdrop-blur-2xl">
+        <AlertDialog.Content class="border-border bg-popover/95 text-popover-foreground border backdrop-blur-2xl">
             <AlertDialog.Header>
                 <AlertDialog.Title>Requesting "{title ?? "Media Item"}"</AlertDialog.Title>
                 <AlertDialog.Description>
@@ -164,7 +164,7 @@
                     <div class="flex items-center justify-end">
                         <button
                             type="button"
-                            class="text-xs text-zinc-400 transition hover:text-zinc-200 disabled:cursor-not-allowed disabled:opacity-50"
+                            class="text-muted-foreground hover:text-foreground text-xs transition disabled:cursor-not-allowed disabled:opacity-50"
                             onclick={() =>
                                 (selectedSeasonNums =
                                     selectedSeasonNums.length > 0 ? [] : [...requestableSeasons])}

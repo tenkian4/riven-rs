@@ -195,11 +195,7 @@
 
 <!-- Immersive Background -->
 <div class="pointer-events-none fixed inset-0 z-0">
-    <div class="absolute inset-0 bg-linear-to-b from-zinc-900 via-zinc-950 to-black"></div>
     <div class="bg-primary/5 absolute top-[-20%] left-[-10%] h-150 w-150 rounded-full blur-[120px]">
-    </div>
-    <div
-        class="absolute right-[-5%] bottom-[-10%] h-125 w-125 rounded-full bg-blue-500/5 blur-[100px]">
     </div>
 </div>
 
@@ -209,19 +205,19 @@
         <header class="flex flex-col justify-between gap-6 md:flex-row md:items-end">
             <div class="space-y-2">
                 <h1
-                    class="font-serif text-5xl font-medium tracking-tight text-white/90 md:text-7xl">
+                    class="text-foreground font-serif text-5xl font-medium tracking-tight md:text-7xl">
                     Library
                 </h1>
-                <div class="flex items-center gap-2 text-zinc-400">
+                <div class="text-muted-foreground flex items-center gap-2">
                     <span class="font-mono text-xs tracking-widest uppercase">Index</span>
-                    <span class="h-px w-8 bg-zinc-800"></span>
+                    <span class="bg-border h-px w-8"></span>
                     <span class="text-primary font-mono text-sm"
                         >{liveTotalItems.toLocaleString()} items</span>
                     {#if canSelect && liveTotalItems > 0}
                         <Button
                             variant="ghost"
                             size="sm"
-                            class="h-7 rounded-lg px-2 text-xs text-zinc-400 hover:bg-white/10 hover:text-white"
+                            class="text-muted-foreground hover:bg-accent hover:text-foreground h-7 rounded-lg px-2 text-xs"
                             onclick={togglePage}>
                             <ListChecks class="mr-1 h-3.5 w-3.5" />
                             {pageSelected ? "Deselect page" : "Select page"}
@@ -234,11 +230,11 @@
             <form
                 method="GET"
                 bind:this={formElement}
-                class="flex flex-wrap items-center gap-2 rounded-2xl border border-white/5 bg-zinc-900/40 p-2 shadow-2xl backdrop-blur-md md:gap-3">
+                class="border-border bg-card/70 flex flex-wrap items-center gap-2 rounded-2xl border p-2 shadow-lg backdrop-blur-md md:gap-3">
                 <!-- Search Input -->
                 <div class="group relative min-w-0 flex-1 md:flex-initial">
                     <Search
-                        class="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-zinc-500 transition-colors group-focus-within:text-white" />
+                        class="text-muted-foreground group-focus-within:text-foreground absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 transition-colors" />
                     <div class="w-full md:w-64">
                         <Input
                             name="search"
@@ -246,11 +242,11 @@
                             bind:value={formData.search}
                             placeholder="Search..."
                             oninput={handleSearchInput}
-                            class="h-10 rounded-xl border-transparent bg-transparent pl-9 transition-all placeholder:text-zinc-600 hover:bg-white/5 focus:bg-white/10" />
+                            class="placeholder:text-muted-foreground hover:bg-muted/50 focus:bg-muted/80 h-10 rounded-xl border-transparent bg-transparent pl-9 transition-all" />
                     </div>
                 </div>
 
-                <div class="mx-1 hidden h-6 w-px bg-white/10 md:block"></div>
+                <div class="bg-border mx-1 hidden h-6 w-px md:block"></div>
 
                 <!-- Filters -->
                 <div class="min-w-25">
@@ -264,10 +260,10 @@
                         name="type">
                         <Select.Trigger
                             aria-label="Type"
-                            class="h-9 border-0 bg-transparent text-zinc-400 hover:bg-white/5 data-value:text-white data-[state=open]:bg-white/10">
+                            class="text-muted-foreground hover:bg-muted/50 data-value:text-foreground data-[state=open]:bg-muted h-9 border-0 bg-transparent">
                             {selectedOptionLabels(formData.type, typeOptions, "Type")}
                         </Select.Trigger>
-                        <Select.Content class="border-zinc-800 bg-zinc-900">
+                        <Select.Content>
                             {#each typeOptions as option (option.value)}
                                 <Select.Item value={option.value} label={option.label} />
                             {/each}
@@ -286,10 +282,10 @@
                         name="states">
                         <Select.Trigger
                             aria-label="State"
-                            class="h-9 border-0 bg-transparent text-zinc-400 hover:bg-white/5 data-value:text-white data-[state=open]:bg-white/10">
+                            class="text-muted-foreground hover:bg-muted/50 data-value:text-foreground data-[state=open]:bg-muted h-9 border-0 bg-transparent">
                             {selectedOptionLabels(formData.states, stateOptions, "State")}
                         </Select.Trigger>
-                        <Select.Content class="border-zinc-800 bg-zinc-900">
+                        <Select.Content>
                             {#each stateOptions as option (option.value)}
                                 <Select.Item value={option.value} label={option.label} />
                             {/each}
@@ -335,7 +331,7 @@
                                         await tick();
                                         formElement.requestSubmit();
                                     }}
-                                    class="border-white/10 hover:bg-white/10" />
+                                    class="border-border hover:bg-accent" />
                             </Pagination.Item>
                             {#each pages as page (page.key)}
                                 {#if page.type === "ellipsis"}
@@ -349,7 +345,7 @@
                                                 await tick();
                                                 formElement.requestSubmit();
                                             }}
-                                            class="data-selected:bg-primary data-selected:text-primary-foreground border-transparent hover:bg-white/10">
+                                            class="data-selected:bg-primary data-selected:text-primary-foreground hover:bg-accent border-transparent">
                                             {page.value}
                                         </Pagination.Link>
                                     </Pagination.Item>
@@ -361,7 +357,7 @@
                                         await tick();
                                         formElement.requestSubmit();
                                     }}
-                                    class="border-white/10 hover:bg-white/10" />
+                                    class="border-border hover:bg-accent" />
                             </Pagination.Item>
                         </Pagination.Content>
                     {/snippet}
@@ -371,20 +367,19 @@
             <div
                 class="flex min-h-[50vh] flex-1 flex-col items-center justify-center space-y-4 text-center">
                 <div
-                    class="flex h-24 w-24 items-center justify-center rounded-full border border-white/5 bg-zinc-900/50">
-                    <Search class="h-10 w-10 text-zinc-600" />
+                    class="border-border bg-card flex h-24 w-24 items-center justify-center rounded-full border">
+                    <Search class="text-muted-foreground h-10 w-10" />
                 </div>
                 <div>
-                    <h3 class="text-xl font-medium text-white">No items found</h3>
-                    <p class="mx-auto mt-2 max-w-sm text-zinc-500">
+                    <h3 class="text-foreground text-xl font-medium">No items found</h3>
+                    <p class="text-muted-foreground mx-auto mt-2 max-w-sm">
                         We couldn't find anything matching your search. Try adjusting the filters or
                         search term.
                     </p>
                 </div>
                 <Button
                     variant="outline"
-                    onclick={() => goto(resolve("library"))}
-                    class="border-white/10 hover:bg-white/5">
+                    onclick={() => goto(resolve("library"))}>
                     Clear all filters
                 </Button>
             </div>

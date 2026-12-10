@@ -49,7 +49,7 @@
 
         <div class="grid gap-x-12 gap-y-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
             <div class="min-w-0">
-                <p class="text-5xl font-semibold tracking-tight text-neutral-50">
+                <p class="text-5xl font-semibold tracking-tight text-foreground">
                     {formatSize(storage.totalBytes)}
                 </p>
                 <p class="text-muted-foreground mt-1 text-sm">in the library</p>
@@ -116,13 +116,13 @@
 
             <div class="min-w-0 space-y-8">
                 <div>
-                    <h3 class="mb-3 text-sm font-medium text-neutral-300">By resolution</h3>
+                    <h3 class="mb-3 text-sm font-medium text-foreground/80">By resolution</h3>
                     <ul class="space-y-3">
                         {#each storage.byResolution as row (row.label)}
                             <li>
                                 <div class="mb-1 flex items-baseline justify-between gap-3 text-sm">
-                                    <span class="text-neutral-300">{row.label}</span>
-                                    <span class="font-mono text-neutral-50">
+                                    <span class="text-foreground/80">{row.label}</span>
+                                    <span class="font-mono text-foreground">
                                         {formatSize(row.bytes)}
                                         <span class="text-muted-foreground">
                                             · {row.files.toLocaleString()} files
@@ -143,12 +143,12 @@
 
                 {#if storage.byProfile.length > 1}
                     <div>
-                        <h3 class="mb-3 text-sm font-medium text-neutral-300">By profile</h3>
+                        <h3 class="mb-3 text-sm font-medium text-foreground/80">By profile</h3>
                         <ul class="space-y-1 text-sm">
                             {#each storage.byProfile as row (row.label)}
                                 <li class="flex justify-between gap-3">
-                                    <span class="text-neutral-300">{row.label}</span>
-                                    <span class="font-mono text-neutral-50">{formatSize(row.bytes)}</span>
+                                    <span class="text-foreground/80">{row.label}</span>
+                                    <span class="font-mono text-foreground">{formatSize(row.bytes)}</span>
                                 </li>
                             {/each}
                         </ul>
@@ -158,16 +158,16 @@
         </div>
 
         <div class="mt-8">
-            <h3 class="mb-3 text-sm font-medium text-neutral-300">Biggest titles</h3>
+            <h3 class="mb-3 text-sm font-medium text-foreground/80">Biggest titles</h3>
             <ul class="grid gap-x-12 gap-y-3 md:grid-cols-2">
                 {#each storage.biggestTitles as title, index (title.mediaItemId)}
                     <li>
                         <div class="mb-1 flex items-baseline justify-between gap-3 text-sm">
-                            <span class="min-w-0 truncate text-neutral-300">
+                            <span class="min-w-0 truncate text-foreground/80">
                                 <span class="text-muted-foreground mr-1 tabular-nums">{index + 1}.</span>
                                 {title.title}
                             </span>
-                            <span class="shrink-0 font-mono text-neutral-50">
+                            <span class="shrink-0 font-mono text-foreground">
                                 {formatSize(title.bytes)}
                                 {#if title.files > 1}
                                     <span class="text-muted-foreground">· {title.files}</span>

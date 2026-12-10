@@ -42,7 +42,7 @@
     <DropdownMenu.Content
         {side}
         {align}
-        class="max-h-72 overflow-y-auto rounded-2xl border border-white/10 bg-zinc-950/95 shadow-2xl shadow-black/50 backdrop-blur-2xl">
+        class="border-border bg-popover/95 text-popover-foreground max-h-72 overflow-y-auto rounded-2xl border shadow-2xl backdrop-blur-2xl">
         <DropdownMenu.Group class="space-y-1 p-2">
             <DropdownMenu.Label>Theme</DropdownMenu.Label>
             <DropdownMenu.Separator />

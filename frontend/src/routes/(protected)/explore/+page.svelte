@@ -128,21 +128,17 @@
             {/key}
             <div class="bg-background/80 absolute inset-0 mix-blend-multiply"></div>
             <div
-                class="absolute inset-0 bg-linear-to-t from-zinc-950 via-zinc-950/50 to-transparent">
+                class="from-background via-background/50 absolute inset-0 bg-linear-to-t to-transparent">
             </div>
             <div
-                class="absolute inset-0 bg-linear-to-b from-zinc-950/20 via-transparent to-transparent">
+                class="from-background/20 absolute inset-0 bg-linear-to-b via-transparent to-transparent">
             </div>
         </div>
     {:else}
         <!-- Default subtle background -->
         <div class="pointer-events-none fixed inset-0 z-0">
-            <div class="absolute inset-0 bg-linear-to-b from-zinc-900 via-zinc-950 to-black"></div>
             <div
                 class="bg-primary/5 absolute top-[-20%] left-[-10%] h-150 w-150 rounded-full blur-[120px]">
-            </div>
-            <div
-                class="absolute right-[-5%] bottom-[-10%] h-125 w-125 rounded-full bg-blue-500/5 blur-[100px]">
             </div>
         </div>
     {/if}

@@ -736,7 +736,7 @@
 
 {#snippet sectionHeading(title: string)}
     <div class="mb-4 flex items-center gap-3">
-        <div class="bg-primary h-6 w-1 rounded-full shadow-[0_0_10px_rgba(var(--primary),0.5)]">
+        <div class="bg-primary h-6 w-1 rounded-full shadow-[0_0_10px_color-mix(in_oklab,var(--primary)_50%,transparent)]">
         </div>
         <h2 class="text-foreground text-xl font-bold tracking-tight drop-shadow-md">
             {title}
@@ -785,10 +785,10 @@
                     loading="lazy" />
                 <div class="bg-background/80 absolute inset-0 mix-blend-multiply"></div>
                 <div
-                    class="absolute inset-0 bg-linear-to-t from-zinc-950 via-zinc-950/50 to-transparent">
+                    class="from-background via-background/50 absolute inset-0 bg-linear-to-t to-transparent">
                 </div>
                 <div
-                    class="absolute inset-0 bg-linear-to-b from-zinc-950/20 via-transparent to-transparent">
+                    class="from-background/20 absolute inset-0 bg-linear-to-b via-transparent to-transparent">
                 </div>
             </div>
         {/if}

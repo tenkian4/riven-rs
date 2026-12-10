@@ -114,8 +114,8 @@
                 <li class="flex items-center gap-2">
                     <span class="inline-block size-3 rounded-sm" style="background: {sourceColor(s.source)}"
                     ></span>
-                    <span class="text-neutral-300">{sourceLabel(s.source)}</span>
-                    <span class="font-mono text-neutral-50">{s.files.toLocaleString()}</span>
+                    <span class="text-foreground/80">{sourceLabel(s.source)}</span>
+                    <span class="font-mono text-foreground">{s.files.toLocaleString()}</span>
                 </li>
             {/each}
         </ul>

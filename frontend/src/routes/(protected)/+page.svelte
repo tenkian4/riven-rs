@@ -24,7 +24,7 @@
     let { data }: { data: PageData } = $props();
 
     const viewAllButtonClass =
-        "text-muted-foreground border-white/10 bg-black/20 hover:bg-black/40 hover:text-foreground h-9 w-24 rounded-xl border text-xs font-bold backdrop-blur-md shadow-inner transition-all";
+        "text-muted-foreground border-border bg-card/60 hover:bg-accent hover:text-foreground h-9 w-24 rounded-xl border text-xs font-bold backdrop-blur-md shadow-inner transition-all";
 
     const recentItemsStore = (key: string, sort: RecentItemsSort, initialData: RecentListItem[]) =>
         new MediaListStore<RecentListItem>({
@@ -152,7 +152,7 @@
 
 {#snippet listHeading(title: string)}
     <div class="flex items-center gap-3">
-        <div class="bg-primary h-6 w-1 rounded-full shadow-[0_0_10px_rgba(var(--primary),0.5)]">
+        <div class="bg-primary h-6 w-1 rounded-full shadow-[0_0_10px_color-mix(in_oklab,var(--primary)_50%,transparent)]">
         </div>
         <h2 class="text-foreground text-2xl font-bold tracking-tight drop-shadow-md">
             {title}
@@ -168,12 +168,8 @@
     class="bg-background relative mt-0 flex min-h-screen flex-col overflow-x-hidden p-0 md:mt-0 md:p-0">
     <!-- Immersive Background -->
     <div class="pointer-events-none fixed inset-0 z-0">
-        <div class="absolute inset-0 bg-linear-to-b from-zinc-900 via-zinc-950 to-black"></div>
         <div
             class="bg-primary/5 absolute top-[-20%] left-[-10%] h-150 w-150 rounded-full blur-[120px]">
-        </div>
-        <div
-            class="absolute right-[-5%] bottom-[-10%] h-125 w-125 rounded-full bg-blue-500/5 blur-[100px]">
         </div>
     </div>
 

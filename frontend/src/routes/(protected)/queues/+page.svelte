@@ -156,10 +156,10 @@
 
     // Scrollbars are hidden app-wide; the JSON panes need visible ones.
     const SCROLL_PANE =
-        "overflow-auto rounded-lg bg-black/30 p-3 font-mono text-xs break-words whitespace-pre-wrap " +
+        "bg-muted/60 overflow-auto rounded-lg p-3 font-mono text-xs break-words whitespace-pre-wrap " +
         "[&::-webkit-scrollbar]:block [&::-webkit-scrollbar]:h-2 [&::-webkit-scrollbar]:w-2 " +
-        "[&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-white/25 " +
-        "[&::-webkit-scrollbar-track]:bg-white/5";
+        "[&::-webkit-scrollbar-thumb]:bg-muted-foreground/30 [&::-webkit-scrollbar-thumb]:rounded-full " +
+        "[&::-webkit-scrollbar-track]:bg-muted/20";
 
     // The job dialog is resizable; the size is remembered across openings.
     const SIZE_KEY = "riven.queues.jobDialogSize";
@@ -406,7 +406,7 @@
 
     <div class="grid grid-cols-2 gap-6 md:grid-cols-4">
         {#each [{ label: "Active", value: totals.running, tone: "" }, { label: "Waiting", value: totals.pending, tone: "" }, { label: "Scheduled", value: totals.scheduled, tone: "" }, { label: "Failed", value: totals.dead, tone: totals.dead ? "text-yellow-400" : "" }] as tile (tile.label)}
-            <div class="border-b border-white/10 pb-3">
+            <div class="border-border border-b pb-3">
                 <div class="text-sm font-medium">{tile.label}</div>
                 <div class={["mt-2 text-3xl font-semibold", tile.tone]}>{tile.value.toLocaleString()}</div>
             </div>
@@ -440,7 +440,7 @@
             </Table.Row>
         {/snippet}
 
-        <div class="overflow-x-auto rounded-xl border border-white/10">
+        <div class="border-border overflow-x-auto rounded-xl border">
             <Table.Root>
                 <Table.Header>
                     <Table.Row>
@@ -454,7 +454,7 @@
                 </Table.Header>
                 <Table.Body>
                     {#if coreQueues.length}
-                        <Table.Row class="bg-white/5 hover:bg-white/5">
+                        <Table.Row class="bg-muted/40 hover:bg-muted/40">
                             <Table.Cell colspan={6} class="text-muted-foreground text-xs uppercase">
                                 Core · {coreQueues.length} queues
                             </Table.Cell>
@@ -464,7 +464,7 @@
                         {/each}
                     {/if}
                     {#if pluginGroups.length}
-                        <Table.Row class="bg-white/5 hover:bg-white/5">
+                        <Table.Row class="bg-muted/40 hover:bg-muted/40">
                             <Table.Cell colspan={6} class="text-muted-foreground text-xs uppercase">
                                 Plugins · {pluginGroups.length} plugins, {pluginGroups.reduce(
                                     (n, g) => n + g.items.length,
@@ -534,7 +534,7 @@
                     </span>
                 </div>
 
-                <div class="overflow-x-auto rounded-xl border border-white/10">
+                <div class="border-border overflow-x-auto rounded-xl border">
                     <Table.Root>
                         <Table.Header>
                             <Table.Row>

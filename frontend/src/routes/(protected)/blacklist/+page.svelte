@@ -506,7 +506,7 @@
     {/if}
 
     {#if error}
-        <div class="rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm text-red-200">
+        <div class="border-destructive/30 bg-destructive/10 text-destructive rounded-md border px-3 py-2 text-sm">
             {error}
         </div>
     {/if}

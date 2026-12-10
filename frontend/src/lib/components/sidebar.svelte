@@ -72,7 +72,7 @@
 </script>
 
 <aside
-    class="bg-background/40 z-30 hidden h-screen w-14 flex-col items-center border-r border-white/5 backdrop-blur-md md:flex">
+    class="bg-sidebar/80 border-sidebar-border z-30 hidden h-screen w-14 flex-col items-center border-r backdrop-blur-md md:flex">
     <div class="flex h-20 w-full items-center justify-center">
         <div class="text-primary flex items-center justify-center">
             <Mountain class="size-5" />
@@ -172,7 +172,7 @@
     <!-- Pop-out Menu -->
     <div
         transition:fly={{ y: 10, duration: 200, easing: cubicOut }}
-        class="fixed right-4 bottom-24 z-40 flex max-h-[calc(100vh-8rem)] w-72 max-w-[calc(100vw-2rem)] origin-bottom-right flex-col overflow-y-auto rounded-2xl border border-white/10 bg-zinc-950/80 shadow-2xl shadow-black/50 backdrop-blur-xl md:hidden">
+        class="border-border bg-popover/95 text-popover-foreground fixed right-4 bottom-24 z-40 flex max-h-[calc(100vh-8rem)] w-72 max-w-[calc(100vw-2rem)] origin-bottom-right flex-col overflow-y-auto rounded-2xl border shadow-2xl backdrop-blur-xl md:hidden">
         <div class="p-3">
             {#if user}
                 <div class="mb-4 flex items-center justify-between px-2">
@@ -202,7 +202,7 @@
                             }}
                             variant="ghost"
                             size="icon"
-                            class="text-muted-foreground hover:text-foreground size-8 rounded-full hover:bg-white/10"
+                            class="text-muted-foreground hover:text-foreground hover:bg-accent size-8 rounded-full"
                             aria-label="Logout">
                             <LogOut class="size-4" />
                         </Button>

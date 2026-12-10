@@ -63,8 +63,8 @@
                         <span
                             class="inline-block h-3 w-3 shrink-0 rounded-sm"
                             style="background-color: {item.color}"></span>
-                        <span class="text-sm text-neutral-300">{item.label}</span>
-                        <span class="ml-auto font-mono text-sm text-neutral-50">
+                        <span class="text-sm text-foreground/80">{item.label}</span>
+                        <span class="ml-auto font-mono text-sm text-foreground">
                             {item.value.toLocaleString()}
                             <span class="text-muted-foreground">
                                 ({Math.round((item.value / total) * 100)}%)

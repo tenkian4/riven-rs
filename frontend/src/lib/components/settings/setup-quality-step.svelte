@@ -32,7 +32,7 @@
             {#each profiles as profile (profile.id)}
                 <Card.Root
                     class="gap-4 rounded-3xl py-0 text-left transition-colors {profile.enabled
-                        ? 'border-white/14 bg-white/4'
+                        ? 'border-primary/50 bg-primary/10'
                         : 'hover:bg-muted/40'}">
                     <Card.Header class="px-6 pt-6 pb-0">
                         <Card.Title class="text-base">{profile.label}</Card.Title>

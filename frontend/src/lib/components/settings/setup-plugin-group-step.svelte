@@ -45,7 +45,7 @@
                 <Card.Root
                     class="gap-4 rounded-3xl py-0 transition-colors {view.section.id ===
                     activePluginName
-                        ? 'border-white/14 bg-white/4'
+                        ? 'border-primary/50 bg-primary/10'
                         : 'bg-background/40 hover:bg-background/65'}">
                     <Card.Header class="px-5 pt-5 pb-0">
                         <Card.Title class="text-lg capitalize">{view.section.title}</Card.Title>

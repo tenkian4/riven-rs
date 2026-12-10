@@ -145,7 +145,7 @@
         {/snippet}
     </Popover.Trigger>
     <Popover.Content
-        class="w-96 max-w-[calc(100vw-2rem)] rounded-2xl border border-white/10 bg-zinc-950/95 p-0 shadow-2xl shadow-black/50 backdrop-blur-2xl"
+        class="border-border bg-popover/95 text-popover-foreground w-96 max-w-[calc(100vw-2rem)] rounded-2xl border p-0 shadow-2xl backdrop-blur-2xl"
         {side}
         {align}
         {sideOffset}>
@@ -362,7 +362,7 @@
     }
 
     .notification-scroll::-webkit-scrollbar-thumb {
-        background-color: rgb(255 255 255 / 15%);
+        background-color: color-mix(in oklab, var(--muted-foreground) 30%, transparent);
         border-radius: 3px;
     }
 

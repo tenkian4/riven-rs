@@ -29,7 +29,7 @@
 {#if attention}
     <section class="border-border/60 border-b py-8">
         {#if attention.total === 0}
-            <div class="flex items-center gap-2 text-sm text-neutral-300">
+            <div class="flex items-center gap-2 text-sm text-foreground/80">
                 <CircleCheck class="size-4 text-emerald-400" aria-hidden="true" />
                 <span>Nothing is stuck. Every wanted, released item has a file or is on its way.</span>
             </div>
