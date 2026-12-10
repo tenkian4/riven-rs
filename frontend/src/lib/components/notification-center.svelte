@@ -114,12 +114,14 @@
 
     let {
         class: className,
+        iconClass = "",
         variant = "outline",
         side = "bottom",
         align = "end",
         sideOffset = 4
     } = $props<{
         class?: string;
+        iconClass?: string;
         variant?: "default" | "destructive" | "outline" | "secondary" | "ghost" | "link";
         side?: "top" | "right" | "bottom" | "left";
         align?: "start" | "center" | "end";
@@ -137,9 +139,9 @@
                 class={cn("h-10 w-10 cursor-pointer", className)}
                 {...props}>
                 {#if notificationStore.unreadCount > 0}
-                    <BellRing class="text-primary fill-primary/10 size-5" />
+                    <BellRing class={cn("text-primary fill-primary/10 size-5", iconClass)} />
                 {:else}
-                    <Bell class="size-5" />
+                    <Bell class={cn("size-5", iconClass)} />
                 {/if}
             </Button>
         {/snippet}

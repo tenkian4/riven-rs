@@ -5,12 +5,16 @@
     import { Button } from "#lib/components/ui/button/index.js";
     import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
 
+    import { cn } from "#lib/utils.js";
+
     interface Props {
         side?: "top" | "right" | "bottom" | "left";
         align?: "start" | "center" | "end";
+        class?: string;
+        iconClass?: string;
     }
 
-    let { side = "right", align = "end" }: Props = $props();
+    let { side = "right", align = "end", class: className = "", iconClass = "" }: Props = $props();
 
     const themes = {
         amberminimal: "Amber Minimal",
@@ -35,8 +39,13 @@
 <DropdownMenu.Root>
     <DropdownMenu.Trigger>
         {#snippet child({ props })}
-            <Button variant="ghost" size="icon" aria-label="Change Theme" {...props}>
-                <Pallete />
+            <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Change Theme"
+                {...props}
+                class={cn("cursor-pointer", className)}>
+                <Pallete class={iconClass} />
             </Button>
         {/snippet}
     </DropdownMenu.Trigger>

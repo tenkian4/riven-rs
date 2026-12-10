@@ -69,13 +69,16 @@
 </script>
 
 <aside
-    class="bg-sidebar/80 border-sidebar-border z-30 hidden h-screen w-14 flex-col items-center border-r backdrop-blur-md md:flex">
+    class="bg-sidebar/80 border-sidebar-border z-30 hidden h-screen w-16 flex-col items-center border-r backdrop-blur-md md:flex">
     <div class="flex h-20 w-full items-center justify-center">
-        <div class="text-primary flex items-center justify-center">
-            <Mountain class="size-5" />
-        </div>
+        <a
+            href={resolve("")}
+            aria-label="Riven Home"
+            class="sidebar-btn group text-primary hover:bg-primary/15 flex size-11 items-center justify-center rounded-xl transition-all duration-200 hover:shadow-[0_0_18px_color-mix(in_oklab,var(--primary)_35%,transparent)]">
+            <Mountain class="sidebar-icon size-6" />
+        </a>
     </div>
-    <nav class="mt-2 flex flex-col items-center gap-3.5" aria-label="Main Navigation">
+    <nav class="mt-2 flex flex-col items-center gap-2.5" aria-label="Main Navigation">
         {#each visibleNavItems as item (item.href)}
             {@const active = isNavActive(item.href)}
             <Tooltip>
@@ -84,11 +87,22 @@
                         data-sveltekit-preload-data={item.label === "Settings" ? false : "hover"}
                         href={resolve(item.href)}
                         class={[
-                            "hover:bg-accent/80 group relative flex h-10 w-10 items-center justify-center rounded-md transition-colors",
-                            active ? "bg-accent text-primary" : "text-muted-foreground hover:text-foreground"
+                            "sidebar-btn group relative flex size-11 items-center justify-center rounded-xl transition-all duration-200",
+                            active
+                                ? "bg-primary/15 text-primary shadow-[0_0_16px_color-mix(in_oklab,var(--primary)_28%,transparent)]"
+                                : "text-muted-foreground hover:bg-primary/15 hover:text-primary hover:shadow-[0_0_16px_color-mix(in_oklab,var(--primary)_28%,transparent)]"
                         ]}
                         aria-current={active ? "page" : undefined}>
-                        <item.icon class="size-5" />
+                        <span
+                            aria-hidden="true"
+                            class={[
+                                "bg-primary absolute -left-2.5 w-1 rounded-r-full transition-all duration-200",
+                                active
+                                    ? "h-6 opacity-100 shadow-[0_0_8px_var(--primary)]"
+                                    : "h-0 opacity-0 group-hover:h-4 group-hover:opacity-75"
+                            ]}>
+                        </span>
+                        <item.icon class="sidebar-icon size-6" />
                         <span class="sr-only">{item.label}</span>
                     </a>
                 {/snippet}
@@ -101,18 +115,28 @@
         {/each}
     </nav>
 
-    <div class="mt-auto flex flex-col items-center gap-3.5 pb-4">
+    <div class="mt-auto flex flex-col items-center gap-2.5 pb-4">
         <NotificationCenter
             variant="ghost"
             side="right"
             align="end"
-            class="hover:bg-accent/80 group rounded-md transition-colors" />
-        <ThemeSwitcher />
+            class="sidebar-btn group text-muted-foreground hover:bg-primary/15 hover:text-primary size-11 rounded-xl transition-all duration-200 hover:shadow-[0_0_16px_color-mix(in_oklab,var(--primary)_28%,transparent)]"
+            iconClass="sidebar-icon size-6" />
+        <ThemeSwitcher
+            class="sidebar-btn group text-muted-foreground hover:bg-primary/15 hover:text-primary size-11 rounded-xl transition-all duration-200 hover:shadow-[0_0_16px_color-mix(in_oklab,var(--primary)_28%,transparent)]"
+            iconClass="sidebar-icon size-6" />
         {#if user}
             <Tooltip>
                 {#snippet trigger()}
-                    <a href={resolve("auth")} class="cursor-pointer" aria-label="Profile">
-                        <UserAvatar name={handle} image={user.image} size="md" />
+                    <a
+                        href={resolve("auth")}
+                        class="sidebar-btn group flex size-11 cursor-pointer items-center justify-center rounded-xl transition-all duration-200 hover:bg-primary/15 hover:shadow-[0_0_16px_color-mix(in_oklab,var(--primary)_32%,transparent)]"
+                        aria-label="Profile">
+                        <UserAvatar
+                            name={handle}
+                            image={user.image}
+                            size="md"
+                            class="sidebar-icon ring-transparent transition-all duration-200 group-hover:ring-2 group-hover:ring-primary/70" />
                     </a>
                 {/snippet}
                 {#snippet content()}
@@ -129,13 +153,16 @@
                 }}
                 variant="ghost"
                 size="icon"
-                class="size-10 cursor-pointer rounded-md"
+                class="sidebar-btn group text-muted-foreground hover:bg-destructive/15 hover:text-destructive size-11 cursor-pointer rounded-xl transition-all duration-200 hover:shadow-[0_0_16px_color-mix(in_oklab,var(--destructive)_30%,transparent)]"
                 aria-label="Logout">
-                <LogOut class="size-5" />
+                <LogOut class="sidebar-icon size-6" />
             </Button>
         {:else}
-            <a href={resolve("auth/login")} class="cursor-pointer" aria-label="Login">
-                <UserAvatar name="Guest" size="md" />
+            <a
+                href={resolve("auth/login")}
+                class="sidebar-btn group flex size-11 cursor-pointer items-center justify-center rounded-xl transition-all duration-200 hover:bg-primary/15 hover:shadow-[0_0_16px_color-mix(in_oklab,var(--primary)_32%,transparent)]"
+                aria-label="Login">
+                <UserAvatar name="Guest" size="md" class="sidebar-icon" />
             </a>
         {/if}
     </div>
@@ -207,11 +234,11 @@
                         href={resolve(item.href)}
                         onclick={() => (sidebar.open = false)}
                         class={[
-                            "hover:bg-accent/80 hover:text-foreground flex w-full items-center gap-3 rounded-xl px-4 py-2.5 text-sm font-medium transition-colors",
-                            active ? "bg-accent text-primary" : "text-muted-foreground"
+                            "group hover:bg-primary/15 hover:text-primary flex w-full items-center gap-3 rounded-xl px-4 py-2.5 text-sm font-medium transition-all duration-200",
+                            active ? "bg-primary/15 text-primary" : "text-muted-foreground"
                         ]}
                         aria-current={active ? "page" : undefined}>
-                        <item.icon class="size-4" />
+                        <item.icon class="size-5 transition-transform duration-200 group-hover:scale-115" />
                         <span>{item.label}</span>
                     </a>
                 {/each}
@@ -219,3 +246,28 @@
         </div>
     </div>
 {/if}
+
+<style>
+    :global(.sidebar-btn .sidebar-icon) {
+        transition: transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    :global(.sidebar-btn:hover .sidebar-icon) {
+        transform: scale(1.22);
+    }
+
+    :global(.sidebar-btn:active .sidebar-icon) {
+        transform: scale(0.94);
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        :global(.sidebar-btn .sidebar-icon) {
+            transition: none;
+        }
+
+        :global(.sidebar-btn:hover .sidebar-icon),
+        :global(.sidebar-btn:active .sidebar-icon) {
+            transform: none;
+        }
+    }
+</style>
