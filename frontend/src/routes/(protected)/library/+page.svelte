@@ -29,6 +29,7 @@
         type GqlItemsPage,
         type LibraryItem
     } from "./items";
+    import { getGridColumns, getLimitOptions } from "#lib/utils/library-pagination.js";
 
     let { data }: PageProps = $props();
     let liveItems = $state.raw<LibraryItem[]>([]);
@@ -44,33 +45,6 @@
         { value: "title_asc", label: "Title (A–Z)" },
         { value: "title_desc", label: "Title (Z–A)" }
     ] as const;
-
-    const MAX_LIMIT = 100;
-    const TARGET_LIMITS = [24, 48, 72, 96] as const;
-
-    function getGridColumns(width: number): number {
-        if (width >= 1536) return 9; // 2xl
-        if (width >= 1280) return 7; // xl
-        if (width >= 1024) return 5; // lg
-        if (width >= 768) return 4; // md
-        if (width >= 640) return 3; // sm
-        return 2;
-    }
-
-    function getLimitOptions(cols: number): { value: number; rows: number }[] {
-        const maxRows = Math.floor(MAX_LIMIT / cols);
-        const seen = new Set<number>();
-        const options: { value: number; rows: number }[] = [];
-        for (const target of TARGET_LIMITS) {
-            const rows = Math.max(1, Math.min(maxRows, Math.round(target / cols)));
-            const value = rows * cols;
-            if (!seen.has(value)) {
-                seen.add(value);
-                options.push({ value, rows });
-            }
-        }
-        return options;
-    }
 
     let gridColumns = $state(4);
     const limitOptions = $derived(getLimitOptions(gridColumns));

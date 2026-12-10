@@ -13,7 +13,8 @@
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
 		"format": "biome format --write .",
-		"lint": "biome lint src vite.config.ts codegen.ts"
+		"lint": "biome lint src vite.config.ts codegen.ts",
+		"test": "node --test src/lib/utils/*.test.ts"
 	},
 	"imports": {
 		"#lib/*": "./src/lib/*"

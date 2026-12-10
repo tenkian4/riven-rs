@@ -23,11 +23,13 @@
     import { toast } from "svelte-sonner";
     import { cn } from "#lib/utils.js";
     import { relativeTime } from "#lib/helpers.js";
-
-    type FilterTab = "all" | "unread" | "movies" | "shows" | "alerts";
+    import {
+        filterNotifications,
+        type NotificationFilterTab
+    } from "#lib/utils/notification-filter.js";
 
     let open = $state(false);
-    let activeFilter = $state<FilterTab>("all");
+    let activeFilter = $state<NotificationFilterTab>("all");
     let searchQuery = $state("");
 
     const canViewActivity = $derived(can(page.data.permissions, "RETRY_ITEMS"));
@@ -63,33 +65,11 @@
         notificationStore.notifications.filter((n) => n.severity !== "success").length
     );
 
-    const filteredNotifications = $derived.by(() => {
-        const q = searchQuery.trim().toLowerCase();
-        return notificationStore.notifications.filter((n) => {
-            if (activeFilter === "unread" && n.read) return false;
-            if (activeFilter === "movies" && n.type !== "movie") return false;
-            if (
-                activeFilter === "shows" &&
-                n.type !== "show" &&
-                n.type !== "season" &&
-                n.type !== "episode"
-            ) {
-                return false;
-            }
-            if (activeFilter === "alerts" && n.severity === "success") return false;
-            if (
-                q &&
-                !n.title.toLowerCase().includes(q) &&
-                !n.message.toLowerCase().includes(q) &&
-                !n.type.toLowerCase().includes(q)
-            ) {
-                return false;
-            }
-            return true;
-        });
-    });
+    const filteredNotifications = $derived(
+        filterNotifications(notificationStore.notifications, activeFilter, searchQuery)
+    );
 
-    const filterTabs = $derived<Array<{ id: FilterTab; label: string; count?: number }>>([
+    const filterTabs = $derived<Array<{ id: NotificationFilterTab; label: string; count?: number }>>([
         { id: "all", label: "All", count: notificationStore.notifications.length },
         { id: "unread", label: "Unread", count: notificationStore.unreadCount },
         { id: "movies", label: "Movies" },

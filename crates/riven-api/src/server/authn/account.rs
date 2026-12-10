@@ -338,6 +338,54 @@ async fn require_admin(state: &ApiState, headers: &HeaderMap) -> ApiResult<user:
     Ok(require_admin_with_session(state, headers).await?.0)
 }
 
+fn enrich_user_json(
+    u: user::Model,
+    active_sessions: i64,
+    providers: Vec<String>,
+    passkey_count: i64,
+) -> serde_json::Value {
+    json!({
+        "id": u.id,
+        "name": u.name,
+        "email": u.email,
+        "email_verified": u.email_verified,
+        "image": u.image,
+        "username": u.username,
+        "display_username": u.display_username,
+        "role": u.role,
+        "created_at": u.created_at,
+        "updated_at": u.updated_at,
+        "active_sessions": active_sessions,
+        "providers": providers,
+        "passkey_count": passkey_count,
+    })
+}
+
+fn validate_role_name(raw: &str) -> ApiResult<&'static str> {
+    match raw {
+        "admin" => Ok("admin"),
+        "manager" => Ok("manager"),
+        "user" => Ok("user"),
+        other => Err(ApiError::bad_request(format!("Unknown role: {other}"))),
+    }
+}
+
+fn ensure_admin_update_has_fields(body: &AdminUpdateUser) -> ApiResult<()> {
+    if body.username.is_none() && body.email.is_none() {
+        return Err(ApiError::bad_request("No fields to update"));
+    }
+    Ok(())
+}
+
+fn ensure_not_self_password_reset(caller_id: &str, target_id: &str) -> ApiResult<()> {
+    if target_id == caller_id {
+        return Err(ApiError::bad_request(
+            "Use your Profile page to change your own password",
+        ));
+    }
+    Ok(())
+}
+
 #[derive(Deserialize)]
 pub(super) struct ListUsersQuery {
     limit: Option<u64>,
@@ -428,21 +476,7 @@ pub(super) async fn list_users(
                 .map(|s| s.into_iter().collect())
                 .unwrap_or_default();
             let passkey_count = passkey_counts.get(&u.id).copied().unwrap_or(0);
-            json!({
-                "id": u.id,
-                "name": u.name,
-                "email": u.email,
-                "email_verified": u.email_verified,
-                "image": u.image,
-                "username": u.username,
-                "display_username": u.display_username,
-                "role": u.role,
-                "created_at": u.created_at,
-                "updated_at": u.updated_at,
-                "active_sessions": active_sessions,
-                "providers": providers,
-                "passkey_count": passkey_count,
-            })
+            enrich_user_json(u, active_sessions, providers, passkey_count)
         })
         .collect();
 
@@ -463,10 +497,7 @@ pub(super) async fn create_user(
     Json(body): Json<CreateUser>,
 ) -> ApiResult<Json<serde_json::Value>> {
     let _ = require_admin(&state, &headers).await?;
-    let role = match body.role.as_deref().unwrap_or("user") {
-        role @ ("admin" | "manager" | "user") => role,
-        other => return Err(ApiError::bad_request(format!("Unknown role: {other}"))),
-    };
+    let role = validate_role_name(body.role.as_deref().unwrap_or("user"))?;
     let user = create_user_with_password(
         &state.auth,
         &state.auth.db,
@@ -493,10 +524,7 @@ pub(super) async fn update_user_role(
     let caller = require_admin(&state, &headers).await?;
     let db = &state.auth.db;
 
-    let role = match body.role.as_str() {
-        role @ ("admin" | "manager" | "user") => role,
-        other => return Err(ApiError::bad_request(format!("Unknown role: {other}"))),
-    };
+    let role = validate_role_name(body.role.as_str())?;
 
     if body.user_id == caller.id {
         return Err(ApiError::bad_request("Cannot change your own role"));
@@ -599,9 +627,7 @@ pub(super) async fn admin_update_user(
     Json(body): Json<AdminUpdateUser>,
 ) -> ApiResult<Json<serde_json::Value>> {
     let caller = require_admin(&state, &headers).await?;
-    if body.username.is_none() && body.email.is_none() {
-        return Err(ApiError::bad_request("No fields to update"));
-    }
+    ensure_admin_update_has_fields(&body)?;
 
     let db = &state.auth.db;
     let target = user::Entity::find_by_id(&body.user_id)
@@ -665,11 +691,7 @@ pub(super) async fn admin_set_user_password(
     Json(body): Json<AdminSetUserPassword>,
 ) -> ApiResult<Json<serde_json::Value>> {
     let caller = require_admin(&state, &headers).await?;
-    if body.user_id == caller.id {
-        return Err(ApiError::bad_request(
-            "Use your Profile page to change your own password",
-        ));
-    }
+    ensure_not_self_password_reset(&caller.id, &body.user_id)?;
     validate_password(&body.new_password)?;
 
     let auth = &state.auth;
@@ -749,4 +771,108 @@ pub(super) async fn admin_revoke_user_sessions(
         "user sessions revoked by admin"
     );
     Ok(Json(json!({ "success": true, "revoked": revoked })))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_user() -> user::Model {
+        let now = Utc::now();
+        user::Model {
+            id: "user-1".to_string(),
+            name: Some("kris".to_string()),
+            email: Some("kris@example.com".to_string()),
+            email_verified: true,
+            image: None,
+            username: Some("kris".to_string()),
+            display_username: Some("Kris".to_string()),
+            role: Some("admin".to_string()),
+            created_at: now,
+            updated_at: now,
+        }
+    }
+
+    #[test]
+    fn enrich_user_json_includes_counts_and_excludes_secrets() {
+        let payload = enrich_user_json(
+            sample_user(),
+            2,
+            vec!["credential".to_string(), "pocket-id".to_string()],
+            1,
+        );
+        let obj = payload.as_object().expect("enriched user is a JSON object");
+
+        assert_eq!(obj["id"], "user-1");
+        assert_eq!(obj["display_username"], "Kris");
+        assert_eq!(obj["role"], "admin");
+        assert_eq!(obj["active_sessions"], 2);
+        assert_eq!(obj["providers"], json!(["credential", "pocket-id"]));
+        assert_eq!(obj["passkey_count"], 1);
+
+        // Security invariant: never expose password hashes or OAuth tokens.
+        for forbidden in [
+            "password",
+            "password_hash",
+            "access_token",
+            "refresh_token",
+            "id_token",
+        ] {
+            assert!(
+                !obj.contains_key(forbidden),
+                "enriched user JSON must not contain {forbidden}"
+            );
+        }
+    }
+
+    #[test]
+    fn validate_role_name_accepts_known_roles_and_rejects_others() {
+        assert_eq!(validate_role_name("admin").ok(), Some("admin"));
+        assert_eq!(validate_role_name("manager").ok(), Some("manager"));
+        assert_eq!(validate_role_name("user").ok(), Some("user"));
+        assert!(validate_role_name("superadmin").is_err());
+        assert!(validate_role_name("").is_err());
+        assert!(validate_role_name("Admin").is_err());
+    }
+
+    #[test]
+    fn admin_update_user_rejects_empty_payload() {
+        let empty = AdminUpdateUser {
+            user_id: "user-2".to_string(),
+            username: None,
+            email: None,
+        };
+        assert!(ensure_admin_update_has_fields(&empty).is_err());
+
+        let with_username = AdminUpdateUser {
+            user_id: "user-2".to_string(),
+            username: Some("alice".to_string()),
+            email: None,
+        };
+        assert!(ensure_admin_update_has_fields(&with_username).is_ok());
+    }
+
+    #[test]
+    fn admin_set_user_password_blocks_self_reset() {
+        assert!(ensure_not_self_password_reset("admin-1", "admin-1").is_err());
+        assert!(ensure_not_self_password_reset("admin-1", "user-2").is_ok());
+    }
+
+    #[test]
+    fn admin_password_and_identity_validation_rejects_invalid_inputs() {
+        assert!(validate_password("short").is_err());
+        assert!(validate_password("long-enough-pw").is_ok());
+
+        assert_eq!(
+            normalize_username("  Alice_1 ").ok().as_deref(),
+            Some("alice_1")
+        );
+        assert!(normalize_username("  ").is_err());
+
+        assert_eq!(
+            normalize_email("  Alice@Example.COM ").ok().as_deref(),
+            Some("alice@example.com")
+        );
+        assert!(normalize_email("not-an-email").is_err());
+    }
 }
