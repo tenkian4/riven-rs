@@ -27,9 +27,20 @@
         label?: string;
         size?: ButtonSize;
         class?: string;
+        open?: boolean;
+        hideTrigger?: boolean;
     }
 
-    let { itemId, title, itemState, label, size = "sm", class: className = "" }: Props = $props();
+    let {
+        itemId,
+        title,
+        itemState,
+        label,
+        size = "sm",
+        class: className = "",
+        open = $bindable(false),
+        hideTrigger = false
+    }: Props = $props();
 
     const QUERY = `
         query Diagnosis($id: Int!) {
@@ -56,7 +67,6 @@
         }
     `;
 
-    let open = $state(false);
     let loading = $state(false);
     let error = $state<string | null>(null);
     let result = $state<Diagnosis | null>(null);
@@ -100,19 +110,21 @@
 </script>
 
 {#if visible}
-    <Hint label="Explain why {title ?? 'this item'} hasn't downloaded, and what to try">
-        <Button
-            {size}
-            variant="secondary"
-            aria-label="Why hasn't {title ?? 'this item'} downloaded?"
-            onclick={() => (open = true)}
-            class="border-border text-muted-foreground hover:bg-muted hover:text-foreground border bg-transparent {label
-                ? 'px-4'
-                : 'px-2'} {className}">
-            <Stethoscope class="h-3.5 w-3.5 {label ? 'mr-1.5' : ''}" />
-            {label ?? ""}
-        </Button>
-    </Hint>
+    {#if !hideTrigger}
+        <Hint label="Explain why {title ?? 'this item'} hasn't downloaded, and what to try">
+            <Button
+                {size}
+                variant="secondary"
+                aria-label="Why hasn't {title ?? 'this item'} downloaded?"
+                onclick={() => (open = true)}
+                class="border-border text-muted-foreground hover:bg-muted hover:text-foreground border bg-transparent {label
+                    ? 'px-4'
+                    : 'px-2'} {className}">
+                <Stethoscope class="h-3.5 w-3.5 {label ? 'mr-1.5' : ''}" />
+                {label ?? ""}
+            </Button>
+        </Hint>
+    {/if}
 
     <Dialog.Root bind:open>
         <Dialog.Content class="sm:max-w-lg">

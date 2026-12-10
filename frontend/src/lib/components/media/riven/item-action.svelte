@@ -42,6 +42,10 @@
         class?: string;
         /** Called after a successful reset/retry. */
         onSuccess?: () => void | Promise<void>;
+        /** Programmatic open state (used when triggered from a dropdown menu). */
+        open?: boolean;
+        /** Omit the inline trigger button when triggered externally. */
+        hideTrigger?: boolean;
         children?: Snippet;
     }
 
@@ -53,6 +57,8 @@
         variant = "ghost",
         size = "sm",
         onSuccess,
+        open = $bindable(false),
+        hideTrigger = false,
         children,
         ...restProps
     }: Props = $props();
@@ -80,7 +86,6 @@
             `You will be notified when it's ${presentation.done}.`
     );
 
-    let open = $state(false);
     let loading = $state(false);
 
     async function run(): Promise<void> {
@@ -144,17 +149,19 @@
 
 {#if can(page.data.permissions, CAPABILITY[kind])}
     <AlertDialog.Root bind:open>
-        <AlertDialog.Trigger>
-            {#snippet child({ props })}
-                <Button {variant} {size} {...restProps} {...props}>
-                    {#if children}
-                        {@render children()}
-                    {:else}
-                        {presentation.label}
-                    {/if}
-                </Button>
-            {/snippet}
-        </AlertDialog.Trigger>
+        {#if !hideTrigger}
+            <AlertDialog.Trigger>
+                {#snippet child({ props })}
+                    <Button {variant} {size} {...restProps} {...props}>
+                        {#if children}
+                            {@render children()}
+                        {:else}
+                            {presentation.label}
+                        {/if}
+                    </Button>
+                {/snippet}
+            </AlertDialog.Trigger>
+        {/if}
         <AlertDialog.Content class="border-border bg-popover/95 text-popover-foreground border backdrop-blur-2xl">
             <AlertDialog.Header>
                 <AlertDialog.Title>

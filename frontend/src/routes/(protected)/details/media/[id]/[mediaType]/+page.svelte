@@ -1,6 +1,6 @@
 <script lang="ts">
     import { page } from "$app/state";
-    import { pushState, replaceState } from "$app/navigation";
+    import { goto, pushState, replaceState } from "$app/navigation";
     import type { PageProps } from "./$types";
     import type { MediaDetails, TmdbListItem } from "#lib/gql/schema.js";
     import { formatBytes } from "#lib/helpers.js";
@@ -11,8 +11,8 @@
     import { Badge } from "#lib/components/ui/badge/index.js";
     import { Button } from "#lib/components/ui/button/index.js";
     import { can } from "#lib/permissions.js";
-    import Hint from "#lib/components/hint.svelte";
     import * as Dialog from "#lib/components/ui/dialog/index.js";
+    import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
     import Play from "@lucide/svelte/icons/play";
     import FileJson from "@lucide/svelte/icons/file-json";
     import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
@@ -22,6 +22,10 @@
     import Pause from "@lucide/svelte/icons/pause";
     import Download from "@lucide/svelte/icons/download";
     import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+    import SlidersHorizontal from "@lucide/svelte/icons/sliders-horizontal";
+    import Stethoscope from "@lucide/svelte/icons/stethoscope";
+    import Ban from "@lucide/svelte/icons/ban";
+    import ChevronDown from "@lucide/svelte/icons/chevron-down";
     import { cn } from "#lib/utils.js";
     import PortraitCard from "#lib/components/media/portrait-card.svelte";
     import ListItem from "#lib/components/list-item.svelte";
@@ -731,6 +735,34 @@
             }
         );
     });
+    let resetActionOpen = $state(false);
+    let retryActionOpen = $state(false);
+    let pauseActionOpen = $state(false);
+    let deleteActionOpen = $state(false);
+    let diagnosisOpen = $state(false);
+
+    const canResetItem = $derived(can(page.data.permissions, "RESET_ITEMS"));
+    const canRetryItem = $derived(can(page.data.permissions, "RETRY_ITEMS"));
+    const canPauseItem = $derived(can(page.data.permissions, "PAUSE_ITEMS"));
+    const canDeleteItem = $derived(can(page.data.permissions, "DELETE_ITEMS"));
+    const canManageItem = $derived(
+        canResetItem ||
+            canRetryItem ||
+            canDeleteItem ||
+            (canPauseItem && riven?.state !== "Completed")
+    );
+    const hasNonDeleteManageActions = $derived(
+        canResetItem || canRetryItem || (canPauseItem && riven?.state !== "Completed")
+    );
+    const canDiagnoseItem = $derived(
+        riven?.id != null && canRetryItem && riven.state?.toLowerCase() !== "completed"
+    );
+    const itemBlacklistHref = $derived.by(() => {
+        if (riven?.id == null) return "";
+        const params = new URLSearchParams({ item: String(riven.id) });
+        if (data.mediaDetails?.details.title) params.set("title", data.mediaDetails.details.title);
+        return `${resolve("/(protected)/blacklist")}?${params}`;
+    });
 </script>
 
 
@@ -946,39 +978,6 @@
                                         Play Now
                                     </Button>
                                 {/if}
-                                <ItemAction
-                                    kind="reset"
-                                    size="default"
-                                    variant="secondary"
-                                    class="border-border text-muted-foreground hover:bg-muted hover:text-foreground border bg-transparent px-4"
-                                    title={data.mediaDetails?.details.title}
-                                    ids={rivenId ? [rivenId.toString()] : []}
-                                    onSuccess={hydrateInitialState}>
-                                    <RotateCcw class="mr-1.5 h-4 w-4" />
-                                    Reset
-                                </ItemAction>
-                                <ItemAction
-                                    kind="retry"
-                                    size="default"
-                                    variant="secondary"
-                                    class="border-border text-muted-foreground hover:bg-muted hover:text-foreground border bg-transparent px-4"
-                                    title={data.mediaDetails?.details.title}
-                                    ids={rivenId ? [rivenId.toString()] : []}
-                                    onSuccess={hydrateInitialState}>
-                                    <RefreshCw class="mr-1.5 h-4 w-4" />
-                                    Retry
-                                </ItemAction>
-                                <Diagnosis
-                                    size="default"
-                                    itemId={riven?.id}
-                                    itemState={riven?.state}
-                                    title={data.mediaDetails?.details.title}
-                                    label="Diagnosis" />
-                                <BlacklistLink
-                                    size="default"
-                                    itemId={riven?.id}
-                                    title={data.mediaDetails?.details.title}
-                                    label="Blacklist" />
 
                                 {#if data.mediaDetails?.type === "tv"}
                                     <ItemRequest
@@ -997,23 +996,6 @@
                                     </ItemRequest>
                                 {/if}
 
-                                {#if rivenId && can(page.data.permissions, "RETRY_ITEMS")}
-                                    <Hint label="Fetch the latest seasons and episodes now, instead of waiting for the scheduled refresh">
-                                        <Button
-                                            size="default"
-                                            variant="secondary"
-                                            disabled={refreshingMetadata}
-                                            onclick={refreshMetadata}
-                                            class="border-border text-muted-foreground hover:bg-muted hover:text-foreground border bg-transparent px-4">
-                                            <RefreshCw
-                                                class="mr-1.5 h-4 w-4 {refreshingMetadata
-                                                    ? 'animate-spin'
-                                                    : ''}" />
-                                            Refresh metadata
-                                        </Button>
-                                    </Hint>
-                                {/if}
-
                                 <ItemManualScrape
                                     size="default"
                                     variant="secondary"
@@ -1027,33 +1009,147 @@
                                     Manual Scrape
                                 </ItemManualScrape>
 
-                                {#if riven.state !== "Completed"}
-                                    <ItemAction
-                                        kind="pause"
-                                        size="default"
-                                        variant="secondary"
-                                        class="border-border text-muted-foreground hover:bg-muted hover:text-foreground border bg-transparent px-4"
-                                        title={data.mediaDetails?.details.title}
-                                        isPaused={riven.state === "Paused"}
-                                        ids={rivenId ? [rivenId.toString()] : []}>
-                                        {#if riven.state === "Paused"}
-                                            <Play class="mr-1.5 h-4 w-4" /> Resume
-                                        {:else}
-                                            <Pause class="mr-1.5 h-4 w-4" /> Pause
-                                        {/if}
-                                    </ItemAction>
+                                {#if canManageItem}
+                                    <DropdownMenu.Root>
+                                        <DropdownMenu.Trigger>
+                                            {#snippet child({ props })}
+                                                <Button
+                                                    size="default"
+                                                    variant="secondary"
+                                                    class="border-border text-muted-foreground hover:bg-muted hover:text-foreground border bg-transparent px-4"
+                                                    {...props}>
+                                                    <SlidersHorizontal class="mr-1.5 h-4 w-4" />
+                                                    Manage
+                                                    <ChevronDown class="ml-1.5 h-3.5 w-3.5 opacity-70" />
+                                                </Button>
+                                            {/snippet}
+                                        </DropdownMenu.Trigger>
+                                        <DropdownMenu.Content align="start" class="w-48">
+                                            {#if canRetryItem}
+                                                <DropdownMenu.Item
+                                                    onclick={() => (retryActionOpen = true)}>
+                                                    <RefreshCw class="mr-2 h-4 w-4" />
+                                                    Retry
+                                                </DropdownMenu.Item>
+                                            {/if}
+                                            {#if canPauseItem && riven.state !== "Completed"}
+                                                <DropdownMenu.Item
+                                                    onclick={() => (pauseActionOpen = true)}>
+                                                    {#if riven.state === "Paused"}
+                                                        <Play class="mr-2 h-4 w-4" />
+                                                        Resume
+                                                    {:else}
+                                                        <Pause class="mr-2 h-4 w-4" />
+                                                        Pause
+                                                    {/if}
+                                                </DropdownMenu.Item>
+                                            {/if}
+                                            {#if rivenId && canRetryItem}
+                                                <DropdownMenu.Item
+                                                    disabled={refreshingMetadata}
+                                                    onclick={refreshMetadata}>
+                                                    <RefreshCw
+                                                        class="mr-2 h-4 w-4 {refreshingMetadata
+                                                            ? 'animate-spin'
+                                                            : ''}" />
+                                                    Refresh metadata
+                                                </DropdownMenu.Item>
+                                            {/if}
+                                            {#if canResetItem}
+                                                <DropdownMenu.Item
+                                                    onclick={() => (resetActionOpen = true)}>
+                                                    <RotateCcw class="mr-2 h-4 w-4" />
+                                                    Reset
+                                                </DropdownMenu.Item>
+                                            {/if}
+                                            {#if canDeleteItem}
+                                                {#if hasNonDeleteManageActions}
+                                                    <DropdownMenu.Separator />
+                                                {/if}
+                                                <DropdownMenu.Item
+                                                    variant="destructive"
+                                                    onclick={() => (deleteActionOpen = true)}>
+                                                    <Trash2 class="mr-2 h-4 w-4" />
+                                                    Delete
+                                                </DropdownMenu.Item>
+                                            {/if}
+                                        </DropdownMenu.Content>
+                                    </DropdownMenu.Root>
                                 {/if}
 
+                                <DropdownMenu.Root>
+                                    <DropdownMenu.Trigger>
+                                        {#snippet child({ props })}
+                                            <Button
+                                                size="default"
+                                                variant="secondary"
+                                                class="border-border text-muted-foreground hover:bg-muted hover:text-foreground border bg-transparent px-4"
+                                                {...props}>
+                                                <Stethoscope class="mr-1.5 h-4 w-4" />
+                                                Inspect
+                                                <ChevronDown class="ml-1.5 h-3.5 w-3.5 opacity-70" />
+                                            </Button>
+                                        {/snippet}
+                                    </DropdownMenu.Trigger>
+                                    <DropdownMenu.Content align="start" class="w-44">
+                                        {#if canDiagnoseItem}
+                                            <DropdownMenu.Item
+                                                onclick={() => (diagnosisOpen = true)}>
+                                                <Stethoscope class="mr-2 h-4 w-4" />
+                                                Diagnosis
+                                            </DropdownMenu.Item>
+                                        {/if}
+                                        {#if canDeleteItem}
+                                            <DropdownMenu.Item
+                                                onclick={() => goto(itemBlacklistHref)}>
+                                                <Ban class="mr-2 h-4 w-4" />
+                                                Blacklist
+                                            </DropdownMenu.Item>
+                                        {/if}
+                                        <DropdownMenu.Item
+                                            onclick={() => {
+                                                rawDataOpen = true;
+                                                void fetchRawRivenData();
+                                            }}>
+                                            <FileJson class="mr-2 h-4 w-4" />
+                                            Raw Data
+                                        </DropdownMenu.Item>
+                                    </DropdownMenu.Content>
+                                </DropdownMenu.Root>
+
+                                <ItemAction
+                                    kind="reset"
+                                    hideTrigger
+                                    bind:open={resetActionOpen}
+                                    title={data.mediaDetails?.details.title}
+                                    ids={rivenId ? [rivenId.toString()] : []}
+                                    onSuccess={hydrateInitialState} />
+                                <ItemAction
+                                    kind="retry"
+                                    hideTrigger
+                                    bind:open={retryActionOpen}
+                                    title={data.mediaDetails?.details.title}
+                                    ids={rivenId ? [rivenId.toString()] : []}
+                                    onSuccess={hydrateInitialState} />
+                                <ItemAction
+                                    kind="pause"
+                                    hideTrigger
+                                    bind:open={pauseActionOpen}
+                                    title={data.mediaDetails?.details.title}
+                                    isPaused={riven.state === "Paused"}
+                                    ids={rivenId ? [rivenId.toString()] : []} />
                                 <ItemAction
                                     kind="delete"
-                                    size="default"
-                                    variant="secondary"
-                                    class="border-destructive/50 text-destructive hover:bg-destructive/10 hover:text-destructive hover:border-destructive border bg-transparent px-4"
+                                    hideTrigger
+                                    bind:open={deleteActionOpen}
                                     title={data.mediaDetails?.details.title}
-                                    ids={rivenId ? [rivenId.toString()] : []}>
-                                    <Trash2 class="mr-1.5 h-4 w-4" />
-                                    Delete
-                                </ItemAction>
+                                    ids={rivenId ? [rivenId.toString()] : []} />
+                                <Diagnosis
+                                    hideTrigger
+                                    bind:open={diagnosisOpen}
+                                    itemId={riven?.id}
+                                    itemState={riven?.state}
+                                    title={data.mediaDetails?.details.title} />
 
                                 <Dialog.Root
                                     bind:open={
@@ -1063,18 +1159,6 @@
                                             if (open) void fetchRawRivenData();
                                         }
                                     }>
-                                    <Dialog.Trigger>
-                                        {#snippet child({ props })}
-                                            <Button
-                                                variant="secondary"
-                                                size="default"
-                                                class="border-border text-muted-foreground hover:bg-muted hover:text-foreground border bg-transparent px-4"
-                                                {...props}>
-                                                <FileJson class="mr-1.5 h-4 w-4" />
-                                                Raw Data
-                                            </Button>
-                                        {/snippet}
-                                    </Dialog.Trigger>
                                     <Dialog.Content
                                         class="border-border bg-background w-full max-w-4xl">
                                         <Dialog.Header>
