@@ -2,14 +2,12 @@
 
 /** Ordered categorical palette for multi-series charts (providers, content types, NNTP hosts). */
 export const VIZ_SERIES = [
-	"var(--viz-1)",
-	"var(--viz-2)",
-	"var(--viz-3)",
-	"var(--viz-4)",
 	"var(--chart-1)",
 	"var(--chart-2)",
 	"var(--chart-3)",
-	"var(--viz-other)"
+	"var(--chart-4)",
+	"var(--chart-5)",
+	"var(--muted-foreground)"
 ] as const;
 
 export const vizColor = (index: number): string => VIZ_SERIES[index % VIZ_SERIES.length];

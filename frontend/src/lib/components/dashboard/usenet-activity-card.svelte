@@ -178,7 +178,7 @@
                         <div
                             class="bg-muted mt-1.5 h-2 w-full overflow-hidden rounded-full">
                             <div
-                                class="h-full rounded-full bg-sky-500/70"
+                                class="bg-primary h-full rounded-full"
                                 style="width: {cache.fill}%">
                             </div>
                         </div>
