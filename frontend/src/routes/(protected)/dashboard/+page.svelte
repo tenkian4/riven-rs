@@ -17,7 +17,6 @@
     import UsenetActivityCard from "#lib/components/dashboard/usenet-activity-card.svelte";
     import UsenetHealthCard from "#lib/components/dashboard/usenet-health-card.svelte";
     import IndexerStatsCard from "#lib/components/dashboard/indexer-stats-card.svelte";
-    import NeedsAttentionCard from "#lib/components/dashboard/needs-attention-card.svelte";
     import DownloadsPerDayCard from "#lib/components/dashboard/downloads-per-day-card.svelte";
     import StorageCard from "#lib/components/dashboard/storage-card.svelte";
     import QualityCard from "#lib/components/dashboard/quality-card.svelte";
@@ -221,11 +220,8 @@
         {/each}
     </section>
 
-    {@render groupHeading("Live & Attention")}
+    {@render groupHeading("Live")}
     <WatchingNowCard sessions={activePlaybackSessions} />
-    {#if canSeeInsights}
-        <NeedsAttentionCard attention={insights?.needsAttention} />
-    {/if}
 
     {@render groupHeading("Downloads & Pipeline")}
     {#if canSeeInsights}
