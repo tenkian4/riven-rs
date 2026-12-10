@@ -5,6 +5,7 @@
     import { Label } from "#lib/components/ui/label/index.js";
     import { toast } from "svelte-sonner";
     import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+    import Mail from "@lucide/svelte/icons/mail";
     import { refreshAll } from "$app/navigation";
     import { authClient } from "#lib/auth-client.js";
     import FormBase from "./form-base.svelte";
@@ -40,7 +41,8 @@
 
 <FormBase
     title="Change Email"
-    description="Manage your email address associated with your account.">
+    description="Manage your email address associated with your account."
+    icon={Mail}>
     {#snippet content()}
         <form id="email-change-form" novalidate {onsubmit} class="space-y-4">
             <div class="space-y-2">

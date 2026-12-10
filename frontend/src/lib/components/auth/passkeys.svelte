@@ -11,6 +11,7 @@
     import { browserSupportsPasskeys, PasskeyCancelledError } from "#lib/passkeys.js";
     import { Button } from "#lib/components/ui/button/index.js";
     import { Input } from "#lib/components/ui/input/index.js";
+    import * as Card from "#lib/components/ui/card/index.js";
 
     const logger = createScopedLogger("passkeys");
 
@@ -101,16 +102,23 @@
     }
 </script>
 
-<section
-    class="border-border/60 grid gap-6 border-b py-6 md:grid-cols-[12rem_minmax(0,1fr)] md:gap-10">
-    <div>
-        <h2 class="text-base font-semibold">Passkeys</h2>
-        <p class="text-muted-foreground mt-1 text-sm">
-            Sign in with your device instead of a password. Passkeys are bound to the hostname you
-            registered them on.
-        </p>
-    </div>
-    <div class="space-y-4">
+<Card.Root class="border-border/80 bg-card/80 flex flex-col gap-5 py-5">
+    <Card.Header class="px-5">
+        <div class="flex items-start gap-3">
+            <div
+                class="bg-primary/10 text-primary flex size-9 shrink-0 items-center justify-center rounded-lg">
+                <Fingerprint class="size-4" />
+            </div>
+            <div class="min-w-0">
+                <Card.Title class="text-base font-semibold">Passkeys</Card.Title>
+                <Card.Description class="mt-0.5 text-sm">
+                    Sign in with your device instead of a password. Bound to this hostname.
+                </Card.Description>
+            </div>
+        </div>
+    </Card.Header>
+
+    <Card.Content class="space-y-4 px-5">
         {#if !supported}
             <p class="text-muted-foreground text-sm">This browser does not support passkeys.</p>
         {:else}
@@ -119,11 +127,10 @@
             {:else if passkeys.length === 0}
                 <p class="text-muted-foreground text-sm">No passkeys registered yet.</p>
             {:else}
-                <ul class="border-border/60 border-t">
+                <ul class="divide-border/60 divide-y">
                     {#each passkeys as passkey (passkey.id)}
-                        <li
-                            class="border-border/60 flex items-center justify-between gap-3 border-b py-3">
-                            <Fingerprint class="text-muted-foreground size-5 shrink-0" />
+                        <li class="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
+                            <Fingerprint class="text-muted-foreground size-4 shrink-0" />
                             <div class="min-w-0 flex-1">
                                 {#if editingId === passkey.id}
                                     <Input
@@ -140,7 +147,7 @@
                                     </p>
                                 {/if}
                             </div>
-                            <div class="flex shrink-0 items-center gap-2">
+                            <div class="flex shrink-0 items-center gap-1.5">
                                 {#if editingId === passkey.id}
                                     <Button
                                         size="icon"
@@ -187,5 +194,5 @@
                 {registering ? "Waiting for your device…" : "Add a passkey"}
             </Button>
         {/if}
-    </div>
-</section>
+    </Card.Content>
+</Card.Root>

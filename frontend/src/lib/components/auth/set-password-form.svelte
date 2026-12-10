@@ -8,6 +8,7 @@
     import EyeOff from "@lucide/svelte/icons/eye-off";
     import { toast } from "svelte-sonner";
     import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+    import KeyRound from "@lucide/svelte/icons/key-round";
     import { authClient } from "#lib/auth-client.js";
     import FormBase from "./form-base.svelte";
     import { validateForm } from "./validate";
@@ -73,7 +74,8 @@
 
 <FormBase
     title="Set Password"
-    description="This account signs in without a password. Set one to sign in with your username, and to confirm deleting the account. Your other sessions will be signed out.">
+    description="This account signs in without a password. Set one to sign in with your username, and to confirm deleting the account. Your other sessions will be signed out."
+    icon={KeyRound}>
     {#snippet content()}
         <form id="set-password-form" novalidate {onsubmit} class="space-y-4">
             {@render passwordFormField("newPassword", "New Password")}

@@ -5,6 +5,7 @@
     import { Label } from "#lib/components/ui/label/index.js";
     import { toast } from "svelte-sonner";
     import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+    import User from "@lucide/svelte/icons/user";
     import { refreshAll } from "$app/navigation";
     import { authClient } from "#lib/auth-client.js";
     import FormBase from "./form-base.svelte";
@@ -54,7 +55,7 @@
     </div>
 {/snippet}
 
-<FormBase title="Update Profile" description="Update your username and avatar.">
+<FormBase title="Update Profile" description="Update your username and avatar." icon={User}>
     {#snippet content()}
         <form id="update-user-form" novalidate {onsubmit} class="space-y-4">
             {@render field("newUsername", "Username", "Your new username")}

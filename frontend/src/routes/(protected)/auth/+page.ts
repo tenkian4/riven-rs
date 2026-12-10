@@ -1,5 +1,10 @@
 import type { PageLoad } from "./$types";
-import { authClient, type LinkedAccount } from "#lib/auth-client.js";
+import {
+	authClient,
+	type AuthSession,
+	type LinkedAccount,
+	type OidcProviderSummary,
+} from "#lib/auth-client.js";
 import { createScopedLogger } from "#lib/logger.js";
 
 const logger = createScopedLogger("profile-page");
@@ -11,11 +16,26 @@ const logger = createScopedLogger("profile-page");
 export const load: PageLoad = async ({ parent }) => {
 	const { user } = await parent();
 
-	const { data, error } = await authClient.listAccounts();
-	if (error) logger.error("failed to list linked accounts", error.message);
+	const [accountsRes, oidcRes, sessionsRes] = await Promise.all([
+		authClient.listAccounts(),
+		authClient.oidcProviders(),
+		authClient.listSessions(),
+	]);
+
+	if (accountsRes.error) {
+		logger.error("failed to list linked accounts", accountsRes.error.message);
+	}
+	if (oidcRes.error) {
+		logger.error("failed to list OIDC providers", oidcRes.error.message);
+	}
+	if (sessionsRes.error) {
+		logger.error("failed to list sessions", sessionsRes.error.message);
+	}
 
 	return {
 		user,
-		accounts: data ?? ([] as LinkedAccount[]),
+		accounts: accountsRes.data ?? ([] as LinkedAccount[]),
+		oidcProviders: oidcRes.data ?? ([] as OidcProviderSummary[]),
+		sessions: sessionsRes.data ?? ([] as AuthSession[]),
 	};
 };

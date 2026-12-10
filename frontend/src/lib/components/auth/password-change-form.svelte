@@ -9,6 +9,7 @@
     import { Switch } from "#lib/components/ui/switch/index.js";
     import { toast } from "svelte-sonner";
     import LoaderCircle from "@lucide/svelte/icons/loader-circle";
+    import KeyRound from "@lucide/svelte/icons/key-round";
     import { authClient } from "#lib/auth-client.js";
     import FormBase from "./form-base.svelte";
     import { validateForm } from "./validate";
@@ -84,7 +85,8 @@
 
 <FormBase
     title="Change Password"
-    description="Update your account password to keep your account secure.">
+    description="Update your account password to keep your account secure."
+    icon={KeyRound}>
     {#snippet content()}
         <form id="password-change-form" novalidate {onsubmit} class="space-y-4">
             {@render passwordFormField("oldPassword", "Current Password")}
