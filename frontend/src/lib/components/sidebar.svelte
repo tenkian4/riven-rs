@@ -20,7 +20,6 @@
     import Settings from "@lucide/svelte/icons/settings";
     import Search from "@lucide/svelte/icons/search";
     import Library from "@lucide/svelte/icons/library";
-    import User from "@lucide/svelte/icons/user";
     import Tooltip from "./tooltip.svelte";
     import ThemeSwitcher from "./theme-switcher.svelte";
     import { fly } from "svelte/transition";
@@ -41,7 +40,6 @@
         { href: "library", icon: Library, label: "Library" },
         { href: "explore", icon: Search, label: "Explore" },
         { href: "calendar", icon: CalendarDays, label: "Calendar" },
-        { href: "auth", icon: User, label: "Profile" },
         { href: "settings", icon: Settings, label: "Settings", adminOnly: true },
         { href: "queues", icon: Activity, label: "Queues", adminOnly: true },
         { href: "activity", icon: History, label: "Activity", capability: "RETRY_ITEMS" },
