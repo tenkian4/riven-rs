@@ -65,8 +65,7 @@
         </div>
     </div>
 
-    <div
-        class="relative z-10 mx-auto flex w-full max-w-[2400px] flex-col gap-6 px-6 pt-6 pb-24 md:px-12 md:pt-16 md:pb-12 lg:px-16">
+    <div class="relative z-10 mx-auto flex w-full max-w-[2400px] flex-col gap-6 pt-12 md:pt-0">
         <div class="flex flex-col">
             <h1
                 class="text-foreground text-3xl font-black tracking-tight drop-shadow-md sm:text-4xl lg:text-5xl">

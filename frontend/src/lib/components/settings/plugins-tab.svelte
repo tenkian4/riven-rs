@@ -71,37 +71,40 @@
 {#if sections.length === 0}
     <p class="text-muted-foreground text-sm">No plugins registered.</p>
 {:else}
-    <div class="flex gap-6">
-        <aside class="w-48 shrink-0 space-y-4">
+    <div class="flex flex-col gap-6 md:flex-row">
+        <aside class="w-full shrink-0 space-y-4 md:w-48">
             {#each grouped as group (group.title)}
                 <div class="space-y-1">
                     <p
                         class="text-muted-foreground px-3 pb-0.5 text-xs font-medium tracking-wide uppercase">
                         {group.title}
                     </p>
-                    {#each group.sections as section (section.id)}
-                        <button
-                            type="button"
-                            onclick={() => (selectedId = section.id)}
-                            class="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm transition-colors {selectedId ===
-                            section.id
-                                ? 'bg-accent text-accent-foreground'
-                                : 'hover:bg-muted'}">
-                            <span
-                                class="h-2 w-2 shrink-0 rounded-full {section.enabled
-                                    ? section.valid
-                                        ? 'bg-green-500'
-                                        : 'bg-amber-500'
-                                    : 'bg-zinc-500'}">
-                            </span>
-                            {section.title}
-                        </button>
-                    {/each}
+                    <div class="grid grid-cols-2 gap-1 sm:grid-cols-3 md:grid-cols-1">
+                        {#each group.sections as section (section.id)}
+                            <button
+                                type="button"
+                                onclick={() => (selectedId = section.id)}
+                                class="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-sm transition-colors {selected?.id ===
+                                section.id
+                                    ? 'bg-accent text-accent-foreground'
+                                    : 'hover:bg-muted'}">
+                                <span
+                                    class="h-2 w-2 shrink-0 rounded-full {section.enabled
+                                        ? section.valid
+                                            ? 'bg-green-500'
+                                            : 'bg-amber-500'
+                                        : 'bg-zinc-500'}">
+                                </span>
+                                <span class="truncate">{section.title}</span>
+                            </button>
+                        {/each}
+                    </div>
                 </div>
             {/each}
         </aside>
 
-        <Separator orientation="vertical" class="h-auto" />
+        <Separator class="md:hidden" />
+        <Separator orientation="vertical" class="hidden h-auto md:block" />
 
         <div class="min-w-0 flex-1">
             {#if selected}

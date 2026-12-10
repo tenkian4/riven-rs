@@ -5,6 +5,13 @@
     import { Button } from "#lib/components/ui/button/index.js";
     import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
 
+    interface Props {
+        side?: "top" | "right" | "bottom" | "left";
+        align?: "start" | "center" | "end";
+    }
+
+    let { side = "right", align = "end" }: Props = $props();
+
     const themes = {
         amberminimal: "Amber Minimal",
         amethysthaze: "Amethyst Haze",
@@ -33,11 +40,11 @@
         {/snippet}
     </DropdownMenu.Trigger>
     <DropdownMenu.Content
-        side="right"
-        align="end"
-        class="rounded-2xl border border-white/10 bg-zinc-950/95 shadow-2xl shadow-black/50 backdrop-blur-2xl">
+        {side}
+        {align}
+        class="max-h-72 overflow-y-auto rounded-2xl border border-white/10 bg-zinc-950/95 shadow-2xl shadow-black/50 backdrop-blur-2xl">
         <DropdownMenu.Group class="space-y-1 p-2">
-            <DropdownMenu.Label>La Pallete</DropdownMenu.Label>
+            <DropdownMenu.Label>Theme</DropdownMenu.Label>
             <DropdownMenu.Separator />
             {#each Object.entries(themes) as [key, name] (key)}
                 <DropdownMenu.Item

@@ -44,14 +44,14 @@
             }
         }}
         aria-label="Go back"
-        class="fixed top-4 left-4 z-[60] flex h-10 w-10 items-center justify-center rounded-full border border-white/5 bg-white/5 shadow-lg backdrop-blur-xl transition-all duration-300 hover:bg-white/10 active:scale-95 md:hidden">
+        class="fixed top-4 left-4 z-40 flex h-10 w-10 items-center justify-center rounded-full border border-white/5 bg-white/5 shadow-lg backdrop-blur-xl transition-all duration-300 hover:bg-white/10 active:scale-95 md:hidden">
         <ChevronLeft class="size-5 text-white/70" />
     </button>
 {/if}
 
 <div
     transition:fly={{ y: 20, duration: 400, easing: cubicOut }}
-    class="fixed right-0 bottom-6 left-0 z-[60] flex justify-center px-4 md:hidden">
+    class="fixed right-0 bottom-6 left-0 z-40 flex justify-center px-4 md:hidden">
     <!-- Unified Pill Container -->
     <div
         class="flex h-11 w-full max-w-md items-center gap-2 rounded-full border border-white/5 bg-white/5 p-1 pl-4 shadow-lg backdrop-blur-xl transition-all duration-300 focus-within:border-white/10 focus-within:bg-black/40 focus-within:ring-1 focus-within:ring-white/20 hover:bg-white/10">
@@ -81,6 +81,8 @@
             <Button
                 variant="ghost"
                 size="icon"
+                aria-label={sidebar.open ? "Close menu" : "Open menu"}
+                aria-expanded={sidebar.open}
                 class="flex h-9 w-9 items-center justify-center rounded-full text-white/50 transition-all hover:bg-white/10 hover:text-white"
                 onclick={() => (sidebar.open = !sidebar.open)}>
                 <div class="relative flex size-5 items-center justify-center">

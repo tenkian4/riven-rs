@@ -115,8 +115,8 @@
 {#if store.count > 0}
     <div
         transition:fly={{ y: 100, duration: 400, easing: cubicOut }}
-        class="fixed bottom-8 left-1/2 z-50 flex max-w-[calc(100vw-1rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-3xl border border-white/10 bg-zinc-900/80 p-2 pl-4 shadow-2xl backdrop-blur-xl">
-        <div class="mr-4 flex items-center gap-3">
+        class="fixed bottom-24 left-1/2 z-40 flex max-w-[calc(100vw-1rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-3xl border border-white/10 bg-zinc-900/80 p-2 shadow-2xl backdrop-blur-xl sm:pl-4 md:bottom-8">
+        <div class="flex items-center gap-3 sm:mr-4">
             <div
                 class="bg-primary/20 text-primary flex h-8 min-w-8 items-center justify-center rounded-xl px-2 text-sm font-bold">
                 {store.count.toLocaleString()}
@@ -125,7 +125,7 @@
             {@render extra?.()}
         </div>
 
-        <div class="mx-1 h-8 w-px bg-white/10"></div>
+        <div class="mx-1 hidden h-8 w-px bg-white/10 sm:block"></div>
 
         <div class="flex flex-wrap items-center gap-1">
             {#if canReset}

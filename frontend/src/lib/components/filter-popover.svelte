@@ -90,7 +90,7 @@
         {/snippet}
     </Popover.Trigger>
     <Popover.Content
-        class="bg-popover max-h-[80vh] w-96 overflow-y-auto rounded-2xl border-none shadow-2xl shadow-black/50"
+        class="bg-popover max-h-[80vh] w-96 max-w-[calc(100vw-2rem)] overflow-y-auto rounded-2xl border-none shadow-2xl shadow-black/50"
         align="end">
         <div class="flex flex-col gap-4">
             <div class="flex items-center justify-between">

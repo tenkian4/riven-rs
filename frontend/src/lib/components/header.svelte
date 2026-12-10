@@ -1,7 +1,4 @@
 <script lang="ts">
-    import Menu from "@lucide/svelte/icons/menu";
-    import { Button } from "#lib/components/ui/button/index.js";
-    import NotificationCenter from "#lib/components/notification-center.svelte";
     import { onMount } from "svelte";
     import Search from "@lucide/svelte/icons/search";
     import * as Kbd from "#lib/components/ui/kbd/index.js";
@@ -9,7 +6,6 @@
     import { goto, afterNavigate } from "$app/navigation";
     import { resolve } from "$app/paths";
     import { page } from "$app/state";
-    import { sidebar } from "#lib/stores/global.svelte.js";
     import { getSearchStore } from "#lib/services/search-store.svelte.js";
     import { parseSearchQuery } from "#lib/search-parser.js";
 
@@ -97,8 +93,8 @@
 </script>
 
 <header
-    class="pointer-events-none absolute top-0 left-0 z-50 hidden h-20 w-full items-center bg-linear-to-b from-black/50 to-transparent px-4 transition-all duration-500 md:flex md:px-16">
-    <div class="pointer-events-auto flex w-full items-center justify-between gap-6">
+    class="pointer-events-none absolute top-0 left-0 z-30 hidden h-20 w-full items-center bg-linear-to-b from-black/50 to-transparent px-4 transition-all duration-500 md:flex md:px-16">
+    <div class="pointer-events-auto flex w-full items-center justify-center">
         <div class="mx-auto w-full max-w-lg transition-all duration-300 focus-within:max-w-xl">
             <InputGroup.Root
                 class="h-11 w-full rounded-full border border-white/5 bg-white/5 shadow-lg backdrop-blur-xl transition-all duration-300 focus-within:border-white/10 focus-within:bg-black/40 focus-within:ring-1 focus-within:ring-white/20 hover:bg-white/10">
@@ -126,19 +122,6 @@
                         >{modifierKey}K</Kbd.Root>
                 </InputGroup.Addon>
             </InputGroup.Root>
-        </div>
-
-        <div class="flex items-center gap-2">
-            <div class="md:hidden">
-                <NotificationCenter class="bg-background/60 rounded-xl backdrop-blur-md" />
-            </div>
-
-            <Button
-                variant="ghost"
-                class="bg-background/60 size-10 rounded-xl backdrop-blur-md md:hidden"
-                onclick={() => (sidebar.open = !sidebar.open)}>
-                <Menu class="size-5" />
-            </Button>
         </div>
     </div>
 </header>

@@ -816,9 +816,9 @@
                         </div>
 
                         {#if streams.length}
-                            <div class="mb-4 flex gap-2">
+                            <div class="mb-4 flex flex-wrap gap-2">
                                 <Input
-                                    class="flex-1"
+                                    class="min-w-44 flex-1"
                                     bind:value={searchQuery}
                                     placeholder="Filter by title, release group, resolution..." />
                                 <DropdownMenu.Root>

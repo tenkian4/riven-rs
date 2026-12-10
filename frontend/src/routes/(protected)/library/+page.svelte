@@ -206,7 +206,7 @@
 <PageShell class="relative z-10 flex min-h-screen flex-col overflow-x-hidden bg-transparent">
     <div class="relative z-10 mx-auto flex w-full max-w-600 flex-col gap-8">
         <!-- Header Section -->
-        <header class="flex flex-col justify-between gap-6 pt-32 md:flex-row md:items-end md:pt-0">
+        <header class="flex flex-col justify-between gap-6 md:flex-row md:items-end">
             <div class="space-y-2">
                 <h1
                     class="font-serif text-5xl font-medium tracking-tight text-white/90 md:text-7xl">
@@ -236,7 +236,7 @@
                 bind:this={formElement}
                 class="flex flex-wrap items-center gap-2 rounded-2xl border border-white/5 bg-zinc-900/40 p-2 shadow-2xl backdrop-blur-md md:gap-3">
                 <!-- Search Input -->
-                <div class="group relative">
+                <div class="group relative min-w-0 flex-1 md:flex-initial">
                     <Search
                         class="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-zinc-500 transition-colors group-focus-within:text-white" />
                     <div class="w-full md:w-64">
@@ -322,7 +322,7 @@
             </div>
 
             <!-- Pagination -->
-            <div class="flex justify-center pt-12 pb-24">
+            <div class="flex justify-center pt-8">
                 <Pagination.Root
                     count={liveTotalItems}
                     perPage={liveLimit}

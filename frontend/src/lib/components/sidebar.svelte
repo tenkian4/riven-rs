@@ -63,17 +63,24 @@
         )
     );
 
+    function isNavActive(href: Path): boolean {
+        const target = resolve(href);
+        if (href === "") return page.url.pathname === target;
+        return page.url.pathname === target || page.url.pathname.startsWith(`${target}/`);
+    }
+
 </script>
 
 <aside
-    class="bg-background/40 top-0 left-0 z-50 hidden h-screen w-14 flex-col items-center border-r border-white/5 backdrop-blur-md md:flex">
-    <div class="flex h-18 w-full items-center justify-center">
+    class="bg-background/40 z-30 hidden h-screen w-14 flex-col items-center border-r border-white/5 backdrop-blur-md md:flex">
+    <div class="flex h-20 w-full items-center justify-center">
         <div class="text-primary flex items-center justify-center">
             <Mountain class="size-5" />
         </div>
     </div>
-    <nav class="mt-4 flex flex-col items-center gap-3.5" aria-label="Main Navigation">
+    <nav class="mt-2 flex flex-col items-center gap-3.5" aria-label="Main Navigation">
         {#each visibleNavItems as item (item.href)}
+            {@const active = isNavActive(item.href)}
             <Tooltip>
                 {#snippet trigger()}
                     <a
@@ -81,9 +88,9 @@
                         href={resolve(item.href)}
                         class={[
                             "hover:bg-accent/80 group relative flex h-10 w-10 items-center justify-center rounded-md transition-colors",
-                            page.url.pathname === resolve(item.href) && "bg-accent"
+                            active ? "bg-accent text-primary" : "text-muted-foreground hover:text-foreground"
                         ]}
-                        aria-current={page.url.pathname === resolve(item.href) ? "page" : undefined}>
+                        aria-current={active ? "page" : undefined}>
                         <item.icon class="size-5" />
                         <span class="sr-only">{item.label}</span>
                     </a>
@@ -165,7 +172,7 @@
     <!-- Pop-out Menu -->
     <div
         transition:fly={{ y: 10, duration: 200, easing: cubicOut }}
-        class="fixed right-4 bottom-24 z-50 flex w-72 origin-bottom-right flex-col overflow-hidden rounded-2xl border border-white/10 bg-zinc-950/80 shadow-2xl shadow-black/50 backdrop-blur-xl md:hidden">
+        class="fixed right-4 bottom-24 z-40 flex max-h-[calc(100vh-8rem)] w-72 max-w-[calc(100vw-2rem)] origin-bottom-right flex-col overflow-y-auto rounded-2xl border border-white/10 bg-zinc-950/80 shadow-2xl shadow-black/50 backdrop-blur-xl md:hidden">
         <div class="p-3">
             {#if user}
                 <div class="mb-4 flex items-center justify-between px-2">
@@ -187,7 +194,7 @@
                     </a>
 
                     <div class="flex items-center gap-1">
-                        <ThemeSwitcher />
+                        <ThemeSwitcher side="top" align="end" />
                         <Button
                             onclick={async () => {
                                 await authClient.signOut();
@@ -202,24 +209,33 @@
                     </div>
                 </div>
             {:else}
-                <div class="mb-4 flex items-center gap-3 px-2">
-                    <Avatar.Root class="size-8">
-                        <Avatar.Fallback class="bg-primary text-primary-foreground">
-                            {getInitials("Guest")}
-                        </Avatar.Fallback>
-                    </Avatar.Root>
-                    <p class="text-sm font-medium">Guest</p>
+                <div class="mb-4 flex items-center justify-between px-2">
+                    <a
+                        href={resolve("auth/login")}
+                        class="flex items-center gap-3"
+                        onclick={() => (sidebar.open = false)}>
+                        <Avatar.Root class="size-8">
+                            <Avatar.Fallback class="bg-primary text-primary-foreground text-xs">
+                                {getInitials("Guest")}
+                            </Avatar.Fallback>
+                        </Avatar.Root>
+                        <p class="text-sm font-medium">Sign in</p>
+                    </a>
+                    <ThemeSwitcher side="top" align="end" />
                 </div>
             {/if}
 
             <nav class="flex flex-col gap-1" aria-label="Mobile Navigation">
                 {#each visibleNavItems as item (item.href)}
+                    {@const active = isNavActive(item.href)}
                     <a
                         href={resolve(item.href)}
                         onclick={() => (sidebar.open = false)}
-                        class="hover:text-foreground flex w-full items-center gap-3 rounded-xl px-4 py-2.5 text-sm font-medium transition-colors hover:bg-white/10
-						{page.url.pathname === resolve(item.href) ? 'text-primary bg-white/10' : 'text-muted-foreground'}"
-                        aria-current={page.url.pathname === resolve(item.href) ? "page" : undefined}>
+                        class={[
+                            "hover:bg-accent/80 hover:text-foreground flex w-full items-center gap-3 rounded-xl px-4 py-2.5 text-sm font-medium transition-colors",
+                            active ? "bg-accent text-primary" : "text-muted-foreground"
+                        ]}
+                        aria-current={active ? "page" : undefined}>
                         <item.icon class="size-4" />
                         <span>{item.label}</span>
                     </a>

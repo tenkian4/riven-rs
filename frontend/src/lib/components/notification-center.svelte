@@ -133,6 +133,7 @@
             <Button
                 {variant}
                 size="icon"
+                aria-label="Notifications"
                 class={cn("h-10 w-10 cursor-pointer", className)}
                 {...props}>
                 {#if notificationStore.unreadCount > 0}
@@ -144,7 +145,7 @@
         {/snippet}
     </Popover.Trigger>
     <Popover.Content
-        class="w-96 rounded-2xl border border-white/10 bg-zinc-950/95 p-0 shadow-2xl shadow-black/50 backdrop-blur-2xl"
+        class="w-96 max-w-[calc(100vw-2rem)] rounded-2xl border border-white/10 bg-zinc-950/95 p-0 shadow-2xl shadow-black/50 backdrop-blur-2xl"
         {side}
         {align}
         {sideOffset}>
@@ -158,6 +159,7 @@
                                 <Button
                                     variant="ghost"
                                     size="icon"
+                                    aria-label="Mark all as read"
                                     class="text-muted-foreground hover:text-foreground h-7 w-7"
                                     onclick={handleMarkAllAsRead}>
                                     <CheckCheck class="size-3.5" />
@@ -174,6 +176,7 @@
                                 <Button
                                     variant="ghost"
                                     size="icon"
+                                    aria-label="Clear all notifications"
                                     class="text-muted-foreground hover:text-destructive h-7 w-7"
                                     onclick={handleClearAll}>
                                     <Trash2 class="size-3.5" />
@@ -189,6 +192,7 @@
                             <Button
                                 variant="ghost"
                                 size="icon"
+                                aria-label="Close notifications"
                                 class="text-muted-foreground hover:text-foreground h-7 w-7"
                                 onclick={handleClose}>
                                 <X class="size-3.5" />
@@ -251,6 +255,7 @@
                                             <Button
                                                 variant="ghost"
                                                 size="icon"
+                                                aria-label="Mark as read"
                                                 class="text-muted-foreground hover:text-primary size-6"
                                                 onclick={(event) => {
                                                     event.stopPropagation();
@@ -270,6 +275,7 @@
                                         <Button
                                             variant="ghost"
                                             size="icon"
+                                            aria-label="Remove notification"
                                             class="text-muted-foreground hover:text-destructive size-6"
                                             onclick={(event) => {
                                                 event.stopPropagation();

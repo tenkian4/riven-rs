@@ -285,7 +285,7 @@
         {/if}
 
         <div
-            class="bg-background/95 sticky top-4 z-10 rounded-lg border p-4 shadow-sm backdrop-blur">
+            class="bg-background/95 sticky top-4 z-10 rounded-lg border p-4 shadow-sm backdrop-blur md:top-20">
             <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div class="min-w-0">
                     <h2 class="truncate text-lg font-semibold">{activeProfileLabel}</h2>

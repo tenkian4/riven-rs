@@ -150,7 +150,7 @@
     </div>
 {/snippet}
 
-<PageShell class="h-full">
+<PageShell class="mt-0 h-full pt-6 md:mt-0 md:pt-22">
     {#if logStore.error && logStore.connectionStatus === "error" && logStore.reconnectAttempts >= logStore.maxReconnectAttempts}
         <div class="bg-destructive/10 border-destructive/20 rounded-lg border p-6">
             <h3 class="text-destructive mb-3 text-lg font-semibold">Connection Failed</h3>
