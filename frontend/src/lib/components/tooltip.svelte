@@ -16,8 +16,12 @@
 
 <Tooltip.Provider>
     <Tooltip.Root>
-        <Tooltip.Trigger class={className} {...restProps}>
-            {@render trigger()}
+        <Tooltip.Trigger {...restProps}>
+            {#snippet child({ props })}
+                <span class={className} {...props}>
+                    {@render trigger()}
+                </span>
+            {/snippet}
         </Tooltip.Trigger>
         <Tooltip.Content class="font-medium">
             {@render content()}

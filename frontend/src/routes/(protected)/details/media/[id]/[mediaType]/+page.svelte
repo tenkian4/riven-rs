@@ -1242,9 +1242,28 @@
                     <section
                         class="mt-8 md:mt-12"
                         in:fly|global={{ y: 20, duration: 400, delay: 500, easing: cubicOut }}>
-                        <div class="mb-4 flex items-center justify-between gap-3">
+                        <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
                             <div class="[&>div]:mb-0">{@render sectionHeading("Episodes")}</div>
                             <div class="flex flex-wrap items-center justify-end gap-2">
+                                {#if !selectedRivenSeason?.id && selectedSeason != null && !rivenPending}
+                                    <ItemRequest
+                                        size="sm"
+                                        variant="secondary"
+                                        class="border-primary/50 text-primary hover:bg-primary/10 hover:text-primary hover:border-primary border bg-transparent"
+                                        title={data.mediaDetails.details.title}
+                                        ids={rivenId ? [rivenId.toString()] : []}
+                                        mediaType="tv"
+                                        externalId={data.mediaDetails?.details?.id?.toString() ??
+                                            ""}
+                                        seasons={seasonData}
+                                        defaultSeasons={[Number(selectedSeason)]}
+                                        onSuccess={handleRequestSuccess}>
+                                        <Download class="mr-1.5 h-3.5 w-3.5" />
+                                        Request {selectedSeason === "0"
+                                            ? "Specials"
+                                            : `Season ${selectedSeason}`}
+                                    </ItemRequest>
+                                {/if}
                                 {#if selectedRivenSeason?.id && selectedRivenSeason.state !== "Completed"}
                                     <ItemAction
                                         kind="pause"
@@ -1448,7 +1467,9 @@
                             {const allEntries = $derived(getMovieEntries())}
                             <div class="min-w-0 flex-1">
                                 <div class="mb-4 flex items-center justify-between gap-3">
-                                    {@render sectionHeading("File Information")}
+                                    <div class="[&>div]:mb-0">
+                                        {@render sectionHeading("File Information")}
+                                    </div>
                                     {#if allEntries.length > 1}
                                         <select
                                             onchange={(e) => {

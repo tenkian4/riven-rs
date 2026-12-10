@@ -10,6 +10,7 @@
         image?: string | null;
         isSelectable?: boolean;
         isSelected?: boolean;
+        isActive?: boolean;
         onSelectToggle?: () => void;
         class?: string;
         topRight?: Snippet;
@@ -24,6 +25,7 @@
 
         isSelectable = false,
         isSelected = false,
+        isActive = false,
         onSelectToggle,
         class: className,
         topRight,
@@ -35,7 +37,8 @@
 <div
     class={cn(
         "group bg-card ring-border hover:ring-primary/30 relative aspect-2/3 w-full overflow-hidden rounded-xl shadow-sm ring-1 transition-all duration-500 hover:shadow-2xl hover:shadow-black/50",
-        isSelected && "ring-primary shadow-[0_0_30px_color-mix(in_oklab,var(--primary)_30%,transparent)] ring-2",
+        isActive && "ring-primary ring-offset-background ring-2 ring-offset-2",
+        isSelected && "ring-primary ring-2",
         className
     )}>
     <!-- Background / Image -->

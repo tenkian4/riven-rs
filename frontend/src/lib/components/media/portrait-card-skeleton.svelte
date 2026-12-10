@@ -10,7 +10,7 @@
 </script>
 
 <div
-    class={cn("bg-card relative aspect-[2/3] overflow-hidden rounded-lg shadow-md", className)}>
+    class={cn("bg-card relative aspect-2/3 overflow-hidden rounded-xl shadow-sm", className)}>
     <!-- Inner Border Overlay (matches PortraitCard) -->
     <div class="border-border pointer-events-none absolute inset-0 z-10 rounded-[inherit] border">
     </div>
@@ -24,7 +24,7 @@
             class="bg-background/90 absolute inset-0"
             style="mask-image: linear-gradient(to bottom, transparent 40%, black 90%);">
         </div>
-        <div class="relative z-10 flex flex-col items-center gap-1.5 p-3">
+        <div class="relative z-10 flex flex-col items-start gap-1.5 p-4">
             <Skeleton class="h-4 w-4/5 rounded" />
             <Skeleton class="h-3 w-1/2 rounded" />
         </div>

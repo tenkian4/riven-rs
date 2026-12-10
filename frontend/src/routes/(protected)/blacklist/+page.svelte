@@ -8,6 +8,7 @@
     import { formatBytes } from "#lib/helpers.js";
     import { cn } from "#lib/utils.js";
     import PageShell from "#lib/components/page-shell.svelte";
+    import PaginationBar from "#lib/components/pagination-bar.svelte";
     import { Badge } from "#lib/components/ui/badge/index.js";
     import { Button } from "#lib/components/ui/button/index.js";
     import { Checkbox } from "#lib/components/ui/checkbox/index.js";
@@ -697,29 +698,14 @@
             {/each}
         </ul>
 
-        <div class="flex items-center justify-between text-sm">
-            <span class="text-muted-foreground">
-                {plural(total, "release", "releases")}
-                {#if totalEntries !== total}
-                    · {plural(totalEntries, "entry", "entries")}
-                {/if}
-            </span>
-            {#if total > PAGE_SIZE}
-                <div class="flex items-center gap-2">
-                    <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={pageNumber <= 1}
-                        onclick={() => goToPage(pageNumber - 1)}>Previous</Button>
-                    <span class="text-muted-foreground">{pageNumber} / {totalPages}</span>
-                    <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={pageNumber >= totalPages}
-                        onclick={() => goToPage(pageNumber + 1)}>Next</Button>
-                </div>
-            {/if}
-        </div>
+        <PaginationBar
+            page={pageNumber}
+            {totalPages}
+            summary={totalEntries !== total
+                ? `${plural(total, "release", "releases")} · ${plural(totalEntries, "entry", "entries")}`
+                : plural(total, "release", "releases")}
+            showControls={total > PAGE_SIZE}
+            onPageChange={goToPage} />
     {/if}
 </PageShell>
 

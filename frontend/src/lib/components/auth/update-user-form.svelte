@@ -56,7 +56,7 @@
 
 <FormBase title="Update Profile" description="Update your username and avatar.">
     {#snippet content()}
-        <form id="update-user-form" novalidate {onsubmit}>
+        <form id="update-user-form" novalidate {onsubmit} class="space-y-4">
             {@render field("newUsername", "Username", "Your new username")}
             {@render field("newAvatar", "Avatar", "Your new avatar URL")}
         </form>
@@ -65,7 +65,7 @@
     {#snippet footer()}
         <Button type="submit" form="update-user-form" variant="secondary" size="sm" disabled={submitting}>
             {#if submitting}
-                <LoaderCircle class="mr-2 h-5 w-5 animate-spin" />
+                <LoaderCircle class="mr-2 size-4 animate-spin" />
             {/if}
             Update profile
         </Button>

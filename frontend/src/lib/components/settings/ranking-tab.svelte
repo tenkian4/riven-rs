@@ -276,7 +276,7 @@
                         variant="outline"
                         disabled={savingProfile || !newProfileName.trim()}
                         onclick={saveAsProfile}>
-                        {savingProfile ? "Saving..." : "Create"}
+                        {savingProfile ? "Saving…" : "Create"}
                     </Button>
                 </div>
             </div>
@@ -309,7 +309,7 @@
                         type="button"
                         disabled={!hasUnsavedChanges || savingRanking}
                         onclick={saveRankingSettings}>
-                        {savingRanking ? "Saving..." : saveLabel}
+                        {savingRanking ? "Saving…" : saveLabel}
                     </Button>
                 </div>
             </div>

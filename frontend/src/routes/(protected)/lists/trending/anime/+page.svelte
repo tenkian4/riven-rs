@@ -85,7 +85,7 @@
                     {/each}
                 {/if}
             </div>
-        {:else}
+        {:else if anilistTrendingStore.loading}
             <div
                 class="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 md:gap-6 lg:grid-cols-5 xl:grid-cols-7 2xl:grid-cols-9">
                 {#each { length: 12 }, i}
@@ -93,6 +93,11 @@
                         <PortraitCardSkeleton />
                     </div>
                 {/each}
+            </div>
+        {:else}
+            <div class="flex flex-col items-center justify-center gap-2 py-16 text-center">
+                <p class="text-muted-foreground text-lg">No trending anime found</p>
+                <p class="text-muted-foreground text-sm">Try refreshing the page.</p>
             </div>
         {/if}
         <div {@attach loadOnVisible}></div>

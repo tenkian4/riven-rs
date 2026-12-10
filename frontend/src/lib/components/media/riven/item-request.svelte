@@ -18,6 +18,7 @@
         ids: (string | null | undefined)[];
         mediaType: string; // "movie" | "tv"
         seasons?: SeasonInfo[];
+        defaultSeasons?: number[];
         buttonLabel?: string;
         externalId?: string; // TVDB or TMDB ID
         variant?: "ghost" | "default" | "link" | "destructive" | "outline" | "secondary";
@@ -32,6 +33,7 @@
         ids,
         mediaType,
         seasons = [],
+        defaultSeasons,
         buttonLabel = "Request",
         externalId,
         variant = "ghost",
@@ -50,11 +52,17 @@
     function setOpen(next: boolean) {
         open = next;
         if (next) {
-            selectedSeasonNums = seasons
-                .filter((s) => s.status !== "Available")
-                .map((s) => s.season_number)
-                .filter(Number.isInteger)
-                .sort((a, b) => a - b);
+            if (defaultSeasons && defaultSeasons.length > 0) {
+                selectedSeasonNums = [...defaultSeasons]
+                    .filter(Number.isInteger)
+                    .sort((a, b) => a - b);
+            } else {
+                selectedSeasonNums = seasons
+                    .filter((s) => s.status !== "Available")
+                    .map((s) => s.season_number)
+                    .filter(Number.isInteger)
+                    .sort((a, b) => a - b);
+            }
         }
     }
 

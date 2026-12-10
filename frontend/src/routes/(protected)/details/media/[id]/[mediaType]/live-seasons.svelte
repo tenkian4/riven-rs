@@ -48,14 +48,14 @@
 </script>
 
 <Carousel.Root opts={{ dragFree: true, slidesToScroll: "auto" }}>
-    <Carousel.Content>
+    <Carousel.Content class="-ml-2 py-2 pl-2">
         {#each seasons as season (season.id)}
             {const rivenSeason = $derived(stateBySeasonNumber.get(season.number ?? 0))}
             {const episodeCount = $derived(episodeCountBySeasonNumber?.get(season.number ?? 0))}
             {const completedCount = $derived(rivenSeason?.episodes?.filter((e) => e.state === "Completed").length ?? 0)}
             {const ids = $derived(episodeIds(rivenSeason))}
             {const pickedCount = $derived(ids.filter((id) => store?.has(id)).length)}
-            <Carousel.Item class="basis-auto">
+            <Carousel.Item class="basis-auto pl-3">
                 <div class="relative">
                 <button type="button"
                     onclick={() => onSelectSeason(season.number?.toString())}
@@ -63,12 +63,12 @@
                         "group relative block transition-all",
                         selectedSeason === season.number?.toString()
                             ? ""
-                            : "opacity-60 hover:opacity-90"
+                            : "opacity-65 hover:opacity-90"
                     )}>
                     <PortraitCard
                         title={season.number === 0 ? "Specials" : `Season ${season.number}`}
                         image={season.image}
-                        isSelected={selectedSeason === season.number?.toString()}
+                        isActive={selectedSeason === season.number?.toString()}
                         class="w-28 md:w-32 lg:w-36">
                         {#snippet topRight()}
                             {#if rivenSeason?.state}

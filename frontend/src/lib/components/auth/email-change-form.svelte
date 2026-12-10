@@ -42,7 +42,7 @@
     title="Change Email"
     description="Manage your email address associated with your account.">
     {#snippet content()}
-        <form id="email-change-form" novalidate {onsubmit}>
+        <form id="email-change-form" novalidate {onsubmit} class="space-y-4">
             <div class="space-y-2">
                 <Label for="newEmail" class={errors.newEmail && "text-destructive"}>New Email</Label>
                 <Input
@@ -69,7 +69,7 @@
     {#snippet footer()}
         <Button type="submit" form="email-change-form" variant="secondary" size="sm" disabled={submitting}>
             {#if submitting}
-                <LoaderCircle class="mr-2 h-5 w-5 animate-spin" />
+                <LoaderCircle class="mr-2 size-4 animate-spin" />
             {/if}
             Change Email
         </Button>

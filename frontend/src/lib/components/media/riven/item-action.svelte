@@ -166,9 +166,12 @@
             </AlertDialog.Header>
             <AlertDialog.Footer>
                 <AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
-                <Button disabled={loading} onclick={confirm}>
+                <Button
+                    variant={kind === "delete" ? "destructive" : "default"}
+                    disabled={loading}
+                    onclick={confirm}>
                     {#if loading}
-                        <Loader2 class="mr-1 inline-block animate-spin" />
+                        <Loader2 class="mr-1 inline-block size-4 animate-spin" />
                     {/if}
                     {presentation.label}
                 </Button>

@@ -3,6 +3,8 @@
     import { Label } from "#lib/components/ui/label/index.js";
     import { Button } from "#lib/components/ui/button/index.js";
     import * as Table from "#lib/components/ui/table/index.js";
+    import * as AlertDialog from "#lib/components/ui/alert-dialog/index.js";
+    import * as Select from "#lib/components/ui/select/index.js";
     import { Badge } from "#lib/components/ui/badge/index.js";
     import { toast } from "svelte-sonner";
     import LoaderCircle from "@lucide/svelte/icons/loader-circle";
@@ -32,6 +34,14 @@
 
     let errors = $state<Record<string, string>>({});
     let submitting = $state(false);
+    let newRole = $state("user");
+    let pendingDeleteUser = $state<ManagedUser | null>(null);
+
+    const ROLE_OPTIONS = [
+        { value: "user", label: "User" },
+        { value: "manager", label: "Manager" },
+        { value: "admin", label: "Admin" }
+    ];
 
     async function onsubmit(event: SubmitEvent & { currentTarget: HTMLFormElement }) {
         event.preventDefault();
@@ -84,13 +94,15 @@
         toast.success("User role updated.");
     }
 
-    async function deleteUser(user: ManagedUser) {
-        const label = user.display_username ?? user.username ?? user.email ?? user.id;
-        if (!confirm(`Delete ${label}? This cannot be undone.`)) return;
+    async function confirmDeleteUser(event: MouseEvent) {
+        event.preventDefault();
+        if (!pendingDeleteUser) return;
+        const user = pendingDeleteUser;
 
         deletingId = user.id;
         const { error } = await authClient.admin.removeUser({ user_id: user.id });
         deletingId = null;
+        pendingDeleteUser = null;
 
         if (error) {
             toast.error(error.message);
@@ -136,21 +148,35 @@
 
             <div class="space-y-2 md:col-span-2">
                 <Label for="role" class={errors.role && "text-destructive"}>Role</Label>
-                <select
-                    id="role"
-                    name="role"
-                    aria-describedby="role-description"
-                    class="border-input bg-background ring-offset-background placeholder:text-muted-foreground focus-visible:ring-ring flex h-9 w-full max-w-48 rounded-md border px-3 py-2 text-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50">
-                    <option value="user">User</option>
-                    <option value="manager">Manager</option>
-                    <option value="admin">Admin</option>
-                </select>
+                <input type="hidden" name="role" value={newRole} />
+                <Select.Root type="single" bind:value={newRole}>
+                    <Select.Trigger
+                        id="role"
+                        aria-describedby="role-description"
+                        class="w-full max-w-48">
+                        {ROLE_OPTIONS.find((r) => r.value === newRole)?.label ?? "User"}
+                    </Select.Trigger>
+                    <Select.Content>
+                        {#each ROLE_OPTIONS as opt (opt.value)}
+                            <Select.Item value={opt.value} label={opt.label} />
+                        {/each}
+                    </Select.Content>
+                </Select.Root>
                 <p id="role-description" class="text-muted-foreground text-sm">
                     Managers can maintain the library. Admins can also access settings and users.
                 </p>
                 {#if errors.role}
                     <p class="text-destructive text-sm font-medium">{errors.role}</p>
                 {/if}
+            </div>
+
+            <div class="md:col-span-2">
+                <Button type="submit" variant="secondary" size="sm" disabled={submitting}>
+                    {#if submitting}
+                        <LoaderCircle class="mr-2 size-4 animate-spin" />
+                    {/if}
+                    Create user
+                </Button>
             </div>
         </form>
 
@@ -177,16 +203,22 @@
                                         {user.role ?? "user"}
                                     </Badge>
                                 {:else}
-                                    <select
+                                    <Select.Root
+                                        type="single"
                                         value={user.role ?? "user"}
                                         disabled={changingRoleId === user.id}
-                                        onchange={(event) =>
-                                            changeRole(user, event.currentTarget.value)}
-                                        class="border-input bg-background ring-offset-background focus-visible:ring-ring h-8 rounded-md border px-2 py-1 text-sm focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50">
-                                        <option value="user">User</option>
-                                        <option value="manager">Manager</option>
-                                        <option value="admin">Admin</option>
-                                    </select>
+                                        onValueChange={(value) => changeRole(user, value)}>
+                                        <Select.Trigger class="h-8 w-32 text-sm">
+                                            {ROLE_OPTIONS.find(
+                                                (r) => r.value === (user.role ?? "user")
+                                            )?.label ?? "User"}
+                                        </Select.Trigger>
+                                        <Select.Content>
+                                            {#each ROLE_OPTIONS as opt (opt.value)}
+                                                <Select.Item value={opt.value} label={opt.label} />
+                                            {/each}
+                                        </Select.Content>
+                                    </Select.Root>
                                 {/if}
                             </Table.Cell>
                             <Table.Cell class="text-muted-foreground text-sm">
@@ -197,7 +229,7 @@
                                     variant="destructive"
                                     size="sm"
                                     disabled={user.id === currentUserId || deletingId === user.id}
-                                    onclick={() => deleteUser(user)}>
+                                    onclick={() => (pendingDeleteUser = user)}>
                                     Delete
                                 </Button>
                             </Table.Cell>
@@ -213,18 +245,36 @@
             </Table.Root>
         </div>
     {/snippet}
-
-    {#snippet footer()}
-        <Button
-            type="submit"
-            form="create-user-form"
-            variant="secondary"
-            size="sm"
-            disabled={submitting}>
-            {#if submitting}
-                <LoaderCircle class="mr-2 h-5 w-5 animate-spin" />
-            {/if}
-            Create user
-        </Button>
-    {/snippet}
 </FormBase>
+
+<AlertDialog.Root
+    open={pendingDeleteUser !== null}
+    onOpenChange={(isOpen) => {
+        if (!isOpen && !deletingId) pendingDeleteUser = null;
+    }}>
+    <AlertDialog.Content>
+        <AlertDialog.Header>
+            <AlertDialog.Title>
+                Delete {pendingDeleteUser?.display_username ??
+                    pendingDeleteUser?.username ??
+                    pendingDeleteUser?.email ??
+                    "this user"}?
+            </AlertDialog.Title>
+            <AlertDialog.Description>
+                This permanently removes the user account and cannot be undone.
+            </AlertDialog.Description>
+        </AlertDialog.Header>
+        <AlertDialog.Footer>
+            <AlertDialog.Cancel disabled={!!deletingId}>Cancel</AlertDialog.Cancel>
+            <AlertDialog.Action
+                disabled={!!deletingId}
+                class="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                onclick={confirmDeleteUser}>
+                {#if deletingId}
+                    <LoaderCircle class="mr-2 size-4 animate-spin" />
+                {/if}
+                Delete
+            </AlertDialog.Action>
+        </AlertDialog.Footer>
+    </AlertDialog.Content>
+</AlertDialog.Root>

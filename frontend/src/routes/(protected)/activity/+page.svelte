@@ -8,8 +8,8 @@
     import { cn } from "#lib/utils.js";
     import { subscribeToRivenMediaEvents } from "#lib/services/riven-live-updates.js";
     import PageShell from "#lib/components/page-shell.svelte";
+    import PaginationBar from "#lib/components/pagination-bar.svelte";
     import { Badge } from "#lib/components/ui/badge/index.js";
-    import { Button } from "#lib/components/ui/button/index.js";
     import { Input } from "#lib/components/ui/input/index.js";
     import Hint from "#lib/components/hint.svelte";
     import ArrowDownToLine from "@lucide/svelte/icons/arrow-down-to-line";
@@ -312,23 +312,11 @@
             {/each}
         </ul>
 
-        <div class="flex items-center justify-between text-sm">
-            <span class="text-muted-foreground">{total.toLocaleString()} events</span>
-            {#if total > PAGE_SIZE}
-                <div class="flex items-center gap-2">
-                    <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={pageNumber <= 1}
-                        onclick={() => goToPage(pageNumber - 1)}>Previous</Button>
-                    <span class="text-muted-foreground">{pageNumber} / {totalPages}</span>
-                    <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={pageNumber >= totalPages}
-                        onclick={() => goToPage(pageNumber + 1)}>Next</Button>
-                </div>
-            {/if}
-        </div>
+        <PaginationBar
+            page={pageNumber}
+            {totalPages}
+            summary={`${total.toLocaleString()} events`}
+            showControls={total > PAGE_SIZE}
+            onPageChange={goToPage} />
     {/if}
 </PageShell>

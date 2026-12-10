@@ -3,6 +3,7 @@
     import { gqlClient } from "#lib/graphql-client.js";
     import { relativeTime } from "#lib/helpers.js";
     import PageShell from "#lib/components/page-shell.svelte";
+    import PaginationBar from "#lib/components/pagination-bar.svelte";
     import { Badge } from "#lib/components/ui/badge/index.js";
     import { Button } from "#lib/components/ui/button/index.js";
     import * as Dialog from "#lib/components/ui/dialog/index.js";
@@ -593,22 +594,11 @@
                 </div>
 
                 {#if total > PAGE_SIZE}
-                    <div class="flex items-center justify-between text-sm">
-                        <span class="text-muted-foreground">{total} jobs</span>
-                        <div class="flex items-center gap-2">
-                            <Button
-                                size="sm"
-                                variant="outline"
-                                disabled={pageNumber <= 1}
-                                onclick={() => (pageNumber -= 1)}>Previous</Button>
-                            <span class="text-muted-foreground">{pageNumber} / {totalPages}</span>
-                            <Button
-                                size="sm"
-                                variant="outline"
-                                disabled={pageNumber >= totalPages}
-                                onclick={() => (pageNumber += 1)}>Next</Button>
-                        </div>
-                    </div>
+                    <PaginationBar
+                        page={pageNumber}
+                        {totalPages}
+                        summary={`${total.toLocaleString()} jobs`}
+                        onPageChange={(next) => (pageNumber = next)} />
                 {/if}
             {/if}
         </div>

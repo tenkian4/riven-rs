@@ -11,7 +11,6 @@
     import { browserSupportsPasskeys, PasskeyCancelledError } from "#lib/passkeys.js";
     import { Button } from "#lib/components/ui/button/index.js";
     import { Input } from "#lib/components/ui/input/index.js";
-    import * as Card from "#lib/components/ui/card/index.js";
 
     const logger = createScopedLogger("passkeys");
 
@@ -102,15 +101,16 @@
     }
 </script>
 
-<Card.Root class="mt-6">
-    <Card.Header>
-        <Card.Title>Passkeys</Card.Title>
-        <Card.Description>
+<section
+    class="border-border/60 grid gap-6 border-b py-6 md:grid-cols-[12rem_minmax(0,1fr)] md:gap-10">
+    <div>
+        <h2 class="text-base font-semibold">Passkeys</h2>
+        <p class="text-muted-foreground mt-1 text-sm">
             Sign in with your device instead of a password. Passkeys are bound to the hostname you
             registered them on.
-        </Card.Description>
-    </Card.Header>
-    <Card.Content>
+        </p>
+    </div>
+    <div class="space-y-4">
         {#if !supported}
             <p class="text-muted-foreground text-sm">This browser does not support passkeys.</p>
         {:else}
@@ -119,7 +119,7 @@
             {:else if passkeys.length === 0}
                 <p class="text-muted-foreground text-sm">No passkeys registered yet.</p>
             {:else}
-                <ul class="border-border/60 mb-4 border-t">
+                <ul class="border-border/60 border-t">
                     {#each passkeys as passkey (passkey.id)}
                         <li
                             class="border-border/60 flex items-center justify-between gap-3 border-b py-3">
@@ -182,10 +182,10 @@
                 </ul>
             {/if}
 
-            <Button variant="outline" disabled={registering} onclick={addPasskey}>
+            <Button variant="secondary" size="sm" disabled={registering} onclick={addPasskey}>
                 <Fingerprint class="mr-2 size-4" />
                 {registering ? "Waiting for your device…" : "Add a passkey"}
             </Button>
         {/if}
-    </Card.Content>
-</Card.Root>
+    </div>
+</section>

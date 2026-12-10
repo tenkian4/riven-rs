@@ -75,7 +75,7 @@
     title="Set Password"
     description="This account signs in without a password. Set one to sign in with your username, and to confirm deleting the account. Your other sessions will be signed out.">
     {#snippet content()}
-        <form id="set-password-form" novalidate {onsubmit}>
+        <form id="set-password-form" novalidate {onsubmit} class="space-y-4">
             {@render passwordFormField("newPassword", "New Password")}
             {@render passwordFormField("confirmNewPassword", "Confirm New Password")}
         </form>
@@ -89,7 +89,7 @@
             size="sm"
             disabled={submitting}>
             {#if submitting}
-                <LoaderCircle class="mr-2 h-5 w-5 animate-spin" />
+                <LoaderCircle class="mr-2 size-4 animate-spin" />
             {/if}
             Set Password
         </Button>

@@ -17,13 +17,10 @@
 </script>
 
 <div class="space-y-8">
-    <div>
-        <h2 class="text-3xl font-semibold tracking-tight">Review and Finish</h2>
-        <p class="text-muted-foreground mt-3 max-w-3xl text-sm">
-            You can continue tuning things later in Settings, but this is the point where the
-            instance should be usable.
-        </p>
-    </div>
+    <p class="text-muted-foreground max-w-3xl text-sm">
+        You can continue tuning things later in Settings, but this is the point where the instance
+        should be usable.
+    </p>
 
     <div class="grid gap-4 md:grid-cols-3">
         <div class="rounded-2xl border p-5">

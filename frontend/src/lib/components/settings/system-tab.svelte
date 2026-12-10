@@ -71,9 +71,13 @@
                         <AlertDialog.Cancel disabled={loading}>Cancel</AlertDialog.Cancel>
                         <AlertDialog.Action
                             disabled={loading}
-                            onclick={confirmResetLibrary}>
+                            class="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                            onclick={(event: MouseEvent) => {
+                                event.preventDefault();
+                                confirmResetLibrary();
+                            }}>
                             {#if loading}
-                                <Loader2 class="mr-1 inline-block animate-spin" />
+                                <Loader2 class="mr-1 inline-block size-4 animate-spin" />
                             {/if}
                             Reset library
                         </AlertDialog.Action>
