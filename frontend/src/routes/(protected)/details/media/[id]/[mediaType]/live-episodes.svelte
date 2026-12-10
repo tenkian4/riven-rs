@@ -1,7 +1,11 @@
 <script lang="ts">
     import { Badge } from "#lib/components/ui/badge/index.js";
+    import { Button } from "#lib/components/ui/button/index.js";
     import * as Drawer from "#lib/components/ui/drawer/index.js";
+    import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
     import * as Sheet from "#lib/components/ui/sheet/index.js";
+    import { goto } from "$app/navigation";
+    import { resolve } from "$app/paths";
     import LandscapeCard from "#lib/components/media/landscape-card.svelte";
     import StatusBadge from "#lib/components/media/status-badge.svelte";
     import ItemAction from "#lib/components/media/riven/item-action.svelte";
@@ -22,6 +26,9 @@
     import LayoutGrid from "@lucide/svelte/icons/layout-grid";
     import List from "@lucide/svelte/icons/list";
     import PanelRight from "@lucide/svelte/icons/panel-right";
+    import Ellipsis from "@lucide/svelte/icons/ellipsis";
+    import Stethoscope from "@lucide/svelte/icons/stethoscope";
+    import Ban from "@lucide/svelte/icons/ban";
     import Hint from "#lib/components/hint.svelte";
     import { page } from "$app/state";
     import { can } from "#lib/permissions.js";
@@ -88,6 +95,47 @@
             can(page.data.permissions, c)
         )
     );
+    const canScrape = $derived(can(page.data.permissions, "SCRAPE_ITEMS"));
+    const canRetry = $derived(can(page.data.permissions, "RETRY_ITEMS"));
+    const canDelete = $derived(can(page.data.permissions, "DELETE_ITEMS"));
+
+    let scrapeTarget = $state<EpisodeSummary[][number] | null>(null);
+    let scrapeOpen = $state(false);
+    let diagnosisTarget = $state<{
+        itemId: number;
+        itemState: string | null | undefined;
+        title: string;
+    } | null>(null);
+    let diagnosisOpen = $state(false);
+
+    function handleRowClick(e: MouseEvent, episode: EpisodeSummary[][number]) {
+        const target = e.target as HTMLElement | null;
+        if (target?.closest('button, a, [role="checkbox"], [role="menuitem"]')) return;
+        const id = episodeId(episode);
+        if (canSelect && id !== null) {
+            store.toggle(id);
+        } else {
+            setEpisodeOpen(episode.number, true);
+        }
+    }
+
+    function handleRowKeydown(e: KeyboardEvent, episode: EpisodeSummary[][number]) {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        const target = e.target as HTMLElement | null;
+        if (target?.closest('button, a, [role="checkbox"], [role="menuitem"]')) return;
+        e.preventDefault();
+        const id = episodeId(episode);
+        if (canSelect && id !== null) {
+            store.toggle(id);
+        } else {
+            setEpisodeOpen(episode.number, true);
+        }
+    }
+
+    function openBlacklist(itemId: number, title: string) {
+        const params = new URLSearchParams({ item: String(itemId), title });
+        void goto(`${resolve("/(protected)/blacklist")}?${params}`);
+    }
     const episodeId = (episode: EpisodeSummary[][number]): number | null =>
         stateByEpisodeNumber.get(episode.number ?? 0)?.id ?? null;
     const seasonIds = $derived(
@@ -585,71 +633,67 @@
     </div>
 {/snippet}
 
-{#snippet episodeActions(
+{#snippet episodeActionsMenu(
     episode: EpisodeSummary[][number],
-    rivenEpisode: GqlEpisodeFull | undefined,
-    className: string
+    rivenEpisode: Pick<GqlEpisodeFull, "id" | "episodeNumber" | "state"> | undefined
 )}
-    <div class={cn("flex flex-wrap items-center gap-1.5", className)}>
-        <Hint label="Details — open this episode’s panel with file info, versions and actions">
-            <button
-                type="button"
-                aria-label="Details for {episode.name}"
-                onclick={() => setEpisodeOpen(episode.number, true)}
-                class="border-border text-muted-foreground hover:bg-muted hover:text-foreground rounded-md border px-2 py-1.5 transition-colors">
-                <PanelRight class="h-3.5 w-3.5" />
-            </button>
-        </Hint>
-        {#if episode.number != null && showExternalId}
-            <Hint label="Manual scrape — search indexers for this episode and pick a release yourself">
-                <ItemManualScrape
-                    size="sm"
-                    variant="secondary"
-                    class="border-border text-muted-foreground hover:bg-muted hover:text-foreground border bg-transparent px-2"
-                    title={episode.name}
-                    itemId={showItemId}
-                    externalId={showExternalId}
-                    mediaType="tv"
-                    seasonNumber={episode.seasonNumber}
-                    episodeNumber={episode.number}>
-                    <Search class="h-3.5 w-3.5" />
-                </ItemManualScrape>
-            </Hint>
-        {/if}
-        {#if rivenEpisode?.id != null}
-            <Hint label="Reset — wipe this episode’s files and results and start over from scratch">
-                <ItemAction
-                    kind="reset"
-                    size="sm"
-                    variant="secondary"
-                    class="border-border text-muted-foreground hover:bg-muted hover:text-foreground border bg-transparent px-2"
-                    title={episode.name}
-                    ids={[rivenEpisode.id.toString()]}
-                    onSuccess={onItemActionSuccess}>
-                    <RotateCcw class="h-3.5 w-3.5" />
-                </ItemAction>
-            </Hint>
-            <Hint label="Retry — run this episode through the pipeline again (re-scrape and re-download)">
-                <ItemAction
-                    kind="retry"
-                    size="sm"
-                    variant="secondary"
-                    class="border-border text-muted-foreground hover:bg-muted hover:text-foreground border bg-transparent px-2"
-                    title={episode.name}
-                    ids={[rivenEpisode.id.toString()]}
-                    onSuccess={onItemActionSuccess}>
-                    <RefreshCw class="h-3.5 w-3.5" />
-                </ItemAction>
-            </Hint>
-        {/if}
-        <Diagnosis
-            itemId={rivenEpisode?.id}
-            itemState={rivenEpisode?.state}
-            title={`${showTitle ?? "Episode"} S${episode.seasonNumber}E${episode.number}`} />
-        <BlacklistLink
-            itemId={rivenEpisode?.id}
-            title={`${showTitle ?? "Episode"} S${episode.seasonNumber}E${episode.number}`} />
-    </div>
+    {@const episodeLabel = `${showTitle ?? "Episode"} S${episode.seasonNumber}E${episode.number}`}
+    {@const showScrape = episode.number != null && Boolean(showExternalId) && canScrape}
+    {@const showDiagnosis =
+        rivenEpisode?.id != null &&
+        canRetry &&
+        rivenEpisode.state?.toLowerCase() !== "completed"}
+    {@const showBlacklist = rivenEpisode?.id != null && canDelete}
+    <DropdownMenu.Root>
+        <DropdownMenu.Trigger>
+            {#snippet child({ props })}
+                <Button
+                    {...props}
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="Actions for {episode.name}"
+                    class="text-muted-foreground hover:text-foreground h-8 w-8">
+                    <Ellipsis class="h-4 w-4" />
+                </Button>
+            {/snippet}
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Content align="end" class="w-44">
+            <DropdownMenu.Item onclick={() => setEpisodeOpen(episode.number, true)}>
+                <PanelRight class="mr-2 h-4 w-4" />
+                Details
+            </DropdownMenu.Item>
+            {#if showScrape}
+                <DropdownMenu.Item
+                    onclick={() => {
+                        scrapeTarget = episode;
+                        scrapeOpen = true;
+                    }}>
+                    <Search class="mr-2 h-4 w-4" />
+                    Manual Scrape
+                </DropdownMenu.Item>
+            {/if}
+            {#if showDiagnosis && rivenEpisode?.id != null}
+                <DropdownMenu.Item
+                    onclick={() => {
+                        diagnosisTarget = {
+                            itemId: rivenEpisode.id,
+                            itemState: rivenEpisode.state,
+                            title: episodeLabel
+                        };
+                        diagnosisOpen = true;
+                    }}>
+                    <Stethoscope class="mr-2 h-4 w-4" />
+                    Diagnosis
+                </DropdownMenu.Item>
+            {/if}
+            {#if showBlacklist && rivenEpisode?.id != null}
+                <DropdownMenu.Item onclick={() => openBlacklist(rivenEpisode.id, episodeLabel)}>
+                    <Ban class="mr-2 h-4 w-4" />
+                    Blacklist
+                </DropdownMenu.Item>
+            {/if}
+        </DropdownMenu.Content>
+    </DropdownMenu.Root>
 {/snippet}
 
 {#snippet episodePanel(
@@ -792,7 +836,11 @@
                     {const rivenEpisode = $derived(stateByEpisodeNumber.get(episode.number ?? 0))}
                     {const detailedEpisode = $derived(detailsByEpisodeNumber.get(episode.number ?? 0))}
                     {const entries = $derived(getEpisodeEntries(detailedEpisode))}
-                    <Table.Row data-state={store.has(episodeId(episode)) ? "selected" : undefined}>
+                    <Table.Row
+                        data-state={store.has(episodeId(episode)) ? "selected" : undefined}
+                        onclick={(e) => handleRowClick(e, episode)}
+                        onkeydown={(e) => handleRowKeydown(e, episode)}
+                        class="data-[state=selected]:bg-primary/10 cursor-pointer transition-colors select-none">
                         {#if canSelect}
                             <Table.Cell class="w-8 px-2">{@render selectBox(episode, "")}</Table.Cell>
                         {/if}
@@ -800,11 +848,8 @@
                             {episode.number ?? ""}
                         </Table.Cell>
                         <Table.Cell class="min-w-0 max-w-none px-2 md:max-w-72 md:min-w-40 md:px-4">
-                            <button
-                                type="button"
-                                onclick={() => setEpisodeOpen(episode.number, true)}
-                                class="block w-full text-left">
-                                <span class="block truncate font-medium hover:underline">
+                            <div class="block w-full text-left">
+                                <span class="block truncate font-medium">
                                     {episode.name}
                                 </span>
                                 {#if episode.overview}
@@ -812,7 +857,7 @@
                                         {episode.overview}
                                     </span>
                                 {/if}
-                            </button>
+                            </div>
                         </Table.Cell>
                         <Table.Cell
                             class="text-muted-foreground hidden font-mono text-xs whitespace-nowrap md:table-cell">
@@ -846,8 +891,8 @@
                                 <span class="text-muted-foreground">—</span>
                             {/if}
                         </Table.Cell>
-                        <Table.Cell class="px-2 md:px-4">
-                            {@render episodeActions(episode, rivenEpisode, "justify-end")}
+                        <Table.Cell class="px-2 text-right md:px-4">
+                            {@render episodeActionsMenu(episode, rivenEpisode)}
                         </Table.Cell>
                     </Table.Row>
                     <!-- One panel serves both list layouts (it portals out, so the hidden table is fine). -->
@@ -862,52 +907,81 @@
             {const rivenEpisode = $derived(stateByEpisodeNumber.get(episode.number ?? 0))}
             {const detailedEpisode = $derived(detailsByEpisodeNumber.get(episode.number ?? 0))}
             {const entries = $derived(getEpisodeEntries(detailedEpisode))}
-            <li class="p-3">
+            <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+            <li
+                data-state={store.has(episodeId(episode)) ? "selected" : undefined}
+                onclick={(e) => handleRowClick(e, episode)}
+                onkeydown={(e) => handleRowKeydown(e, episode)}
+                class="data-[state=selected]:bg-primary/10 cursor-pointer p-3 transition-colors select-none">
                 <div class="flex items-start gap-3">
                     {@render selectBox(episode, "mt-0.5")}
                     <div class="flex min-w-0 flex-1 flex-col gap-2">
-                <button
-                    type="button"
-                    onclick={() => setEpisodeOpen(episode.number, true)}
-                    class="flex w-full min-w-0 items-start gap-3 text-left">
-                    <span class="text-muted-foreground w-6 shrink-0 pt-0.5 font-mono text-xs">
-                        {episode.number ?? ""}
-                    </span>
-                    <span class="min-w-0 flex-1">
-                        <span class="block text-sm font-medium break-words">{episode.name}</span>
-                        {#if episode.overview}
-                            <span class="text-muted-foreground mt-0.5 line-clamp-2 block text-xs">
-                                {episode.overview}
+                        <div class="flex w-full min-w-0 items-start gap-2 text-left">
+                            <span class="text-muted-foreground w-6 shrink-0 pt-0.5 font-mono text-xs">
+                                {episode.number ?? ""}
                             </span>
-                        {/if}
-                    </span>
-                </button>
-                <div class="flex flex-wrap items-center gap-x-2 gap-y-1 pl-9">
-                    {#if rivenEpisode?.state}
-                        <StatusBadge state={rivenEpisode.state} />
-                    {/if}
-                    {#if episode.aired}
-                        <span class="text-muted-foreground font-mono text-xs">{episode.aired}</span>
-                    {/if}
-                    {#if episode.runtime}
-                        <span class="text-muted-foreground font-mono text-xs">{episode.runtime} min</span>
-                    {/if}
-                    {#if entries.length}
-                        <span class="text-muted-foreground font-mono text-xs">
-                            {getFsLabel(entries[0], episode.number)}{entries[0].fileSize
-                                ? ` · ${formatBytes(entries[0].fileSize)}`
-                                : ""}{entries.length > 1 ? ` +${entries.length - 1}` : ""}
-                        </span>
-                    {/if}
-                </div>
-                <div class="pl-9">
-                    {@render episodeActions(episode, rivenEpisode, "")}
-                </div>
+                            <span class="min-w-0 flex-1">
+                                <span class="block text-sm font-medium break-words">
+                                    {episode.name}
+                                </span>
+                                {#if episode.overview}
+                                    <span class="text-muted-foreground mt-0.5 line-clamp-2 block text-xs">
+                                        {episode.overview}
+                                    </span>
+                                {/if}
+                            </span>
+                            <div class="shrink-0">
+                                {@render episodeActionsMenu(episode, rivenEpisode)}
+                            </div>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-x-2 gap-y-1 pl-8">
+                            {#if rivenEpisode?.state}
+                                <StatusBadge state={rivenEpisode.state} />
+                            {/if}
+                            {#if episode.aired}
+                                <span class="text-muted-foreground font-mono text-xs">
+                                    {episode.aired}
+                                </span>
+                            {/if}
+                            {#if episode.runtime}
+                                <span class="text-muted-foreground font-mono text-xs">
+                                    {episode.runtime} min
+                                </span>
+                            {/if}
+                            {#if entries.length}
+                                <span class="text-muted-foreground font-mono text-xs">
+                                    {getFsLabel(entries[0], episode.number)}{entries[0].fileSize
+                                        ? ` · ${formatBytes(entries[0].fileSize)}`
+                                        : ""}{entries.length > 1 ? ` +${entries.length - 1}` : ""}
+                                </span>
+                            {/if}
+                        </div>
                     </div>
                 </div>
             </li>
         {/each}
     </ul>
+{/if}
+
+{#if scrapeTarget && scrapeTarget.number != null && showExternalId}
+    <ItemManualScrape
+        hideTrigger
+        bind:open={scrapeOpen}
+        title={scrapeTarget.name}
+        itemId={showItemId}
+        externalId={showExternalId}
+        mediaType="tv"
+        seasonNumber={scrapeTarget.seasonNumber}
+        episodeNumber={scrapeTarget.number} />
+{/if}
+
+{#if diagnosisTarget}
+    <Diagnosis
+        hideTrigger
+        bind:open={diagnosisOpen}
+        itemId={diagnosisTarget.itemId}
+        itemState={diagnosisTarget.itemState}
+        title={diagnosisTarget.title} />
 {/if}
 
 <SelectionBar

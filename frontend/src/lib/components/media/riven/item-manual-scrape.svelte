@@ -4,7 +4,7 @@
     import { refreshAll } from "$app/navigation";
     import { gqlClient } from "#lib/graphql-client.js";
     import { toast } from "svelte-sonner";
-    import type { Snippet } from "svelte";
+    import { untrack, type Snippet } from "svelte";
     import { SvelteSet } from "svelte/reactivity";
     import * as Dialog from "#lib/components/ui/dialog/index.js";
     import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
@@ -37,6 +37,8 @@
          * search and download targets exactly this season+episode. */
         episodeNumber?: number | null;
         seasonNumber?: number | null;
+        open?: boolean;
+        hideTrigger?: boolean;
         children?: Snippet;
     }
 
@@ -149,11 +151,15 @@
         seasons = [],
         episodeNumber = null,
         seasonNumber = null,
+        open = $bindable(false),
+        hideTrigger = false,
         children,
         ...restProps
     }: Props = $props();
 
-    let open = $state(false);
+    $effect(() => {
+        if (open) untrack(() => reset());
+    });
     let loading = $state(false);
     let error = $state<string | null>(null);
     let selectedSeasons = $state<number[]>([]);
@@ -607,20 +613,14 @@
 </script>
 
 {#if can(page.data.permissions, "SCRAPE_ITEMS")}
-    <Dialog.Root
-        bind:open={
-            () => open,
-            (next) => {
-                // Start every session from a clean slate.
-                if (next) reset();
-                open = next;
-            }
-        }>
-        <Dialog.Trigger>
-            {#snippet child({ props })}
-                <Button {variant} {size} {...restProps} {...props}>{@render children?.()}</Button>
-            {/snippet}
-        </Dialog.Trigger>
+    <Dialog.Root bind:open>
+        {#if !hideTrigger}
+            <Dialog.Trigger>
+                {#snippet child({ props })}
+                    <Button {variant} {size} {...restProps} {...props}>{@render children?.()}</Button>
+                {/snippet}
+            </Dialog.Trigger>
+        {/if}
         <Dialog.Content
             class="border-border bg-popover/95 text-popover-foreground flex max-h-[85vh] w-full flex-col overflow-hidden backdrop-blur-xl sm:max-h-[80vh] sm:max-w-4xl">
             <Dialog.Header>
