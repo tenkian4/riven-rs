@@ -28,7 +28,7 @@
     let { children }: { children: Snippet } = $props();
 </script>
 
-<ModeWatcher defaultMode="dark" defaultTheme="darkmatter" />
+<ModeWatcher defaultMode="dark" defaultTheme="cyberpunk2077" />
 {#if navigating.to}
     <div class="bg-primary pointer-events-none fixed top-0 left-0 z-50 h-0.5 w-full animate-pulse"></div>
 {/if}

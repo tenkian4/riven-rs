@@ -23,6 +23,7 @@
     import { Input } from "#lib/components/ui/input/index.js";
     import { Label } from "#lib/components/ui/label/index.js";
     import * as Tabs from "#lib/components/ui/tabs/index.js";
+    import ThemeSwitcher from "#lib/components/theme-switcher.svelte";
 
     const logger = createScopedLogger("login");
 
@@ -238,6 +239,12 @@
 </script>
 
 <svelte:head><title>Sign in - Riven</title></svelte:head>
+
+<!-- Theme Switcher (available pre-login on desktop & mobile) -->
+<div
+    class="border-border/60 bg-card/70 fixed top-4 right-4 z-20 rounded-xl border shadow-sm backdrop-blur-md sm:top-6 sm:right-6">
+    <ThemeSwitcher side="bottom" align="end" />
+</div>
 
 {#snippet animatedPrismBackdrop()}
     <div class="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
