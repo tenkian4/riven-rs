@@ -3,6 +3,8 @@
     import { Button } from "#lib/components/ui/button/index.js";
     import { Separator } from "#lib/components/ui/separator/index.js";
     import SettingFieldEditor from "./setting-field-editor.svelte";
+    import NotificationTemplateBuilder from "./notification-template-builder.svelte";
+    import NotificationEndpointsEditor from "./notification-endpoints-editor.svelte";
     import { groupPluginsByCategory, pluginStatus, buildGeneralSections } from "./helpers";
     import { gqlClient } from "#lib/graphql-client.js";
     import { SEND_TEST_NOTIFICATION } from "./operations";
@@ -32,6 +34,23 @@
     const TESTABLE_NOTIFICATION_SECTIONS: Record<string, "MOVIE" | "EPISODE"> = {
         "Movie notifications": "MOVIE",
         "TV show notifications": "EPISODE"
+    };
+    const NOTIFICATION_TEMPLATE_KEYS: Record<
+        string,
+        { kind: "MOVIE" | "EPISODE"; toggle: string; title: string; body: string }
+    > = {
+        "Movie notifications": {
+            kind: "MOVIE",
+            toggle: "movie_use_custom_template",
+            title: "movie_title_template",
+            body: "movie_body_template"
+        },
+        "TV show notifications": {
+            kind: "EPISODE",
+            toggle: "show_use_custom_template",
+            title: "show_title_template",
+            body: "show_body_template"
+        }
     };
     let testing = $state<Record<string, boolean>>({});
 
@@ -122,9 +141,45 @@
                             {#if group.title}
                                 <h3 class="text-base font-semibold tracking-tight">{group.title}</h3>
                             {/if}
-                            {#each group.fields as field (field.key)}
-                                <SettingFieldEditor {field} bind:value={selected.values[field.key]} />
-                            {/each}
+                            {#if group.title in NOTIFICATION_TEMPLATE_KEYS}
+                                {@const cfg = NOTIFICATION_TEMPLATE_KEYS[group.title]}
+                                <NotificationTemplateBuilder
+                                    kind={cfg.kind}
+                                    bind:useCustom={
+                                        () => Boolean(selected.values[cfg.toggle]),
+                                        (v) => {
+                                            selected.values[cfg.toggle] = v;
+                                        }
+                                    }
+                                    bind:titleTemplate={
+                                        () => String(selected.values[cfg.title] ?? ""),
+                                        (v) => {
+                                            selected.values[cfg.title] = v;
+                                        }
+                                    }
+                                    bind:bodyTemplate={
+                                        () => String(selected.values[cfg.body] ?? ""),
+                                        (v) => {
+                                            selected.values[cfg.body] = v;
+                                        }
+                                    } />
+                            {:else}
+                                {#each group.fields as field (field.key)}
+                                    {#if selected.id === "notifications" && field.key === "urls"}
+                                        <NotificationEndpointsEditor
+                                            bind:value={
+                                                () => String(selected.values[field.key] ?? ""),
+                                                (v) => {
+                                                    selected.values[field.key] = v;
+                                                }
+                                            } />
+                                    {:else}
+                                        <SettingFieldEditor
+                                            {field}
+                                            bind:value={selected.values[field.key]} />
+                                    {/if}
+                                {/each}
+                            {/if}
                             {#if group.title in TESTABLE_NOTIFICATION_SECTIONS}
                                 <Button
                                     type="button"
