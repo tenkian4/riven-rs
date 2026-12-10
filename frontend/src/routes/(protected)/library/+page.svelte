@@ -45,7 +45,35 @@
         { value: "title_desc", label: "Title (Z–A)" }
     ] as const;
 
-    const limitOptions = [24, 48, 72, 96] as const;
+    const MAX_LIMIT = 100;
+    const TARGET_LIMITS = [24, 48, 72, 96] as const;
+
+    function getGridColumns(width: number): number {
+        if (width >= 1536) return 9; // 2xl
+        if (width >= 1280) return 7; // xl
+        if (width >= 1024) return 5; // lg
+        if (width >= 768) return 4; // md
+        if (width >= 640) return 3; // sm
+        return 2;
+    }
+
+    function getLimitOptions(cols: number): { value: number; rows: number }[] {
+        const maxRows = Math.floor(MAX_LIMIT / cols);
+        const seen = new Set<number>();
+        const options: { value: number; rows: number }[] = [];
+        for (const target of TARGET_LIMITS) {
+            const rows = Math.max(1, Math.min(maxRows, Math.round(target / cols)));
+            const value = rows * cols;
+            if (!seen.has(value)) {
+                seen.add(value);
+                options.push({ value, rows });
+            }
+        }
+        return options;
+    }
+
+    let gridColumns = $state(4);
+    const limitOptions = $derived(getLimitOptions(gridColumns));
 
     let debounceTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -207,6 +235,14 @@
                 liveTotalItems = d.totalItems;
                 typeOptions = d.typeOptions;
                 stateOptions = d.stateOptions;
+
+                if (typeof window !== "undefined" && !page.url.searchParams.has("limit")) {
+                    const defaultLimit = getLimitOptions(getGridColumns(window.innerWidth))[0].value;
+                    if (defaultLimit !== d.limit) {
+                        formData.limit = defaultLimit;
+                        void refreshLiveLibrary();
+                    }
+                }
             })
             .finally(() => {
                 if (!cancelled) loading = false;
@@ -214,6 +250,26 @@
 
         return () => {
             cancelled = true;
+        };
+    });
+
+    $effect(() => {
+        if (typeof window === "undefined") return;
+        const updateColumns = () => {
+            gridColumns = getGridColumns(window.innerWidth);
+        };
+        updateColumns();
+
+        const queries = [640, 768, 1024, 1280, 1536].map((bp) =>
+            window.matchMedia(`(min-width: ${bp}px)`)
+        );
+        for (const mq of queries) {
+            mq.addEventListener("change", updateColumns);
+        }
+        return () => {
+            for (const mq of queries) {
+                mq.removeEventListener("change", updateColumns);
+            }
         };
     });
 
@@ -374,8 +430,12 @@
                             {formData.limit} / page
                         </Select.Trigger>
                         <Select.Content>
-                            {#each limitOptions as count (count)}
-                                <Select.Item value={String(count)} label="{count} / page" />
+                            {#each limitOptions as option (option.value)}
+                                <Select.Item
+                                    value={String(option.value)}
+                                    label="{option.value} / page ({option.rows} {option.rows === 1
+                                        ? 'row'
+                                        : 'rows'})" />
                             {/each}
                         </Select.Content>
                     </Select.Root>
@@ -392,7 +452,7 @@
         {#if loading && liveItems.length === 0}
             <div
                 class="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 md:gap-6 lg:grid-cols-5 xl:grid-cols-7 2xl:grid-cols-9">
-                {#each { length: 12 }, i}
+                {#each { length: gridColumns * 2 }, i}
                     <div class="aspect-2/3 w-full">
                         <PortraitCardSkeleton />
                     </div>
