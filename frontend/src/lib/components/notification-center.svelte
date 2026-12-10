@@ -3,22 +3,34 @@
     import { onMount, onDestroy } from "svelte";
     import { goto } from "$app/navigation";
     import { resolve } from "$app/paths";
+    import { page } from "$app/state";
+    import { can } from "#lib/permissions.js";
     import * as Popover from "#lib/components/ui/popover/index.js";
     import { Button } from "#lib/components/ui/button/index.js";
-    import { Badge } from "#lib/components/ui/badge/index.js";
-    import { Separator } from "#lib/components/ui/separator/index.js";
+    import { Input } from "#lib/components/ui/input/index.js";
+    import AlertTriangle from "@lucide/svelte/icons/alert-triangle";
+    import ArrowRight from "@lucide/svelte/icons/arrow-right";
     import Bell from "@lucide/svelte/icons/bell";
     import BellRing from "@lucide/svelte/icons/bell-ring";
     import Check from "@lucide/svelte/icons/check";
     import CheckCheck from "@lucide/svelte/icons/check-check";
+    import Film from "@lucide/svelte/icons/film";
+    import Search from "@lucide/svelte/icons/search";
     import Trash2 from "@lucide/svelte/icons/trash-2";
+    import Tv from "@lucide/svelte/icons/tv";
     import X from "@lucide/svelte/icons/x";
     import Tooltip from "./tooltip.svelte";
     import { toast } from "svelte-sonner";
     import { cn } from "#lib/utils.js";
     import { relativeTime } from "#lib/helpers.js";
 
+    type FilterTab = "all" | "unread" | "movies" | "shows" | "alerts";
+
     let open = $state(false);
+    let activeFilter = $state<FilterTab>("all");
+    let searchQuery = $state("");
+
+    const canViewActivity = $derived(can(page.data.permissions, "RETRY_ITEMS"));
 
     // Deduplicated notifications carry a stable dedupeKey. Passing that as the
     // toast `id` makes svelte-sonner update the existing toast in-place rather
@@ -47,19 +59,71 @@
         notificationStore.disconnect();
     });
 
-    function getTypeColor(type: string): string {
-        switch (type) {
-            case "movie":
-                return "bg-blue-500/10 text-blue-500";
-            case "show":
-                return "bg-purple-500/10 text-purple-500";
-            case "season":
-                return "bg-green-500/10 text-green-500";
-            case "episode":
-                return "bg-orange-500/10 text-orange-500";
-            default:
-                return "bg-gray-500/10 text-gray-500";
+    const alertCount = $derived(
+        notificationStore.notifications.filter((n) => n.severity !== "success").length
+    );
+
+    const filteredNotifications = $derived.by(() => {
+        const q = searchQuery.trim().toLowerCase();
+        return notificationStore.notifications.filter((n) => {
+            if (activeFilter === "unread" && n.read) return false;
+            if (activeFilter === "movies" && n.type !== "movie") return false;
+            if (
+                activeFilter === "shows" &&
+                n.type !== "show" &&
+                n.type !== "season" &&
+                n.type !== "episode"
+            ) {
+                return false;
+            }
+            if (activeFilter === "alerts" && n.severity === "success") return false;
+            if (
+                q &&
+                !n.title.toLowerCase().includes(q) &&
+                !n.message.toLowerCase().includes(q) &&
+                !n.type.toLowerCase().includes(q)
+            ) {
+                return false;
+            }
+            return true;
+        });
+    });
+
+    const filterTabs = $derived<Array<{ id: FilterTab; label: string; count?: number }>>([
+        { id: "all", label: "All", count: notificationStore.notifications.length },
+        { id: "unread", label: "Unread", count: notificationStore.unreadCount },
+        { id: "movies", label: "Movies" },
+        { id: "shows", label: "Shows" },
+        { id: "alerts", label: "Alerts", count: alertCount }
+    ]);
+
+    function getNodeClass(notification: Notification): string {
+        if (notification.severity === "error") {
+            return "bg-destructive shadow-[0_0_10px_var(--destructive)]";
         }
+        if (notification.severity === "warning") {
+            return "bg-amber-400 shadow-[0_0_10px_rgba(251,191,36,0.65)]";
+        }
+        if (notification.read) {
+            return "bg-muted-foreground/40";
+        }
+        if (notification.type === "movie") {
+            return "bg-primary shadow-[0_0_10px_var(--primary)]";
+        }
+        return "bg-chart-2 shadow-[0_0_10px_var(--chart-2)]";
+    }
+
+    function getTypeBadgeClass(notification: Notification): string {
+        if (notification.severity === "error") {
+            return "bg-destructive/15 text-destructive border-destructive/30";
+        }
+        if (notification.severity === "warning") {
+            return "bg-amber-500/15 text-amber-400 border-amber-500/30";
+        }
+        if (notification.type === "movie") {
+            return "bg-primary/15 text-primary border-primary/30";
+        }
+        return "bg-accent/60 text-accent-foreground border-border";
     }
 
     // TMDB has no separate "episode" root id — a season/episode notification's
@@ -83,11 +147,12 @@
     }
 
     function handleNotificationClick(notification: Notification) {
+        notificationStore.markAsRead(notification.id);
         const href = detailsHref(notification);
-        if (!href) return;
-        if (!notification.read) notificationStore.markAsRead(notification.id);
-        open = false;
-        goto(href);
+        if (href) {
+            open = false;
+            goto(href);
+        }
     }
 
     function handleMarkAsRead(id: string) {
@@ -96,12 +161,10 @@
 
     function handleMarkAllAsRead() {
         notificationStore.markAllAsRead();
-        toast.success("All notifications marked as read");
     }
 
     function handleClearAll() {
         notificationStore.clear();
-        toast.success("All notifications cleared");
     }
 
     function handleClose() {
@@ -118,7 +181,7 @@
         variant = "outline",
         side = "bottom",
         align = "end",
-        sideOffset = 4
+        sideOffset = 10
     } = $props<{
         class?: string;
         iconClass?: string;
@@ -135,11 +198,17 @@
             <Button
                 {variant}
                 size="icon"
-                aria-label="Notifications"
+                aria-label="Notifications{notificationStore.unreadCount > 0
+                    ? ` (${notificationStore.unreadCount} unread)`
+                    : ''}"
                 {...props}
-                class={cn("h-10 w-10 cursor-pointer", className)}>
+                class={cn("relative h-10 w-10 cursor-pointer", className)}>
                 {#if notificationStore.unreadCount > 0}
                     <BellRing class={cn("text-primary fill-primary/10 size-5", iconClass)} />
+                    <span
+                        class="bg-primary text-primary-foreground pointer-events-none absolute -top-0.5 -right-0.5 flex h-4.5 min-w-4.5 items-center justify-center rounded-full px-1 font-mono text-[10px] leading-none font-bold shadow-sm">
+                        {notificationStore.unreadCount > 9 ? "9+" : notificationStore.unreadCount}
+                    </span>
                 {:else}
                     <Bell class={cn("size-5", iconClass)} />
                 {/if}
@@ -147,24 +216,42 @@
         {/snippet}
     </Popover.Trigger>
     <Popover.Content
-        class="border-border bg-popover/95 text-popover-foreground w-96 max-w-[calc(100vw-2rem)] rounded-2xl border p-0 shadow-2xl backdrop-blur-2xl"
+        class="border-primary/25 bg-popover/95 text-popover-foreground relative w-[460px] max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-2xl border p-0 shadow-2xl backdrop-blur-2xl"
         {side}
         {align}
         {sideOffset}>
+        <!-- Subtle luminous top accent hairline -->
+        <div
+            aria-hidden="true"
+            class="via-primary/80 pointer-events-none absolute inset-x-10 top-0 h-px bg-linear-to-r from-transparent to-transparent">
+        </div>
+
         <div class="flex flex-col">
-            <div class="flex items-center justify-between p-4 pb-3">
-                <h3 class="text-sm font-semibold">Notifications</h3>
+            <!-- Header -->
+            <div class="flex items-center justify-between gap-2 px-4 pt-4 pb-3">
+                <div class="flex items-center gap-2.5">
+                    <h3 class="text-foreground text-base font-bold tracking-tight">
+                        Notifications
+                    </h3>
+                    {#if notificationStore.unreadCount > 0}
+                        <span
+                            class="bg-primary/15 text-primary rounded-full px-2 py-0.5 font-mono text-[11px] font-semibold tabular-nums">
+                            {notificationStore.unreadCount} unread
+                        </span>
+                    {/if}
+                </div>
                 <div class="flex items-center gap-1">
                     {#if notificationStore.unreadCount > 0}
                         <Tooltip>
                             {#snippet trigger()}
                                 <Button
                                     variant="ghost"
-                                    size="icon"
+                                    size="sm"
                                     aria-label="Mark all as read"
-                                    class="text-muted-foreground hover:text-foreground h-7 w-7"
+                                    class="text-muted-foreground hover:text-foreground h-7 gap-1 px-2 text-xs"
                                     onclick={handleMarkAllAsRead}>
                                     <CheckCheck class="size-3.5" />
+                                    <span class="hidden sm:inline">Read all</span>
                                 </Button>
                             {/snippet}
                             {#snippet content()}
@@ -185,7 +272,7 @@
                                 </Button>
                             {/snippet}
                             {#snippet content()}
-                                <p>Clear all notifications</p>
+                                <p>Clear all</p>
                             {/snippet}
                         </Tooltip>
                     {/if}
@@ -206,140 +293,277 @@
                     </Tooltip>
                 </div>
             </div>
-            <Separator />
 
-            <div class="notification-scroll max-h-100 overflow-y-auto">
-                {#if notificationStore.notifications.length === 0}
-                    <div class="flex flex-col items-center justify-center p-8 text-center">
+            <!-- Inline Search + Filter Pills -->
+            <div class="border-border/60 space-y-2.5 border-b px-4 pb-3">
+                <div class="relative">
+                    <Search
+                        class="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2" />
+                    <Input
+                        type="search"
+                        aria-label="Filter notifications"
+                        placeholder="Filter notifications…"
+                        bind:value={searchQuery}
+                        class="bg-background/60 border-border/70 h-8 pr-7 pl-8 text-xs" />
+                    {#if searchQuery}
+                        <button
+                            type="button"
+                            aria-label="Clear search"
+                            onclick={() => (searchQuery = "")}
+                            class="text-muted-foreground hover:text-foreground absolute top-1/2 right-2 -translate-y-1/2">
+                            <X class="size-3.5" />
+                        </button>
+                    {/if}
+                </div>
+
+                <div class="flex flex-wrap items-center gap-1.5">
+                    {#each filterTabs as tab (tab.id)}
+                        {@const selected = activeFilter === tab.id}
+                        <button
+                            type="button"
+                            onclick={() => (activeFilter = tab.id)}
+                            class={cn(
+                                "inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors",
+                                selected
+                                    ? "border-primary/40 bg-primary/15 text-primary"
+                                    : "border-border/60 bg-muted/30 text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+                            )}>
+                            <span>{tab.label}</span>
+                            {#if tab.count !== undefined && tab.count > 0}
+                                <span
+                                    class={cn(
+                                        "font-mono text-[10px] tabular-nums",
+                                        selected ? "text-primary" : "text-muted-foreground/80"
+                                    )}>
+                                    {tab.count}
+                                </span>
+                            {/if}
+                        </button>
+                    {/each}
+                </div>
+            </div>
+
+            <!-- Timeline Feed -->
+            <div class="notification-scroll max-h-[min(28rem,calc(100vh-18rem))] overflow-y-auto px-4 py-3">
+                {#if filteredNotifications.length === 0}
+                    <div class="flex flex-col items-center justify-center py-12 text-center">
                         <div
-                            class="bg-muted/20 mb-4 flex items-center justify-center rounded-full p-4">
-                            <Bell class="text-muted-foreground/50 size-8" />
+                            class="border-border/60 bg-muted/25 mb-3 flex size-12 items-center justify-center rounded-2xl border">
+                            <Bell class="text-muted-foreground/60 size-6" />
                         </div>
-                        <p class="text-foreground text-sm font-medium">No notifications yet</p>
-                        <p class="text-muted-foreground/70 mt-1 text-xs">
-                            You'll be notified when items complete
+                        <p class="text-foreground text-sm font-medium">
+                            {notificationStore.notifications.length === 0
+                                ? "No notifications yet"
+                                : "No matching notifications"}
+                        </p>
+                        <p class="text-muted-foreground mt-1 text-xs">
+                            {notificationStore.notifications.length === 0
+                                ? "Completed downloads and alerts will appear here live."
+                                : "Try clearing your search or switching filter tabs."}
                         </p>
                     </div>
                 {:else}
-                    {#snippet notificationBody(notification: Notification)}
+                    {#snippet timelineCardContent(notification: Notification)}
                         <div class="flex items-start justify-between gap-2">
-                            <div class="flex-1 space-y-1">
-                                <div class="flex items-center gap-2">
-                                    <Badge
-                                        variant="secondary"
-                                        class="{getTypeColor(notification.type)} text-[10px]">
-                                        {notification.type}
-                                    </Badge>
-                                    {#if notification.count > 1}
-                                        <span
-                                            class="bg-muted text-muted-foreground rounded-full px-1.5 py-0.5 text-[10px] font-medium tabular-nums">
-                                            ×{notification.count}
-                                        </span>
-                                    {/if}
-                                    {#if !notification.read}
-                                        <div class="size-2 rounded-full bg-blue-500"></div>
-                                    {/if}
+                            <div class="min-w-0 flex-1 space-y-1.5">
+                                <div class="flex items-center justify-between gap-2">
+                                    <div class="flex min-w-0 items-center gap-1.5">
+                                        {#if notification.severity !== "success"}
+                                            <AlertTriangle
+                                                class={cn(
+                                                    "size-3.5 shrink-0",
+                                                    notification.severity === "error"
+                                                        ? "text-destructive"
+                                                        : "text-amber-400"
+                                                )} />
+                                        {:else if notification.type === "movie"}
+                                            <Film class="text-primary size-3.5 shrink-0" />
+                                        {:else}
+                                            <Tv class="text-muted-foreground size-3.5 shrink-0" />
+                                        {/if}
+                                        <p
+                                            class={cn(
+                                                "truncate text-sm leading-snug",
+                                                notification.read
+                                                    ? "text-foreground/80 font-medium"
+                                                    : "text-foreground font-semibold"
+                                            )}>
+                                            {notification.title}
+                                        </p>
+                                    </div>
+                                    <span
+                                        class="text-muted-foreground shrink-0 font-mono text-[11px] tabular-nums">
+                                        {relativeTime(notification.timestamp)}
+                                    </span>
                                 </div>
-                                <p class="text-sm leading-none font-medium">
-                                    {notification.title}
-                                </p>
-                                <p class="text-muted-foreground text-xs">
+
+                                <p class="text-muted-foreground text-xs leading-relaxed">
                                     {notification.message}
                                 </p>
-                                <p class="text-muted-foreground/70 text-xs">
-                                    {relativeTime(notification.timestamp)}
-                                </p>
-                            </div>
-                            <div class="flex flex-col gap-1">
-                                {#if !notification.read}
-                                    <Tooltip>
-                                        {#snippet trigger()}
-                                            <Button
-                                                variant="ghost"
-                                                size="icon"
-                                                aria-label="Mark as read"
-                                                class="text-muted-foreground hover:text-primary size-6"
-                                                onclick={(event) => {
-                                                    event.stopPropagation();
-                                                    handleMarkAsRead(notification.id);
-                                                }}
-                                                onkeydown={(event) => event.stopPropagation()}>
-                                                <Check class="size-3" />
-                                            </Button>
-                                        {/snippet}
-                                        {#snippet content()}
-                                            <p>Mark as read</p>
-                                        {/snippet}
-                                    </Tooltip>
-                                {/if}
-                                <Tooltip>
-                                    {#snippet trigger()}
-                                        <Button
-                                            variant="ghost"
-                                            size="icon"
-                                            aria-label="Remove notification"
-                                            class="text-muted-foreground hover:text-destructive size-6"
-                                            onclick={(event) => {
-                                                event.stopPropagation();
-                                                handleRemove(notification.id);
-                                            }}
-                                            onkeydown={(event) => event.stopPropagation()}>
-                                            <Trash2 class="size-3" />
-                                        </Button>
-                                    {/snippet}
-                                    {#snippet content()}
-                                        <p>Remove</p>
-                                    {/snippet}
-                                </Tooltip>
+
+                                <div class="flex items-center justify-between gap-2 pt-0.5">
+                                    <div class="flex items-center gap-1.5">
+                                        <span
+                                            class={cn(
+                                                "inline-flex items-center rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-semibold tracking-wider uppercase",
+                                                getTypeBadgeClass(notification)
+                                            )}>
+                                            {notification.severity !== "success"
+                                                ? notification.severity
+                                                : notification.type}
+                                        </span>
+                                        {#if notification.count > 1}
+                                            <span
+                                                class="bg-muted text-muted-foreground rounded-md px-1.5 py-0.5 font-mono text-[10px] font-semibold tabular-nums">
+                                                ×{notification.count}
+                                            </span>
+                                        {/if}
+                                    </div>
+
+                                    <div
+                                        class="flex items-center gap-0.5 opacity-80 transition-opacity group-hover/notif:opacity-100">
+                                        {#if !notification.read}
+                                            <Tooltip>
+                                                {#snippet trigger()}
+                                                    <Button
+                                                        variant="ghost"
+                                                        size="icon"
+                                                        aria-label="Mark as read"
+                                                        class="text-muted-foreground hover:text-primary size-6 rounded-md"
+                                                        onclick={(event) => {
+                                                            event.stopPropagation();
+                                                            handleMarkAsRead(notification.id);
+                                                        }}
+                                                        onkeydown={(event) =>
+                                                            event.stopPropagation()}>
+                                                        <Check class="size-3.5" />
+                                                    </Button>
+                                                {/snippet}
+                                                {#snippet content()}
+                                                    <p>Mark as read</p>
+                                                {/snippet}
+                                            </Tooltip>
+                                        {/if}
+                                        <Tooltip>
+                                            {#snippet trigger()}
+                                                <Button
+                                                    variant="ghost"
+                                                    size="icon"
+                                                    aria-label="Remove notification"
+                                                    class="text-muted-foreground hover:text-destructive size-6 rounded-md"
+                                                    onclick={(event) => {
+                                                        event.stopPropagation();
+                                                        handleRemove(notification.id);
+                                                    }}
+                                                    onkeydown={(event) => event.stopPropagation()}>
+                                                    <Trash2 class="size-3.5" />
+                                                </Button>
+                                            {/snippet}
+                                            {#snippet content()}
+                                                <p>Remove</p>
+                                            {/snippet}
+                                        </Tooltip>
+                                    </div>
+                                </div>
                             </div>
                         </div>
                     {/snippet}
 
-                    {#each notificationStore.notifications as notification (notification.id)}
-                        {const href = $derived(detailsHref(notification))}
-                        {#if href}
-                            <!-- biome-ignore lint/a11y/useSemanticElements: notificationBody renders its own <button>s (mark-as-read, remove) for the row's per-item actions — nesting a <button> inside a <button> is invalid HTML, so this can't be a real button and still contain those. -->
-                            <div
-                                class="border-border/50 hover:bg-muted/30 border-b p-3 transition-colors {!notification.read
-                                    ? 'bg-muted/10'
-                                    : ''} cursor-pointer"
-                                role="button"
-                                tabindex={0}
-                                onclick={() => handleNotificationClick(notification)}
-                                onkeydown={(event) => {
-                                    if (event.key === "Enter" || event.key === " ") {
-                                        event.preventDefault();
-                                        handleNotificationClick(notification);
-                                    }
-                                }}>
-                                {@render notificationBody(notification)}
-                            </div>
-                        {:else}
-                            <div
-                                class="border-border/50 hover:bg-muted/30 border-b p-3 transition-colors {!notification.read
-                                    ? 'bg-muted/10'
-                                    : ''}">
-                                {@render notificationBody(notification)}
-                            </div>
-                        {/if}
-                    {/each}
+                    <div class="relative pl-6">
+                        <!-- Vertical timeline rail -->
+                        <div
+                            aria-hidden="true"
+                            class="bg-border/70 absolute top-3 bottom-3 left-2 w-px">
+                        </div>
+
+                        <div class="flex flex-col gap-2.5">
+                            {#each filteredNotifications as notification (notification.id)}
+                                {const href = $derived(detailsHref(notification))}
+                                <div class="group/notif relative">
+                                    <!-- Glowing timeline node -->
+                                    <span
+                                        aria-hidden="true"
+                                        class={cn(
+                                            "ring-popover absolute top-4 -left-[20.5px] z-10 size-2.5 rounded-full ring-4 transition-transform duration-200 group-hover/notif:scale-125",
+                                            getNodeClass(notification)
+                                        )}>
+                                    </span>
+
+                                    {#if href}
+                                        <!-- biome-ignore lint/a11y/useSemanticElements: timelineCardContent renders its own <button>s (mark-as-read, remove) so this container cannot be a native <button>. -->
+                                        <div
+                                            role="button"
+                                            tabindex={0}
+                                            onclick={() => handleNotificationClick(notification)}
+                                            onkeydown={(event) => {
+                                                if (event.key === "Enter" || event.key === " ") {
+                                                    event.preventDefault();
+                                                    handleNotificationClick(notification);
+                                                }
+                                            }}
+                                            class={cn(
+                                                "cursor-pointer rounded-xl border p-3 transition-all duration-150",
+                                                notification.severity === "error"
+                                                    ? "border-destructive/35 bg-destructive/8 hover:border-destructive/60"
+                                                    : !notification.read
+                                                      ? "border-primary/25 bg-card/80 hover:border-primary/50 hover:bg-card"
+                                                      : "border-border/50 bg-card/40 hover:border-border hover:bg-card/70"
+                                            )}>
+                                            {@render timelineCardContent(notification)}
+                                        </div>
+                                    {:else}
+                                        <div
+                                            class={cn(
+                                                "rounded-xl border p-3 transition-colors",
+                                                notification.severity === "error"
+                                                    ? "border-destructive/35 bg-destructive/8"
+                                                    : !notification.read
+                                                      ? "border-primary/25 bg-card/80"
+                                                      : "border-border/50 bg-card/40"
+                                            )}>
+                                            {@render timelineCardContent(notification)}
+                                        </div>
+                                    {/if}
+                                </div>
+                            {/each}
+                        </div>
+                    </div>
                 {/if}
             </div>
 
-            {#if notificationStore.connectionStatus === "error"}
-                <div class="border-destructive/20 bg-destructive/10 border-t p-3">
-                    <p class="text-destructive text-xs">
-                        Connection error. Notifications may be delayed.
-                    </p>
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        class="mt-2 h-6 text-xs"
-                        onclick={() => notificationStore.reconnect()}>
-                        Reconnect
-                    </Button>
+            <!-- Footer Status & Activity Link -->
+            <div
+                class="border-border/60 bg-muted/20 flex items-center justify-between gap-2 border-t px-4 py-2.5">
+                <div class="flex items-center gap-2">
+                    {#if notificationStore.connectionStatus === "error"}
+                        <span class="bg-destructive size-2 rounded-full"></span>
+                        <span class="text-destructive font-mono text-[11px]">Disconnected</span>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            class="h-6 px-2 text-[11px]"
+                            onclick={() => notificationStore.reconnect()}>
+                            Reconnect
+                        </Button>
+                    {:else if notificationStore.connectionStatus === "connecting"}
+                        <span class="bg-amber-400 size-2 animate-pulse rounded-full"></span>
+                        <span class="text-muted-foreground font-mono text-[11px]">Connecting…</span>
+                    {:else}
+                        <span class="bg-emerald-500 size-2 rounded-full shadow-[0_0_8px_rgba(16,185,129,0.7)]"></span>
+                        <span class="text-muted-foreground font-mono text-[11px]">Live stream</span>
+                    {/if}
                 </div>
-            {/if}
+
+                {#if canViewActivity}
+                    <a
+                        href={resolve("activity")}
+                        onclick={() => (open = false)}
+                        class="text-primary hover:text-primary/80 inline-flex items-center gap-1 text-xs font-semibold transition-colors">
+                        Activity log
+                        <ArrowRight class="size-3.5" />
+                    </a>
+                {/if}
+            </div>
         </div>
     </Popover.Content>
 </Popover.Root>
@@ -369,6 +593,6 @@
     }
 
     .notification-scroll::-webkit-scrollbar-thumb:hover {
-        background-color: rgb(255 255 255 / 25%);
+        background-color: color-mix(in oklab, var(--muted-foreground) 50%, transparent);
     }
 </style>
