@@ -5,9 +5,8 @@
     import { page } from "$app/state";
     import { authClient } from "#lib/auth-client.js";
     import NotificationCenter from "#lib/components/notification-center.svelte";
-    import * as Avatar from "#lib/components/ui/avatar/index.js";
+    import UserAvatar from "#lib/components/user-avatar.svelte";
     import { Button } from "#lib/components/ui/button/index.js";
-    import { getInitials } from "#lib/utils.js";
     import CalendarDays from "@lucide/svelte/icons/calendar-days";
     import FileClock from "@lucide/svelte/icons/file-clock";
     import Activity from "@lucide/svelte/icons/activity";
@@ -113,14 +112,7 @@
             <Tooltip>
                 {#snippet trigger()}
                     <a href={resolve("auth")} class="cursor-pointer" aria-label="Profile">
-                        <Avatar.Root>
-                            {#if user.image}
-                                <Avatar.Image src={user.image} alt={handle} />
-                            {/if}
-                            <Avatar.Fallback class="bg-primary text-primary-foreground">
-                                {getInitials(handle)}
-                            </Avatar.Fallback>
-                        </Avatar.Root>
+                        <UserAvatar name={handle} image={user.image} size="md" />
                     </a>
                 {/snippet}
                 {#snippet content()}
@@ -143,11 +135,7 @@
             </Button>
         {:else}
             <a href={resolve("auth/login")} class="cursor-pointer" aria-label="Login">
-                <Avatar.Root>
-                    <Avatar.Fallback class="bg-primary text-primary-foreground">
-                        {getInitials("Guest")}
-                    </Avatar.Fallback>
-                </Avatar.Root>
+                <UserAvatar name="Guest" size="md" />
             </a>
         {/if}
     </div>
@@ -178,14 +166,7 @@
                         href={resolve("auth")}
                         class="flex items-center gap-3"
                         onclick={() => (sidebar.open = false)}>
-                        <Avatar.Root class="size-8">
-                            {#if user.image}
-                                <Avatar.Image src={user.image} alt={handle} />
-                            {/if}
-                            <Avatar.Fallback class="bg-primary text-primary-foreground text-xs">
-                                {getInitials(handle)}
-                            </Avatar.Fallback>
-                        </Avatar.Root>
+                        <UserAvatar name={handle} image={user.image} size="sm" />
                         <p class="text-foreground/90 text-sm font-medium">
                             {handle}
                         </p>
@@ -212,11 +193,7 @@
                         href={resolve("auth/login")}
                         class="flex items-center gap-3"
                         onclick={() => (sidebar.open = false)}>
-                        <Avatar.Root class="size-8">
-                            <Avatar.Fallback class="bg-primary text-primary-foreground text-xs">
-                                {getInitials("Guest")}
-                            </Avatar.Fallback>
-                        </Avatar.Root>
+                        <UserAvatar name="Guest" size="sm" />
                         <p class="text-sm font-medium">Sign in</p>
                     </a>
                     <ThemeSwitcher side="top" align="end" />

@@ -2,7 +2,7 @@
     import { Input } from "#lib/components/ui/input/index.js";
     import { Label } from "#lib/components/ui/label/index.js";
     import { Button } from "#lib/components/ui/button/index.js";
-    import * as Avatar from "#lib/components/ui/avatar/index.js";
+    import UserAvatar from "#lib/components/user-avatar.svelte";
     import * as Table from "#lib/components/ui/table/index.js";
     import * as Dialog from "#lib/components/ui/dialog/index.js";
     import * as AlertDialog from "#lib/components/ui/alert-dialog/index.js";
@@ -24,7 +24,6 @@
     import { authClient, type AuthUser } from "#lib/auth-client.js";
     import { createUserSchema } from "#lib/schemas/auth.js";
     import * as dateUtils from "#lib/utils/date.js";
-    import { getInitials } from "#lib/utils.js";
     import { validateForm } from "./validate";
 
     let {
@@ -447,15 +446,11 @@
                         <Table.Row>
                             <Table.Cell>
                                 <div class="flex items-center gap-3">
-                                    <Avatar.Root class="size-8 shrink-0">
-                                        {#if user.image}
-                                            <Avatar.Image src={user.image} alt={name} />
-                                        {/if}
-                                        <Avatar.Fallback
-                                            class="bg-primary text-primary-foreground text-xs">
-                                            {getInitials(name)}
-                                        </Avatar.Fallback>
-                                    </Avatar.Root>
+                                    <UserAvatar
+                                        {name}
+                                        image={user.image}
+                                        size="sm"
+                                        class="shrink-0" />
                                     <div class="min-w-0">
                                         <div class="flex items-center gap-1.5 font-medium">
                                             <span class="truncate">{name}</span>
@@ -507,15 +502,11 @@
                 <div class="border-border bg-card space-y-3 rounded-lg border p-4">
                     <div class="flex items-start justify-between gap-2">
                         <div class="flex min-w-0 items-center gap-3">
-                            <Avatar.Root class="size-9 shrink-0">
-                                {#if user.image}
-                                    <Avatar.Image src={user.image} alt={name} />
-                                {/if}
-                                <Avatar.Fallback
-                                    class="bg-primary text-primary-foreground text-xs">
-                                    {getInitials(name)}
-                                </Avatar.Fallback>
-                            </Avatar.Root>
+                            <UserAvatar
+                                {name}
+                                image={user.image}
+                                size="md"
+                                class="shrink-0" />
                             <div class="min-w-0">
                                 <div class="flex items-center gap-1.5 font-medium">
                                     <span class="truncate">{name}</span>

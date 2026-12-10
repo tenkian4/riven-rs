@@ -9,7 +9,7 @@
     import { Label } from "#lib/components/ui/label/index.js";
     import * as Card from "#lib/components/ui/card/index.js";
     import * as AlertDialog from "#lib/components/ui/alert-dialog/index.js";
-    import * as Avatar from "#lib/components/ui/avatar/index.js";
+    import UserAvatar from "#lib/components/user-avatar.svelte";
     import Passkeys from "#lib/components/auth/passkeys.svelte";
     import PasswordChangeForm from "#lib/components/auth/password-change-form.svelte";
     import SetPasswordForm from "#lib/components/auth/set-password-form.svelte";
@@ -17,7 +17,6 @@
     import AccountLinks from "#lib/components/auth/account-links.svelte";
     import UpdateUserForm from "#lib/components/auth/update-user-form.svelte";
     import * as dateUtils from "#lib/utils/date.js";
-    import { getInitials } from "#lib/utils.js";
     import { toast } from "svelte-sonner";
     import PageShell from "#lib/components/page-shell.svelte";
     import Calendar from "@lucide/svelte/icons/calendar";
@@ -80,15 +79,11 @@
         <div
             class="relative z-10 flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
             <div class="flex flex-col gap-4 sm:flex-row sm:items-center">
-                <Avatar.Root
-                    class="ring-primary/40 ring-offset-card size-18 shrink-0 text-xl ring-2 ring-offset-2">
-                    {#if data.user?.image}
-                        <Avatar.Image src={data.user.image} alt={displayName} />
-                    {/if}
-                    <Avatar.Fallback class="bg-primary text-primary-foreground font-semibold">
-                        {getInitials(displayName)}
-                    </Avatar.Fallback>
-                </Avatar.Root>
+                <UserAvatar
+                    name={displayName}
+                    image={data.user?.image}
+                    size="lg"
+                    class="ring-primary/50 ring-offset-card shrink-0 ring-2 ring-offset-2" />
 
                 <div class="min-w-0">
                     <div class="flex flex-wrap items-center gap-2.5">
