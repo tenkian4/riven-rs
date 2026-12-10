@@ -313,6 +313,24 @@ fn plugin_settings_merge_db_override_overrides_and_serializes_supported_values()
 }
 
 #[test]
+fn plugin_settings_env_vars_take_precedence_over_db_override() {
+    let mut settings = PluginSettings::from_env_pairs("NOTIFICATIONS", &[("urls", "pbul://env")]);
+
+    settings.merge_db_override(&serde_json::json!({
+        "urls": "pbul://db,ntfy://db",
+        "detailed": true,
+    }));
+
+    assert_eq!(settings.get("urls"), Some("pbul://env"));
+    assert_eq!(
+        settings.env_var_for("urls"),
+        Some("RIVEN_PLUGIN_SETTING__NOTIFICATIONS__URLS")
+    );
+    assert!(settings.get_bool("detailed"));
+    assert_eq!(settings.env_var_for("detailed"), None);
+}
+
+#[test]
 fn plugin_settings_reports_empty_only_when_no_values_exist() {
     let empty = plugin_settings(&[]);
     let whitespace_only = plugin_settings(&[("blank", "   ")]);

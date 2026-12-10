@@ -190,69 +190,39 @@ async fn apply_general_settings(ctx: &Context<'_>, mut settings: serde_json::Val
     let settings = settings;
 
     repo::set_setting("general", settings.clone()).await?;
+    riven_core::settings::sync_env_fallbacks_from_general(&settings);
+
+    // Resolve effective settings with strict precedence (Defaults → DB → Env)
+    // so saving General settings never overrides a value locked by an env var.
+    let effective = RivenSettings::load_with_db_override(Some(&settings))
+        .unwrap_or_else(|_| log_settings_from_json(&settings, true));
 
     let log_control = ctx.data::<Arc<LogControl>>()?;
-    let enabled = settings
-        .get("logging_enabled")
-        .and_then(coerce_json_bool)
-        .unwrap_or(true);
-    let log_settings = log_settings_from_json(&settings, enabled);
     log_control
-        .apply(&log_settings)
+        .apply(&effective)
         .map_err(|error| Error::new(error.to_string()))?;
 
     let queue = ctx.data::<Arc<JobQueue>>()?;
-    if let Some(v) = settings
-        .get("attempt_unknown_downloads")
-        .and_then(serde_json::Value::as_bool)
-    {
-        queue.attempt_unknown_downloads.store(v, Ordering::SeqCst);
-    }
+    queue
+        .attempt_unknown_downloads
+        .store(effective.attempt_unknown_downloads, Ordering::SeqCst);
 
     let mut reindex_cfg = queue.reindex_config.write().await;
-    reindex_cfg.schedule_offset_minutes = settings
-        .get("schedule_offset_minutes")
-        .and_then(serde_json::Value::as_u64)
-        .unwrap_or(reindex_cfg.schedule_offset_minutes);
-    reindex_cfg.unknown_air_date_offset_days = settings
-        .get("unknown_air_date_offset_days")
-        .and_then(serde_json::Value::as_u64)
-        .unwrap_or(reindex_cfg.unknown_air_date_offset_days);
-    reindex_cfg.movie_streaming.wait_for_streaming_date = settings
-        .get("movie_wait_for_streaming_date")
-        .and_then(serde_json::Value::as_bool)
-        .unwrap_or(reindex_cfg.movie_streaming.wait_for_streaming_date);
-    reindex_cfg.movie_streaming.unknown_check_days = settings
-        .get("movie_unknown_streaming_check_days")
-        .and_then(serde_json::Value::as_u64)
-        .unwrap_or(reindex_cfg.movie_streaming.unknown_check_days);
-    reindex_cfg.movie_streaming.window_days = settings
-        .get("movie_streaming_window_days")
-        .and_then(serde_json::Value::as_u64)
-        .unwrap_or(reindex_cfg.movie_streaming.window_days);
+    reindex_cfg.schedule_offset_minutes = effective.schedule_offset_minutes;
+    reindex_cfg.unknown_air_date_offset_days = effective.unknown_air_date_offset_days;
+    reindex_cfg.movie_streaming.wait_for_streaming_date = effective.movie_wait_for_streaming_date;
+    reindex_cfg.movie_streaming.unknown_check_days = effective.movie_unknown_streaming_check_days;
+    reindex_cfg.movie_streaming.window_days = effective.movie_streaming_window_days;
     drop(reindex_cfg);
-    queue.retry_interval_secs.store(
-        settings
-            .get("retry_interval_secs")
-            .and_then(serde_json::Value::as_u64)
-            .unwrap_or(queue.retry_interval_secs.load(Ordering::SeqCst)),
-        Ordering::SeqCst,
-    );
-    queue.maximum_scrape_attempts.store(
-        settings
-            .get("maximum_scrape_attempts")
-            .and_then(serde_json::Value::as_u64)
-            .map_or(queue.maximum_scrape_attempts.load(Ordering::SeqCst), |v| {
-                v as u32
-            }),
-        Ordering::SeqCst,
-    );
+    queue
+        .retry_interval_secs
+        .store(effective.retry_interval_secs, Ordering::SeqCst);
+    queue
+        .maximum_scrape_attempts
+        .store(effective.maximum_scrape_attempts, Ordering::SeqCst);
 
     let previous_filesystem = queue.filesystem_settings.read().await.clone();
-    let mut filesystem = settings
-        .get("filesystem")
-        .and_then(|v| serde_json::from_value::<FilesystemSettings>(v.clone()).ok())
-        .unwrap_or_default();
+    let mut filesystem = effective.filesystem;
     // An empty mount path means "unset" — the mount point is a boot-time concern,
     // so keep the running mount rather than tearing the VFS down by remounting at "".
     if filesystem.mount_path.trim().is_empty() {

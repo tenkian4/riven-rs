@@ -167,6 +167,7 @@
                                 {#each group.fields as field (field.key)}
                                     {#if selected.id === "notifications" && field.key === "urls"}
                                         <NotificationEndpointsEditor
+                                            lockedByEnv={field.locked_by_env}
                                             bind:value={
                                                 () => String(selected.values[field.key] ?? ""),
                                                 (v) => {

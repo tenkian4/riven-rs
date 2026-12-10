@@ -1,12 +1,14 @@
 <script lang="ts">
     import Eye from "@lucide/svelte/icons/eye";
     import EyeOff from "@lucide/svelte/icons/eye-off";
+    import Lock from "@lucide/svelte/icons/lock";
     import * as ButtonGroup from "#lib/components/ui/button-group/index.js";
     import { Button } from "#lib/components/ui/button/index.js";
     import { Input } from "#lib/components/ui/input/index.js";
     import { Label } from "#lib/components/ui/label/index.js";
     import * as Select from "#lib/components/ui/select/index.js";
     import { Switch } from "#lib/components/ui/switch/index.js";
+    import * as Tooltip from "#lib/components/ui/tooltip/index.js";
     import { settingsSwitchClass } from "./helpers";
     import SettingFieldEditor from "./setting-field-editor.svelte";
     import type { SettingFieldDef } from "./types";
@@ -31,6 +33,8 @@
     let arrayDraft = $state("");
     let arrayPickerOpen = $state(false);
     let activeTab = $state<string | null>(null);
+
+    const isLocked = $derived(Boolean(field.locked_by_env) || field.read_only === true);
 
     function isRecord(input: unknown): input is Record<string, unknown> {
         return input !== null && typeof input === "object" && !Array.isArray(input);
@@ -259,6 +263,26 @@
     }
 </script>
 
+{#snippet envLockBadge()}
+    {#if field.locked_by_env}
+        <Tooltip.Root>
+            <Tooltip.Trigger
+                type="button"
+                class="border-border/70 bg-muted/70 text-muted-foreground hover:text-foreground inline-flex items-center justify-center rounded-md border p-1 transition-colors"
+                aria-label={`Locked by environment variable ${field.locked_by_env}`}>
+                <Lock class="size-3 shrink-0" />
+            </Tooltip.Trigger>
+            <Tooltip.Content side="top" class="max-w-xs text-xs">
+                <p class="font-medium">Locked by container environment</p>
+                <p class="mt-0.5 opacity-90">
+                    Controlled by <code class="font-mono">{field.locked_by_env}</code>. Remove or
+                    unset this environment variable to edit here.
+                </p>
+            </Tooltip.Content>
+        </Tooltip.Root>
+    {/if}
+{/snippet}
+
 <div class={["space-y-3", !nested && "rounded-lg border p-4"]}>
     {#if field.type === "object" && field.display === "tabs"}
         {const objectValue = $derived(ensureObject(field.fields ?? []))}
@@ -404,7 +428,10 @@
         {const filterItems = $derived(selectedFilterItems())}
         {const filteredOptions = $derived(filteredArrayOptions())}
         <div class="space-y-2">
-            <Label for={idFor(path)}>{field.label}</Label>
+            <div class="flex items-center gap-1.5">
+                <Label for={idFor(path)}>{field.label}</Label>
+                {@render envLockBadge()}
+            </div>
             {#if field.description}
                 <p class="text-muted-foreground text-sm">{field.description}</p>
             {/if}
@@ -502,7 +529,10 @@
     {:else if field.type === "boolean"}
         <div class="flex items-center justify-between gap-4">
             <div class="space-y-0.5">
-                <Label>{field.label}</Label>
+                <div class="flex items-center gap-1.5">
+                    <Label>{field.label}</Label>
+                    {@render envLockBadge()}
+                </div>
                 {#if field.description}
                     <p class="text-muted-foreground text-sm">{field.description}</p>
                 {/if}
@@ -510,19 +540,26 @@
             <Switch
                 class={settingsSwitchClass}
                 checked={!!value}
-                onCheckedChange={(next) => (value = next)} />
+                disabled={isLocked}
+                onCheckedChange={(next) => {
+                    if (!isLocked) value = next;
+                }} />
         </div>
     {:else if field.type === "nullable_boolean"}
         <div class="space-y-2">
-            <Label for={idFor(path)}>{field.label}</Label>
+            <div class="flex items-center gap-1.5">
+                <Label for={idFor(path)}>{field.label}</Label>
+                {@render envLockBadge()}
+            </div>
             {#if field.description}
                 <p class="text-muted-foreground text-sm">{field.description}</p>
             {/if}
             <Select.Root
                 type="single"
+                disabled={isLocked}
                 value={value == null ? "any" : value === true ? "true" : "false"}
                 onValueChange={(next: string) => {
-                    value = next === "any" ? null : next === "true";
+                    if (!isLocked) value = next === "any" ? null : next === "true";
                 }}>
                 <Select.Trigger class="max-w-xs">
                     {value == null
@@ -559,15 +596,21 @@
         </div>
     {:else if field.options?.length}
         <div class="space-y-2">
-            <Label for={idFor(path)}>{field.label}</Label>
+            <div class="flex items-center gap-1.5">
+                <Label for={idFor(path)}>{field.label}</Label>
+                {@render envLockBadge()}
+            </div>
             {#if field.description}
                 <p class="text-muted-foreground text-sm">{field.description}</p>
             {/if}
             <Select.Root
                 type="single"
+                disabled={isLocked}
                 value={value != null ? String(value) : (field.default_value ?? "")}
-                onValueChange={(next: string) => (value = next)}>
-                <Select.Trigger class="max-w-xs">
+                onValueChange={(next: string) => {
+                    if (!isLocked) value = next;
+                }}>
+                <Select.Trigger class="max-w-xs" disabled={isLocked}>
                     {value != null ? String(value) : (field.default_value ?? field.label)}
                 </Select.Trigger>
                 <Select.Content>
@@ -579,7 +622,10 @@
         </div>
     {:else if field.type === "password"}
         <div class="space-y-2">
-            <Label for={idFor(path)}>{field.label}</Label>
+            <div class="flex items-center gap-1.5">
+                <Label for={idFor(path)}>{field.label}</Label>
+                {@render envLockBadge()}
+            </div>
             {#if field.description}
                 <p class="text-muted-foreground text-sm">{field.description}</p>
             {/if}
@@ -589,8 +635,11 @@
                     type={passwordRevealed ? "text" : "password"}
                     placeholder={field.placeholder ?? ""}
                     value={value != null ? String(value) : ""}
+                    disabled={isLocked}
                     autocomplete="new-password"
-                    oninput={(event) => (value = (event.currentTarget as HTMLInputElement).value)}
+                    oninput={(event) => {
+                        if (!isLocked) value = (event.currentTarget as HTMLInputElement).value;
+                    }}
                     class="flex-1" />
                 <ButtonGroup.Root class="shrink-0">
                     <Button
@@ -610,7 +659,10 @@
         </div>
     {:else}
         <div class="space-y-2">
-            <Label for={idFor(path)}>{field.label}</Label>
+            <div class="flex items-center gap-1.5">
+                <Label for={idFor(path)}>{field.label}</Label>
+                {@render envLockBadge()}
+            </div>
             {#if field.description}
                 <p class="text-muted-foreground text-sm">{field.description}</p>
             {/if}
@@ -620,7 +672,9 @@
                 min={field.type === "number" ? "0" : undefined}
                 placeholder={field.placeholder ?? field.default_value ?? ""}
                 value={value != null ? String(value) : ""}
+                disabled={isLocked}
                 oninput={(event) => {
+                    if (isLocked) return;
                     const raw = (event.currentTarget as HTMLInputElement).value;
                     value = field.type === "number" ? (raw === "" ? null : Number(raw)) : raw;
                 }}

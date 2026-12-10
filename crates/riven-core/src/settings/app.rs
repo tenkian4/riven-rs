@@ -1,3 +1,6 @@
+use std::collections::HashMap;
+use std::sync::{OnceLock, RwLock};
+
 use figment::{
     Figment,
     providers::{Env, Serialized},
@@ -5,6 +8,88 @@ use figment::{
 use serde::{Deserialize, Serialize};
 
 use super::{FilesystemSettings, OidcProviderSettings};
+
+/// Mapping from general-settings JSON keys to their standalone container
+/// environment variable names (settings read outside `RivenSettings`).
+pub const GENERAL_ENV_FALLBACK_KEYS: &[(&str, &str)] = &[
+    ("memory_limit_mb", "RIVEN_MEMORY_LIMIT_MB"),
+    ("read_ahead_cache_bytes", "RIVEN_READ_AHEAD_CACHE_BYTES"),
+    ("usenet_cache_bytes", "RIVEN_USENET_CACHE_BYTES"),
+    ("usenet_meta_cache_bytes", "RIVEN_USENET_META_CACHE_BYTES"),
+    ("usenet_nzb_cache_bytes", "RIVEN_USENET_NZB_CACHE_BYTES"),
+    (
+        "usenet_segment_size_cache_bytes",
+        "RIVEN_USENET_SEGMENT_SIZE_CACHE_BYTES",
+    ),
+    ("usenet_nzb_cache_dir", "RIVEN_USENET_NZB_CACHE_DIR"),
+    (
+        "usenet_nzb_cache_ttl_secs",
+        "RIVEN_USENET_NZB_CACHE_TTL_SECS",
+    ),
+    (
+        "usenet_health_scan_interval_secs",
+        "RIVEN_USENET_HEALTH_SCAN_INTERVAL_SECS",
+    ),
+    ("usenet_health_scan_batch", "RIVEN_USENET_HEALTH_SCAN_BATCH"),
+    ("usenet_auto_repair", "RIVEN_USENET_AUTO_REPAIR"),
+    (
+        "usenet_repair_base_interval_secs",
+        "RIVEN_USENET_REPAIR_BASE_INTERVAL_SECS",
+    ),
+    (
+        "usenet_repair_max_cooldown_secs",
+        "RIVEN_USENET_REPAIR_MAX_COOLDOWN_SECS",
+    ),
+    (
+        "usenet_disable_meta_compaction",
+        "RIVEN_USENET_DISABLE_META_COMPACTION",
+    ),
+];
+
+static RUNTIME_DB_FALLBACKS: OnceLock<RwLock<HashMap<String, String>>> = OnceLock::new();
+
+/// Refresh the process-wide DB fallback map from the stored `general` settings
+/// JSON. Environment variables ALWAYS take precedence when read via [`env_or_db`].
+pub fn sync_env_fallbacks_from_general(general: &serde_json::Value) {
+    let mut map = HashMap::new();
+    if let Some(obj) = general.as_object() {
+        for &(json_key, env_var) in GENERAL_ENV_FALLBACK_KEYS {
+            if let Some(val) = obj.get(json_key) {
+                let as_str = match val {
+                    serde_json::Value::String(s) => Some(s.trim().to_string()),
+                    serde_json::Value::Number(n) => Some(n.to_string()),
+                    serde_json::Value::Bool(b) => Some(b.to_string()),
+                    _ => None,
+                };
+                if let Some(s) = as_str
+                    && !s.is_empty()
+                {
+                    map.insert(env_var.to_string(), s);
+                }
+            }
+        }
+    }
+    let lock = RUNTIME_DB_FALLBACKS.get_or_init(|| RwLock::new(HashMap::new()));
+    if let Ok(mut guard) = lock.write() {
+        *guard = map;
+    }
+}
+
+/// Read a standalone env-backed setting with strict precedence:
+/// container environment variable first, then DB-configured UI fallback.
+pub fn env_or_db(env_var: &str) -> Option<String> {
+    if let Ok(val) = std::env::var(env_var) {
+        let trimmed = val.trim();
+        if !trimmed.is_empty() {
+            return Some(trimmed.to_string());
+        }
+    }
+    RUNTIME_DB_FALLBACKS
+        .get()
+        .and_then(|lock| lock.read().ok())
+        .and_then(|map| map.get(env_var).cloned())
+        .filter(|v| !v.trim().is_empty())
+}
 
 /// Core application settings, loaded from environment variables.
 /// Prefix: RIVEN_SETTING__
@@ -173,6 +258,20 @@ impl RivenSettings {
         Ok(settings)
     }
 
+    /// Load settings with strict precedence: Defaults → DB (`general`) → Environment (`RIVEN_SETTING__*`).
+    /// Environment variables always win over DB/UI overrides.
+    pub fn load_with_db_override(db_override: Option<&serde_json::Value>) -> anyhow::Result<Self> {
+        let mut base = Self::default();
+        if let Some(db) = db_override {
+            base.apply_general_db_override(db);
+        }
+        let settings: Self = Figment::new()
+            .merge(Serialized::defaults(base))
+            .merge(Env::prefixed("RIVEN_SETTING__").split("__"))
+            .extract()?;
+        Ok(settings)
+    }
+
     pub fn apply_general_db_override(&mut self, value: &serde_json::Value) {
         let Some(settings) = value.as_object() else {
             return;
@@ -238,6 +337,36 @@ impl RivenSettings {
             &mut self.vfs_debug_logging,
             setting_bool(settings, "vfs_debug_logging"),
         );
+        set_if_some(
+            &mut self.log_directory,
+            setting_non_empty_string(settings, "log_directory"),
+        );
+        set_if_some(
+            &mut self.reconcile_scheduled_reindexes,
+            setting_bool(settings, "reconcile_scheduled_reindexes"),
+        );
+        set_if_some(
+            &mut self.public_url,
+            setting_string(settings, "public_url"),
+        );
+        set_if_some(
+            &mut self.cors_allowed_origins,
+            setting_string(settings, "cors_allowed_origins"),
+        );
+        set_if_some(
+            &mut self.gql_host,
+            setting_non_empty_string(settings, "gql_host"),
+        );
+        set_if_some(
+            &mut self.gql_port,
+            setting_u64(settings, "gql_port")
+                .filter(|&v| v > 0)
+                .and_then(|value| value.try_into().ok()),
+        );
+        set_if_some(
+            &mut self.media_port,
+            setting_u64(settings, "media_port").and_then(|value| value.try_into().ok()),
+        );
     }
 }
 
@@ -264,6 +393,13 @@ fn setting_string(
     key: &str,
 ) -> Option<String> {
     settings.get(key)?.as_str().map(str::to_string)
+}
+
+fn setting_non_empty_string(
+    settings: &serde_json::Map<String, serde_json::Value>,
+    key: &str,
+) -> Option<String> {
+    setting_string(settings, key).filter(|s| !s.trim().is_empty())
 }
 
 fn set_if_some<T>(slot: &mut T, value: Option<T>) {

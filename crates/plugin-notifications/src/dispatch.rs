@@ -70,9 +70,12 @@ pub(crate) async fn dispatch_webhooks(
                     priority.as_deref(),
                     tags.as_deref(),
                     payload,
+                    custom_title,
+                    custom_body,
                 )
                 .await
                 {
+                    all_ok = false;
                     // Never log `url_str` here — a basic-auth password or
                     // bearer token in the URL would end up in the logs.
                     tracing::error!(error = %error, endpoint = %base_url, "failed to send ntfy notification");
@@ -556,6 +559,8 @@ async fn send_ntfy(
     priority: Option<&str>,
     tags: Option<&str>,
     payload: &NotificationPayload,
+    custom_title: Option<&str>,
+    custom_body: Option<&str>,
 ) -> anyhow::Result<()> {
     // ntfy only parses a JSON publish body at the root endpoint — POSTing
     // JSON straight to `/{topic}` (as this used to) gets treated as a plain
@@ -564,7 +569,7 @@ async fn send_ntfy(
     // header-based per-topic form would need every non-ASCII byte (accented
     // titles, the "•" separator below) RFC 2047-encoded, since HTTP header
     // values are ASCII-only.
-    let body = build_ntfy_body(topic, priority, tags, payload);
+    let body = build_ntfy_body(topic, priority, tags, payload, custom_title, custom_body);
     tracing::debug!(
         topic,
         title = %payload.full_title,
@@ -588,11 +593,19 @@ pub(crate) fn build_ntfy_body(
     priority: Option<&str>,
     tags: Option<&str>,
     payload: &NotificationPayload,
+    custom_title: Option<&str>,
+    custom_body: Option<&str>,
 ) -> serde_json::Value {
+    let title = custom_title
+        .map(str::to_string)
+        .unwrap_or_else(|| format!("Downloaded: {}", payload.full_title));
+    let message = custom_body
+        .map(str::to_string)
+        .unwrap_or_else(|| build_ntfy_message(payload));
     let mut body = serde_json::json!({
         "topic": topic,
-        "title": format!("Downloaded: {}", payload.full_title),
-        "message": build_ntfy_message(payload),
+        "title": title,
+        "message": message,
     });
     if let Some(priority) = priority {
         body["priority"] = serde_json::json!(priority);

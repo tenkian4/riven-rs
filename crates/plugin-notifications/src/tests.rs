@@ -238,7 +238,7 @@ fn ntfy_url_parser_rejects_a_multi_segment_topic() {
 
 #[test]
 fn ntfy_body_condenses_the_core_fields_and_attaches_the_poster() {
-    let body = build_ntfy_body("mytopic", None, None, &payload());
+    let body = build_ntfy_body("mytopic", None, None, &payload(), None, None);
 
     assert_eq!(body["topic"], "mytopic");
     assert_eq!(body["title"], "Downloaded: Movie");
@@ -253,10 +253,32 @@ fn ntfy_body_condenses_the_core_fields_and_attaches_the_poster() {
 
 #[test]
 fn ntfy_body_includes_priority_and_tags_as_a_json_array() {
-    let body = build_ntfy_body("mytopic", Some("high"), Some("warning, skull"), &payload());
+    let body = build_ntfy_body(
+        "mytopic",
+        Some("high"),
+        Some("warning, skull"),
+        &payload(),
+        None,
+        None,
+    );
 
     assert_eq!(body["priority"], "high");
     assert_eq!(body["tags"], serde_json::json!(["warning", "skull"]));
+}
+
+#[test]
+fn ntfy_body_uses_custom_title_and_body_when_provided() {
+    let body = build_ntfy_body(
+        "mytopic",
+        None,
+        None,
+        &payload(),
+        Some("Custom Title"),
+        Some("Custom Body"),
+    );
+
+    assert_eq!(body["title"], "Custom Title");
+    assert_eq!(body["message"], "Custom Body");
 }
 
 #[test]

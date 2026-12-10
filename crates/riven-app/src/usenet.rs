@@ -45,14 +45,17 @@ fn setting_flag_on_by_default(json: &Option<serde_json::Value>, key: &str) -> bo
     setting_bool(json, key) != Some(false)
 }
 
-/// Truthy env flag, in the same spelling the settings flags accept.
+/// Truthy env flag (with DB fallback when env var is unset).
 fn env_flag(name: &str) -> bool {
-    std::env::var(name).ok().as_deref().and_then(truthy) == Some(true)
+    riven_core::settings::env_or_db(name)
+        .as_deref()
+        .and_then(truthy)
+        == Some(true)
 }
 
-/// Parse an env var, treating unset/unparseable as `None`.
+/// Parse an env var (with DB fallback when env var is unset), treating unset/unparseable as `None`.
 fn env_parsed<T: std::str::FromStr>(name: &str) -> Option<T> {
-    std::env::var(name).ok().and_then(|s| s.trim().parse().ok())
+    riven_core::settings::env_or_db(name).and_then(|s| s.trim().parse().ok())
 }
 
 /// Converge stored NZB metadata onto the current format, a few releases at a

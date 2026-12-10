@@ -20,14 +20,13 @@ const DEFAULT_TTL: Duration = Duration::from_secs(24 * 60 * 60);
 const PRUNE_INTERVAL_SECS: u64 = 10 * 60;
 
 pub(crate) fn cache_dir() -> PathBuf {
-    std::env::var_os(DIR_ENV)
+    riven_core::settings::env_or_db(DIR_ENV)
         .map(PathBuf::from)
         .unwrap_or_else(|| std::env::temp_dir().join("riven-nzb-cache"))
 }
 
 pub(crate) fn ttl() -> Duration {
-    std::env::var(TTL_ENV)
-        .ok()
+    riven_core::settings::env_or_db(TTL_ENV)
         .and_then(|v| v.parse::<u64>().ok())
         .map_or(DEFAULT_TTL, Duration::from_secs)
 }

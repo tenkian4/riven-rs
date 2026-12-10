@@ -3,7 +3,9 @@ mod filesystem;
 mod oidc;
 mod plugin;
 
-pub use app::RivenSettings;
+pub use app::{
+    GENERAL_ENV_FALLBACK_KEYS, RivenSettings, env_or_db, sync_env_fallbacks_from_general,
+};
 pub use filesystem::{
     FilesystemContentType, FilesystemFilterRules, FilesystemFilterSelection,
     FilesystemItemMetadata, FilesystemLibraryProfile, FilesystemSettings, LibraryEntries,

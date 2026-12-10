@@ -85,6 +85,11 @@ pub struct SettingField {
     /// field containing the value, which is still selectable and copyable.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub read_only: Option<bool>,
+    /// Name of the container environment variable currently locking this setting.
+    /// When set, the environment variable takes precedence over UI/DB values and
+    /// the frontend renders a read-only control with a lock icon explaining why.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub locked_by_env: Option<Cow<'static, str>>,
 }
 
 impl SettingField {
@@ -112,6 +117,7 @@ impl SettingField {
             true_label: None,
             false_label: None,
             read_only: None,
+            locked_by_env: None,
         }
     }
 
@@ -119,6 +125,25 @@ impl SettingField {
     pub fn read_only(mut self) -> Self {
         self.read_only = Some(true);
         self
+    }
+
+    /// Mark the field as locked by a container environment variable.
+    pub fn with_locked_by_env(mut self, env_var: impl Into<Cow<'static, str>>) -> Self {
+        self.read_only = Some(true);
+        self.locked_by_env = Some(env_var.into());
+        self
+    }
+
+    /// Lock this field if `env_var` is currently set to a non-empty value in the process environment.
+    pub fn lock_if_env_set(self, env_var: &'static str) -> Self {
+        if std::env::var(env_var)
+            .ok()
+            .is_some_and(|v| !v.trim().is_empty())
+        {
+            self.with_locked_by_env(env_var)
+        } else {
+            self
+        }
     }
 
     pub fn required(mut self) -> Self {

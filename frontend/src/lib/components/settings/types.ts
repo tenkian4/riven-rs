@@ -34,6 +34,8 @@ export type SettingFieldDef = {
 	display?: string;
 	true_label?: string;
 	false_label?: string;
+	read_only?: boolean;
+	locked_by_env?: string;
 };
 
 /**

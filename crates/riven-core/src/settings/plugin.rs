@@ -6,19 +6,33 @@ use std::str::FromStr;
 #[derive(Debug, Clone)]
 pub struct PluginSettings {
     values: HashMap<String, String>,
+    /// Maps normalized (lowercase) setting key -> exact environment variable name
+    /// for keys populated from the process environment. Environment variables
+    /// always take precedence over DB overrides.
+    env_vars: HashMap<String, String>,
 }
 
 impl PluginSettings {
     pub fn load(prefix: &str) -> Self {
         let env_prefix = format!("RIVEN_PLUGIN_SETTING__{prefix}__");
-        let values = std::env::vars()
-            .filter_map(|(key, value)| {
-                key.strip_prefix(&env_prefix)
-                    .map(|suffix| (suffix.to_lowercase(), value))
-            })
-            .collect();
+        let mut values = HashMap::new();
+        let mut env_vars = HashMap::new();
+        for (key, value) in std::env::vars() {
+            if let Some(suffix) = key.strip_prefix(&env_prefix) {
+                let normalized = suffix.to_lowercase();
+                if !value.trim().is_empty() {
+                    env_vars.insert(normalized.clone(), key);
+                }
+                values.insert(normalized, value);
+            }
+        }
 
-        Self { values }
+        Self { values, env_vars }
+    }
+
+    /// Returns the environment variable name controlling `key`, if any.
+    pub fn env_var_for(&self, key: &str) -> Option<&str> {
+        self.env_vars.get(&key.to_lowercase()).map(String::as_str)
     }
 
     pub fn get(&self, key: &str) -> Option<&str> {
@@ -67,8 +81,8 @@ impl PluginSettings {
         self.values.keys().any(|key| self.get(key).is_some())
     }
 
-    /// Merge DB-stored settings (JSON object of string values) on top of env vars.
-    /// DB values win for any key they provide.
+    /// Merge DB-stored settings (JSON object of string values) into this map.
+    /// Environment variables always take precedence over DB values.
     pub fn merge_db_override(&mut self, db_value: &serde_json::Value) {
         let Some(obj) = db_value.as_object() else {
             return;
@@ -76,6 +90,9 @@ impl PluginSettings {
 
         for (key, value) in obj {
             let normalized = key.to_lowercase();
+            if self.env_vars.contains_key(&normalized) {
+                continue;
+            }
             match setting_value_to_string(value) {
                 Some(v) => {
                     self.values.insert(normalized, v);
@@ -105,6 +122,26 @@ impl PluginSettings {
                 .iter()
                 .map(|(key, value)| (key.to_lowercase(), value.to_string()))
                 .collect(),
+            env_vars: HashMap::new(),
+        }
+    }
+
+    pub(super) fn from_env_pairs(prefix: &str, values: &[(&str, &str)]) -> Self {
+        let mut map = HashMap::new();
+        let mut env_vars = HashMap::new();
+        for (key, value) in values {
+            let normalized = key.to_lowercase();
+            if !value.trim().is_empty() {
+                env_vars.insert(
+                    normalized.clone(),
+                    format!("RIVEN_PLUGIN_SETTING__{prefix}__{}", key.to_uppercase()),
+                );
+            }
+            map.insert(normalized, value.to_string());
+        }
+        Self {
+            values: map,
+            env_vars,
         }
     }
 }

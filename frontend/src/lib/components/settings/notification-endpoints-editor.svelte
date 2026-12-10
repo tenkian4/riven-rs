@@ -5,16 +5,20 @@
     import { Badge } from "#lib/components/ui/badge/index.js";
     import { Textarea } from "#lib/components/ui/textarea/index.js";
     import * as Select from "#lib/components/ui/select/index.js";
+    import * as Tooltip from "#lib/components/ui/tooltip/index.js";
     import Code from "@lucide/svelte/icons/code";
+    import Lock from "@lucide/svelte/icons/lock";
     import Plus from "@lucide/svelte/icons/plus";
     import Trash2 from "@lucide/svelte/icons/trash-2";
     import Webhook from "@lucide/svelte/icons/webhook";
 
     interface Props {
         value: string;
+        lockedByEnv?: string;
     }
 
-    let { value = $bindable("") }: Props = $props();
+    let { value = $bindable(""), lockedByEnv }: Props = $props();
+    const isLocked = $derived(Boolean(lockedByEnv));
 
     type ProviderId = "discord" | "ntfy" | "pushbullet" | "json";
 
@@ -119,19 +123,38 @@
         <div class="flex items-center gap-2">
             <Webhook class="text-primary size-4" />
             <Label class="text-sm font-semibold">Webhook Endpoints</Label>
+            {#if lockedByEnv}
+                <Tooltip.Root>
+                    <Tooltip.Trigger
+                        type="button"
+                        class="border-border/70 bg-muted/70 text-muted-foreground hover:text-foreground inline-flex items-center justify-center rounded-md border p-1 transition-colors"
+                        aria-label={`Locked by environment variable ${lockedByEnv}`}>
+                        <Lock class="size-3 shrink-0" />
+                    </Tooltip.Trigger>
+                    <Tooltip.Content side="top" class="max-w-xs text-xs">
+                        <p class="font-medium">Locked by container environment</p>
+                        <p class="mt-0.5 opacity-90">
+                            Controlled by <code class="font-mono">{lockedByEnv}</code>. Remove or
+                            unset this environment variable to edit here.
+                        </p>
+                    </Tooltip.Content>
+                </Tooltip.Root>
+            {/if}
             <Badge variant="outline" class="font-mono text-[10px]">
                 {endpoints.length} configured
             </Badge>
         </div>
-        <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            class="text-muted-foreground hover:text-foreground h-7 gap-1.5 text-xs"
-            onclick={() => (showRaw = !showRaw)}>
-            <Code class="size-3.5" />
-            {showRaw ? "Guided builder" : "Edit raw"}
-        </Button>
+        {#if !isLocked}
+            <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                class="text-muted-foreground hover:text-foreground h-7 gap-1.5 text-xs"
+                onclick={() => (showRaw = !showRaw)}>
+                <Code class="size-3.5" />
+                {showRaw ? "Guided builder" : "Edit raw"}
+            </Button>
+        {/if}
     </div>
 
     {#if showRaw}
@@ -160,15 +183,17 @@
                                 {maskEndpoint(endpoint)}
                             </span>
                         </div>
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            aria-label="Remove webhook endpoint"
-                            class="text-muted-foreground hover:text-destructive size-7 shrink-0"
-                            onclick={() => removeEndpoint(idx)}>
-                            <Trash2 class="size-3.5" />
-                        </Button>
+                        {#if !isLocked}
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                aria-label="Remove webhook endpoint"
+                                class="text-muted-foreground hover:text-destructive size-7 shrink-0"
+                                onclick={() => removeEndpoint(idx)}>
+                                <Trash2 class="size-3.5" />
+                            </Button>
+                        {/if}
                     </li>
                 {/each}
             </ul>
@@ -178,6 +203,7 @@
             </p>
         {/if}
 
+        {#if !isLocked}
         <!-- Provider Selector + Syntax Reference + Add Input -->
         <div class="border-border/60 bg-background/40 space-y-3 rounded-xl border p-3.5">
             <div class="grid grid-cols-1 gap-3 sm:grid-cols-[200px_1fr]">
@@ -250,5 +276,6 @@
                 </p>
             </div>
         </div>
+        {/if}
     {/if}
 </div>

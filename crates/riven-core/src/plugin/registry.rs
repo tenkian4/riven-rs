@@ -246,7 +246,7 @@ impl PluginRegistry {
                 enabled: p.enabled,
                 valid: p.valid,
                 category: p.plugin.category().to_string(),
-                schema: plugin_settings_schema(&*p.plugin),
+                schema: plugin_settings_schema(&*p.plugin, &p.context.settings),
             })
             .collect()
     }
@@ -261,10 +261,19 @@ impl PluginRegistry {
     }
 }
 
-fn plugin_settings_schema(plugin: &dyn Plugin) -> Vec<SettingField> {
+fn plugin_settings_schema(
+    plugin: &dyn Plugin,
+    settings: &crate::settings::PluginSettings,
+) -> Vec<SettingField> {
     let mut schema = Vec::with_capacity(plugin.settings_schema().len() + 1);
     schema.push(SettingField::new("enabled", "Enabled", FieldType::Boolean).with_default("false"));
-    schema.extend(plugin.settings_schema());
+    schema.extend(plugin.settings_schema().into_iter().map(|field| {
+        if let Some(env_var) = settings.env_var_for(&field.key) {
+            field.with_locked_by_env(env_var.to_string())
+        } else {
+            field
+        }
+    }));
     schema
 }
 

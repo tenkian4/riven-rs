@@ -178,8 +178,7 @@ fn budget_for(pool: Pool, override_bytes: Option<u64>, limit_mb: Option<u64>) ->
 }
 
 fn env_u64(name: &str) -> Option<u64> {
-    std::env::var(name)
-        .ok()
+    crate::settings::env_or_db(name)
         .and_then(|raw| raw.parse::<u64>().ok())
         .filter(|value| *value > 0)
 }
