@@ -163,12 +163,16 @@
 
             <Tabs.Content value="general">
                 {#if generalSection}
-                    <GeneralTab section={generalSection} save={saveSection} />
-                {/if}
-                {#if canManageSettings}
-                    <div class="mt-8">
-                        <SystemTab />
-                    </div>
+                    <GeneralTab
+                        section={generalSection}
+                        save={saveSection}
+                        showSystem={canManageSettings}>
+                        {#snippet systemContent()}
+                            <SystemTab />
+                        {/snippet}
+                    </GeneralTab>
+                {:else if canManageSettings}
+                    <SystemTab />
                 {/if}
             </Tabs.Content>
 
