@@ -265,21 +265,23 @@
 
 {#snippet envLockBadge()}
     {#if field.locked_by_env}
-        <Tooltip.Root>
-            <Tooltip.Trigger
-                type="button"
-                class="border-border/70 bg-muted/70 text-muted-foreground hover:text-foreground inline-flex items-center justify-center rounded-md border p-1 transition-colors"
-                aria-label={`Locked by environment variable ${field.locked_by_env}`}>
-                <Lock class="size-3 shrink-0" />
-            </Tooltip.Trigger>
-            <Tooltip.Content side="top" class="max-w-xs text-xs">
-                <p class="font-medium">Locked by container environment</p>
-                <p class="mt-0.5 opacity-90">
-                    Controlled by <code class="font-mono">{field.locked_by_env}</code>. Remove or
-                    unset this environment variable to edit here.
-                </p>
-            </Tooltip.Content>
-        </Tooltip.Root>
+        <Tooltip.Provider delayDuration={150}>
+            <Tooltip.Root>
+                <Tooltip.Trigger
+                    type="button"
+                    class="border-border/70 bg-muted/70 text-muted-foreground hover:text-foreground inline-flex items-center justify-center rounded-md border p-1 transition-colors"
+                    aria-label={`Locked by environment variable ${field.locked_by_env}`}>
+                    <Lock class="size-3 shrink-0" />
+                </Tooltip.Trigger>
+                <Tooltip.Content side="top" class="max-w-xs text-xs">
+                    <p class="font-medium">Locked by container environment</p>
+                    <p class="mt-0.5 opacity-90">
+                        Controlled by <code class="font-mono">{field.locked_by_env}</code>. Remove
+                        or unset this environment variable to edit here.
+                    </p>
+                </Tooltip.Content>
+            </Tooltip.Root>
+        </Tooltip.Provider>
     {/if}
 {/snippet}
 

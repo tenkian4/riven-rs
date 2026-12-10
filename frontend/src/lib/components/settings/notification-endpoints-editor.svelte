@@ -124,21 +124,23 @@
             <Webhook class="text-primary size-4" />
             <Label class="text-sm font-semibold">Webhook Endpoints</Label>
             {#if lockedByEnv}
-                <Tooltip.Root>
-                    <Tooltip.Trigger
-                        type="button"
-                        class="border-border/70 bg-muted/70 text-muted-foreground hover:text-foreground inline-flex items-center justify-center rounded-md border p-1 transition-colors"
-                        aria-label={`Locked by environment variable ${lockedByEnv}`}>
-                        <Lock class="size-3 shrink-0" />
-                    </Tooltip.Trigger>
-                    <Tooltip.Content side="top" class="max-w-xs text-xs">
-                        <p class="font-medium">Locked by container environment</p>
-                        <p class="mt-0.5 opacity-90">
-                            Controlled by <code class="font-mono">{lockedByEnv}</code>. Remove or
-                            unset this environment variable to edit here.
-                        </p>
-                    </Tooltip.Content>
-                </Tooltip.Root>
+                <Tooltip.Provider delayDuration={150}>
+                    <Tooltip.Root>
+                        <Tooltip.Trigger
+                            type="button"
+                            class="border-border/70 bg-muted/70 text-muted-foreground hover:text-foreground inline-flex items-center justify-center rounded-md border p-1 transition-colors"
+                            aria-label={`Locked by environment variable ${lockedByEnv}`}>
+                            <Lock class="size-3 shrink-0" />
+                        </Tooltip.Trigger>
+                        <Tooltip.Content side="top" class="max-w-xs text-xs">
+                            <p class="font-medium">Locked by container environment</p>
+                            <p class="mt-0.5 opacity-90">
+                                Controlled by <code class="font-mono">{lockedByEnv}</code>. Remove
+                                or unset this environment variable to edit here.
+                            </p>
+                        </Tooltip.Content>
+                    </Tooltip.Root>
+                </Tooltip.Provider>
             {/if}
             <Badge variant="outline" class="font-mono text-[10px]">
                 {endpoints.length} configured
