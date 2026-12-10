@@ -6,11 +6,15 @@
         trigger,
         content,
         class: className = "",
+        side = "top",
+        sideOffset = 6,
         ...restProps
     }: {
         trigger: Snippet;
         content: Snippet;
         class?: string;
+        side?: "top" | "right" | "bottom" | "left";
+        sideOffset?: number;
     } = $props();
 </script>
 
@@ -23,7 +27,7 @@
                 </span>
             {/snippet}
         </Tooltip.Trigger>
-        <Tooltip.Content class="font-medium">
+        <Tooltip.Content {side} {sideOffset} class="font-medium">
             {@render content()}
         </Tooltip.Content>
     </Tooltip.Root>

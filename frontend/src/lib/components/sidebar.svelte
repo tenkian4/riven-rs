@@ -81,7 +81,7 @@
     <nav class="mt-2 flex flex-col items-center gap-2.5" aria-label="Main Navigation">
         {#each visibleNavItems as item (item.href)}
             {@const active = isNavActive(item.href)}
-            <Tooltip>
+            <Tooltip side="right" sideOffset={10}>
                 {#snippet trigger()}
                     <a
                         data-sveltekit-preload-data={item.label === "Settings" ? false : "hover"}
@@ -120,13 +120,13 @@
             variant="ghost"
             side="right"
             align="end"
-            class="sidebar-btn group text-muted-foreground hover:bg-primary/15 hover:text-primary size-11 rounded-xl transition-all duration-200 hover:shadow-[0_0_16px_color-mix(in_oklab,var(--primary)_28%,transparent)]"
+            class="sidebar-btn group text-muted-foreground hover:bg-primary/15 dark:hover:bg-primary/15 hover:text-primary size-11 rounded-xl transition-all duration-200 hover:shadow-[0_0_16px_color-mix(in_oklab,var(--primary)_28%,transparent)]"
             iconClass="sidebar-icon size-6" />
         <ThemeSwitcher
-            class="sidebar-btn group text-muted-foreground hover:bg-primary/15 hover:text-primary size-11 rounded-xl transition-all duration-200 hover:shadow-[0_0_16px_color-mix(in_oklab,var(--primary)_28%,transparent)]"
+            class="sidebar-btn group text-muted-foreground hover:bg-primary/15 dark:hover:bg-primary/15 hover:text-primary size-11 rounded-xl transition-all duration-200 hover:shadow-[0_0_16px_color-mix(in_oklab,var(--primary)_28%,transparent)]"
             iconClass="sidebar-icon size-6" />
         {#if user}
-            <Tooltip>
+            <Tooltip side="right" sideOffset={10}>
                 {#snippet trigger()}
                     <a
                         href={resolve("auth")}
@@ -146,17 +146,24 @@
                 {/snippet}
             </Tooltip>
 
-            <Button
-                onclick={async () => {
-                    await authClient.signOut();
-                    await goto(resolve("auth/login"));
-                }}
-                variant="ghost"
-                size="icon"
-                class="sidebar-btn group text-muted-foreground hover:bg-destructive/15 hover:text-destructive size-11 cursor-pointer rounded-xl transition-all duration-200 hover:shadow-[0_0_16px_color-mix(in_oklab,var(--destructive)_30%,transparent)]"
-                aria-label="Logout">
-                <LogOut class="sidebar-icon size-6" />
-            </Button>
+            <Tooltip side="right" sideOffset={10}>
+                {#snippet trigger()}
+                    <Button
+                        onclick={async () => {
+                            await authClient.signOut();
+                            await goto(resolve("auth/login"));
+                        }}
+                        variant="ghost"
+                        size="icon"
+                        class="sidebar-btn group text-muted-foreground hover:bg-destructive/15 dark:hover:bg-destructive/15 hover:text-destructive size-11 cursor-pointer rounded-xl transition-all duration-200 hover:shadow-[0_0_16px_color-mix(in_oklab,var(--destructive)_30%,transparent)]"
+                        aria-label="Logout">
+                        <LogOut class="sidebar-icon size-6" />
+                    </Button>
+                {/snippet}
+                {#snippet content()}
+                    <p>Sign out</p>
+                {/snippet}
+            </Tooltip>
         {:else}
             <a
                 href={resolve("auth/login")}

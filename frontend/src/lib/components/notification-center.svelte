@@ -136,8 +136,8 @@
                 {variant}
                 size="icon"
                 aria-label="Notifications"
-                class={cn("h-10 w-10 cursor-pointer", className)}
-                {...props}>
+                {...props}
+                class={cn("h-10 w-10 cursor-pointer", className)}>
                 {#if notificationStore.unreadCount > 0}
                     <BellRing class={cn("text-primary fill-primary/10 size-5", iconClass)} />
                 {:else}
