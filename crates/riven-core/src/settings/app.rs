@@ -345,10 +345,7 @@ impl RivenSettings {
             &mut self.reconcile_scheduled_reindexes,
             setting_bool(settings, "reconcile_scheduled_reindexes"),
         );
-        set_if_some(
-            &mut self.public_url,
-            setting_string(settings, "public_url"),
-        );
+        set_if_some(&mut self.public_url, setting_string(settings, "public_url"));
         set_if_some(
             &mut self.cors_allowed_origins,
             setting_string(settings, "cors_allowed_origins"),

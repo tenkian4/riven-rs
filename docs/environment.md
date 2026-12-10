@@ -21,41 +21,63 @@ anything outside the markers survives regeneration. -->
 
 | Variable | Kind | Read at |
 | --- | --- | --- |
-| `RIVEN_USENET_NZB_CACHE_DIR` | variable | `crates/plugin-usenet/src/nzb_cache.rs:16` |
-| `RIVEN_USENET_NZB_CACHE_TTL_SECS` | variable | `crates/plugin-usenet/src/nzb_cache.rs:17` |
+| `RIVEN_USENET_NZB_CACHE_DIR` | variable | `crates/plugin-usenet/src/nzb_cache.rs:16`<br>`crates/riven-api/src/schema/queries/settings/general.rs:161`<br>`crates/riven-core/src/settings/app.rs:24` |
+| `RIVEN_USENET_NZB_CACHE_TTL_SECS` | variable | `crates/plugin-usenet/src/nzb_cache.rs:17`<br>`crates/riven-api/src/schema/queries/settings/general.rs:166`<br>`crates/riven-core/src/settings/app.rs:27` |
 
 ### `riven-api`
 
 | Variable | Kind | Read at |
 | --- | --- | --- |
+| `RIVEN_MEMORY_LIMIT_MB` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:131`<br>`crates/riven-core/src/cache.rs:153`<br>`crates/riven-core/src/settings/app.rs:15` |
+| `RIVEN_READ_AHEAD_CACHE_BYTES` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:136`<br>`crates/riven-core/src/cache.rs:59`<br>`crates/riven-core/src/settings/app.rs:16` |
+| `RIVEN_SETTING__ATTEMPT_UNKNOWN_DOWNLOADS` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:29` |
+| `RIVEN_SETTING__CORS_ALLOWED_ORIGINS` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:110` |
+| `RIVEN_SETTING__DUBBED_ANIME_ONLY` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:25` |
+| `RIVEN_SETTING__FILESYSTEM__MOUNT_PATH` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:212` |
+| `RIVEN_SETTING__GQL_HOST` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:116` |
+| `RIVEN_SETTING__GQL_PORT` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:121` |
+| `RIVEN_SETTING__LOGGING_ENABLED` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:73` |
+| `RIVEN_SETTING__LOG_DIRECTORY` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:96` |
+| `RIVEN_SETTING__LOG_LEVEL` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:79` |
+| `RIVEN_SETTING__LOG_MAX_FILES` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:90` |
+| `RIVEN_SETTING__LOG_ROTATION` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:85` |
+| `RIVEN_SETTING__MAXIMUM_SCRAPE_ATTEMPTS` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:39` |
+| `RIVEN_SETTING__MEDIA_PORT` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:126` |
+| `RIVEN_SETTING__MOVIE_STREAMING_WINDOW_DAYS` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:69` |
+| `RIVEN_SETTING__MOVIE_UNKNOWN_STREAMING_CHECK_DAYS` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:64` |
+| `RIVEN_SETTING__MOVIE_WAIT_FOR_STREAMING_DATE` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:59` |
+| `RIVEN_SETTING__PUBLIC_URL` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:105`<br>`crates/riven-app/src/main.rs:156` |
+| `RIVEN_SETTING__RECONCILE_SCHEDULED_REINDEXES` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:54` |
+| `RIVEN_SETTING__RETRY_INTERVAL_SECS` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:34` |
+| `RIVEN_SETTING__SCHEDULE_OFFSET_MINUTES` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:44` |
 | `RIVEN_SETTING__SETUP_COMPLETED` | variable | `crates/riven-api/src/schema/queries/settings.rs:135` |
+| `RIVEN_SETTING__UNKNOWN_AIR_DATE_OFFSET_DAYS` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:49` |
+| `RIVEN_SETTING__VFS_DEBUG_LOGGING` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:100` |
 | `RIVEN_STATIC_DIR` | variable | `crates/riven-api/src/server.rs:160` |
+| `RIVEN_USENET_AUTO_REPAIR` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:181`<br>`crates/riven-app/src/usenet.rs:154`<br>`crates/riven-core/src/settings/app.rs:34` |
+| `RIVEN_USENET_CACHE_BYTES` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:141`<br>`crates/riven-core/src/cache.rs:96`<br>`crates/riven-core/src/settings/app.rs:17` |
+| `RIVEN_USENET_DISABLE_META_COMPACTION` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:196`<br>`crates/riven-app/src/usenet.rs:87`<br>`crates/riven-core/src/settings/app.rs:45` |
+| `RIVEN_USENET_HEALTH_SCAN_BATCH` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:176`<br>`crates/riven-app/src/usenet.rs:151`<br>`crates/riven-core/src/settings/app.rs:33` |
+| `RIVEN_USENET_HEALTH_SCAN_INTERVAL_SECS` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:171`<br>`crates/riven-app/src/usenet.rs:148`<br>`crates/riven-core/src/settings/app.rs:31` |
+| `RIVEN_USENET_META_CACHE_BYTES` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:146`<br>`crates/riven-core/src/cache.rs:82`<br>`crates/riven-core/src/settings/app.rs:18` |
+| `RIVEN_USENET_NZB_CACHE_BYTES` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:151`<br>`crates/riven-core/src/cache.rs:84`<br>`crates/riven-core/src/settings/app.rs:19` |
+| `RIVEN_USENET_REPAIR_BASE_INTERVAL_SECS` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:186`<br>`crates/riven-app/src/usenet.rs:155`<br>`crates/riven-core/src/settings/app.rs:37` |
+| `RIVEN_USENET_REPAIR_MAX_COOLDOWN_SECS` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:191`<br>`crates/riven-app/src/usenet.rs:158`<br>`crates/riven-core/src/settings/app.rs:41` |
+| `RIVEN_USENET_SEGMENT_SIZE_CACHE_BYTES` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:156`<br>`crates/riven-core/src/cache.rs:115`<br>`crates/riven-core/src/settings/app.rs:22` |
 
 ### `riven-app`
 
 | Variable | Kind | Read at |
 | --- | --- | --- |
-| `ORIGIN` | variable | `crates/riven-app/src/main.rs:360`<br>`crates/riven-app/src/main.rs:379` |
-| `RIVEN_SETTING__API_KEY` | variable | `crates/riven-app/src/main.rs:547` |
-| `RIVEN_SETTING__PUBLIC_URL` | variable | `crates/riven-app/src/main.rs:156` |
-| `RIVEN_USENET_AUTO_REPAIR` | variable | `crates/riven-app/src/usenet.rs:151` |
-| `RIVEN_USENET_DISABLE_META_COMPACTION` | variable | `crates/riven-app/src/usenet.rs:84` |
-| `RIVEN_USENET_HEALTH_SCAN_BATCH` | variable | `crates/riven-app/src/usenet.rs:148` |
-| `RIVEN_USENET_HEALTH_SCAN_INTERVAL_SECS` | variable | `crates/riven-app/src/usenet.rs:145` |
-| `RIVEN_USENET_REPAIR_BASE_INTERVAL_SECS` | variable | `crates/riven-app/src/usenet.rs:152` |
-| `RIVEN_USENET_REPAIR_MAX_COOLDOWN_SECS` | variable | `crates/riven-app/src/usenet.rs:155` |
+| `ORIGIN` | variable | `crates/riven-app/src/main.rs:362`<br>`crates/riven-app/src/main.rs:381` |
+| `RIVEN_SETTING__API_KEY` | variable | `crates/riven-app/src/main.rs:549` |
 
 ### `riven-core`
 
 | Variable | Kind | Read at |
 | --- | --- | --- |
-| `RIVEN_MEMORY_LIMIT_MB` | variable | `crates/riven-core/src/cache.rs:153` |
-| `RIVEN_READ_AHEAD_CACHE_BYTES` | variable | `crates/riven-core/src/cache.rs:59` |
-| `RIVEN_SETTING__` | prefix | `crates/riven-core/src/settings/app.rs:171` |
-| `RIVEN_USENET_CACHE_BYTES` | variable | `crates/riven-core/src/cache.rs:96` |
-| `RIVEN_USENET_META_CACHE_BYTES` | variable | `crates/riven-core/src/cache.rs:82` |
-| `RIVEN_USENET_NZB_CACHE_BYTES` | variable | `crates/riven-core/src/cache.rs:84` |
-| `RIVEN_USENET_SEGMENT_SIZE_CACHE_BYTES` | variable | `crates/riven-core/src/cache.rs:115` |
+| `RIVEN_PLUGIN_SETTING__NOTIFICATIONS__URLS` | variable | `crates/riven-core/src/settings/tests.rs:327` |
+| `RIVEN_SETTING__` | prefix | `crates/riven-core/src/settings/app.rs:256`<br>`crates/riven-core/src/settings/app.rs:270` |
 
 ### `riven-db`
 

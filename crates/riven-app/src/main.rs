@@ -198,9 +198,8 @@ async fn main() -> Result<()> {
 
     if let Ok(Some(general_settings)) = riven_db::repo::get_setting("general").await {
         riven_core::settings::sync_env_fallbacks_from_general(&general_settings);
-        settings = riven_core::settings::RivenSettings::load_with_db_override(Some(
-            &general_settings,
-        ))?;
+        settings =
+            riven_core::settings::RivenSettings::load_with_db_override(Some(&general_settings))?;
     }
 
     let (log_tx, _) = broadcast::channel::<String>(1024);
