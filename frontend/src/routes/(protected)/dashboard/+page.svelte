@@ -4,6 +4,7 @@
     import { page } from "$app/state";
     import { can } from "#lib/permissions.js";
     import { cn } from "#lib/utils.js";
+    import { Skeleton } from "#lib/components/ui/skeleton/index.js";
     import type { PageData } from "./$types";
     import ActivityCard from "#lib/components/dashboard/activity-card.svelte";
     import LibraryChartsCard from "#lib/components/dashboard/library-charts-card.svelte";
@@ -77,7 +78,7 @@
         },
         {
             title: "Completion Rate",
-            value: statistics ? `${statistics.stats.completionRate.toFixed(2)}%` : "0%"
+            value: statistics ? `${statistics.stats.completionRate.toFixed(2)}%` : undefined
         }
     ]);
 
@@ -187,44 +188,69 @@
 })}
     <div class={cn("border-border/60 border-b py-5", tone === "warning" && "border-amber-600/30")}>
         <p class="text-muted-foreground text-sm font-medium">{title}</p>
-        <div
-            class={cn(
-                "mt-3 text-2xl font-semibold tracking-tight",
-                tone === "warning" ? "text-amber-400" : "text-foreground"
-            )}>
-            {value}
-        </div>
+        {#if value === undefined}
+            <Skeleton class="mt-3 h-8 w-24" />
+        {:else}
+            <div
+                class={cn(
+                    "mt-3 text-2xl font-semibold tracking-tight tabular-nums",
+                    tone === "warning" ? "text-amber-400" : "text-foreground"
+                )}>
+                {value}
+            </div>
+        {/if}
     </div>
 {/snippet}
 
-<PageShell width="standard">
-    <header class="border-border/60 border-b pb-6">
+{#snippet groupHeading(label: string)}
+    <div class="pt-10 pb-1">
+        <p class="text-muted-foreground text-xs font-semibold tracking-widest uppercase">
+            {label}
+        </p>
+    </div>
+{/snippet}
+
+<PageShell width="standard" class="gap-0 md:gap-0">
+    <header class="border-border/60 border-b pb-5">
         <h1 class="text-3xl font-bold tracking-tight">Media Library Statistics</h1>
     </header>
 
-    <section class="grid grid-cols-1 gap-x-10 gap-y-4 py-2 md:grid-cols-2 lg:grid-cols-4">
+    <section class="grid grid-cols-1 gap-x-10 gap-y-4 py-4 md:grid-cols-2 lg:grid-cols-4">
         {#each kpiCards as card (card.title)}
             {@render KPICard(card)}
         {/each}
     </section>
 
+    {@render groupHeading("Live & Attention")}
+    <WatchingNowCard sessions={activePlaybackSessions} />
     {#if canSeeInsights}
         <NeedsAttentionCard attention={insights?.needsAttention} />
+    {/if}
+
+    {@render groupHeading("Downloads & Pipeline")}
+    {#if canSeeInsights}
         <DownloadsPerDayCard downloads={insights?.downloads ?? []} />
+    {/if}
+    <ActivityCard activity={statistics?.activity ?? {}} />
+    {#if canSeeInsights}
         <TimeToAvailableCard tta={insights?.timeToAvailable} />
+    {/if}
+    <ProviderSplitCard data={statistics?.providerBreakdown ?? []} />
+
+    {@render groupHeading("Library Breakdown")}
+    <LibraryChartsCard stats={statistics?.stats} />
+    {#if canSeeInsights}
         <StorageCard storage={insights?.storage} />
         <QualityCard quality={insights?.quality} />
     {/if}
-    <ActivityCard activity={statistics?.activity ?? {}} />
-    <LibraryChartsCard stats={statistics?.stats} />
-    <ProviderSplitCard data={statistics?.providerBreakdown ?? []} />
     <ReleaseYearCard data={statistics?.yearReleases ?? []} />
+
+    {@render groupHeading("Services & Usenet")}
     <ServiceStatusCard statuses={serviceStatuses} />
     <DownloaderServicesGrid services={downloaderServices} />
     {#if indexerStats.length > 0}
         <IndexerStatsCard stats={indexerStats} />
     {/if}
-    <WatchingNowCard sessions={activePlaybackSessions} />
     {#if usenet.nntpProviders.length > 0}
         <UsenetProvidersCard providers={usenet.nntpProviders} />
         <UsenetActivityCard health={usenet.usenetStreamingHealth} traffic={usenet.usenetTraffic} />

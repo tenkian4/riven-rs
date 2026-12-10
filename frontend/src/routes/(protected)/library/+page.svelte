@@ -5,6 +5,7 @@
     import { Input } from "#lib/components/ui/input/index.js";
 
     import ListItem from "#lib/components/list-item.svelte";
+    import PortraitCardSkeleton from "#lib/components/media/portrait-card-skeleton.svelte";
     import Search from "@lucide/svelte/icons/search";
     import { Button } from "#lib/components/ui/button/index.js";
     import ListChecks from "@lucide/svelte/icons/list-checks";
@@ -32,6 +33,7 @@
     let liveItems = $state.raw<LibraryItem[]>([]);
     let liveLimit = $state(20);
     let liveTotalItems = $state(0);
+    let loading = $state(true);
     let typeOptions = $state.raw<{ value: string; label: string }[]>([]);
     let stateOptions = $state.raw<{ value: string; label: string }[]>([]);
 
@@ -173,15 +175,20 @@
     // Resolve the streamed Promise from the server load into local state.
     $effect(() => {
         let cancelled = false;
+        loading = true;
 
-        data.pageData?.then((d) => {
-            if (cancelled || !d) return;
-            liveItems = d.items;
-            liveLimit = d.limit;
-            liveTotalItems = d.totalItems;
-            typeOptions = d.typeOptions;
-            stateOptions = d.stateOptions;
-        });
+        Promise.resolve(data.pageData)
+            .then((d) => {
+                if (cancelled || !d) return;
+                liveItems = d.items;
+                liveLimit = d.limit;
+                liveTotalItems = d.totalItems;
+                typeOptions = d.typeOptions;
+                stateOptions = d.stateOptions;
+            })
+            .finally(() => {
+                if (!cancelled) loading = false;
+            });
 
         return () => {
             cancelled = true;
@@ -303,7 +310,16 @@
         </header>
 
         <!-- Content Grid -->
-        {#if liveTotalItems > 0}
+        {#if loading && liveItems.length === 0}
+            <div
+                class="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 md:gap-6 lg:grid-cols-5 xl:grid-cols-7 2xl:grid-cols-9">
+                {#each { length: 12 }, i}
+                    <div class="aspect-2/3 w-full">
+                        <PortraitCardSkeleton />
+                    </div>
+                {/each}
+            </div>
+        {:else if liveTotalItems > 0}
             <div
                 class="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 md:gap-6 lg:grid-cols-5 xl:grid-cols-7 2xl:grid-cols-9">
                 {#each liveItems as item, i (item.rivenId)}

@@ -7,8 +7,8 @@
 
 {#if tta}
     <section class="border-border/60 border-b py-8">
-        <div class="mb-6 flex flex-wrap items-baseline justify-between gap-3">
-            <h2 class="text-base font-semibold">Time to available</h2>
+        <div class="mb-5 flex flex-wrap items-baseline justify-between gap-3">
+            <h2 class="text-base font-semibold">Time to Available</h2>
             <span class="text-muted-foreground text-sm">
                 from being wanted to the first file, for items added in the last 30 days
             </span>
@@ -21,14 +21,14 @@
         {:else}
             <div class="grid grid-cols-1 gap-x-10 gap-y-6 sm:grid-cols-3">
                 <div>
-                    <p class="text-4xl font-semibold tracking-tight text-foreground">
+                    <p class="text-4xl font-semibold tracking-tight tabular-nums text-foreground">
                         {formatDuration(tta.medianHours)}
                     </p>
                     <p class="mt-1 text-sm text-foreground/80">Typical (median)</p>
                     <p class="text-muted-foreground text-xs">half of items arrive faster than this</p>
                 </div>
                 <div>
-                    <p class="text-4xl font-semibold tracking-tight text-foreground">
+                    <p class="text-4xl font-semibold tracking-tight tabular-nums text-foreground">
                         {formatDuration(tta.p90Hours)}
                     </p>
                     <p class="mt-1 text-sm text-foreground/80">Slow end (90th percentile)</p>
@@ -37,7 +37,7 @@
                     </p>
                 </div>
                 <div>
-                    <p class="text-4xl font-semibold tracking-tight text-foreground">
+                    <p class="text-4xl font-semibold tracking-tight tabular-nums text-foreground">
                         {tta.items.toLocaleString()}
                     </p>
                     <p class="mt-1 text-sm text-foreground/80">Items measured</p>

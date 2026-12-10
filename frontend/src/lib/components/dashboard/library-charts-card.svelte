@@ -27,10 +27,10 @@
         !stats
             ? []
             : [
-                  ["Movies", stats.totalMovies, "#ef4444"],
-                  ["Shows", stats.totalShows, "#14b8a6"],
-                  ["Seasons", stats.totalSeasons, "#60a5fa"],
-                  ["Episodes", stats.totalEpisodes, "#f59e0b"]
+                  ["Movies", stats.totalMovies, "var(--viz-1)"],
+                  ["Shows", stats.totalShows, "var(--viz-3)"],
+                  ["Seasons", stats.totalSeasons, "var(--viz-2)"],
+                  ["Episodes", stats.totalEpisodes, "var(--viz-4)"]
               ].map(([label, value, color]) => ({
                   label: String(label),
                   value: Number(value),
@@ -49,7 +49,7 @@
                         style="background-color: {item.color}"></span>
                 {/if}
                 <span class="text-sm text-foreground/80">{item.label}</span>
-                <span class="ml-auto font-mono text-sm text-foreground">
+                <span class="ml-auto font-mono text-sm tabular-nums text-foreground">
                     {item.value.toLocaleString()}
                 </span>
             </div>
@@ -66,7 +66,7 @@
                 <div>
                     <div class="mb-1 flex items-center justify-between gap-3 text-sm">
                         <span class="text-foreground/80">{item.label}</span>
-                        <span class="font-mono text-foreground">{item.value.toLocaleString()}</span>
+                        <span class="font-mono tabular-nums text-foreground">{item.value.toLocaleString()}</span>
                     </div>
                     <div class="bg-muted h-2 overflow-hidden rounded-full">
                         <div

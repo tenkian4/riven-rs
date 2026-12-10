@@ -78,10 +78,10 @@
 </script>
 
 <section class="border-border/60 border-b py-8">
-    <div class="mb-5 flex items-center gap-3">
+    <div class="mb-5 flex flex-wrap items-baseline justify-between gap-3">
         <h2 class="text-base font-semibold">Usenet Health</h2>
         {#if summary.total > 0}
-            <span class="text-[11px] text-foreground0">
+            <span class="text-muted-foreground text-sm">
                 {summary.healthy} healthy
                 {#if summary.unhealthy > 0}
                     · <span class="text-red-400">{summary.unhealthy} missing data</span>
@@ -106,11 +106,11 @@
             All {summary.healthy} checked usenet {summary.healthy === 1 ? "title is" : "titles are"} healthy.
         </p>
     {:else}
-        <div class="flex flex-col">
+        <div class="divide-border/60 flex flex-col divide-y">
             {#each problems as t (`${t.infoHash}:${t.fileIndex}`)}
                 {const badge = $derived(statusBadge(t.status))}
                 {const state = $derived(action[`${t.infoHash}:${t.fileIndex}`])}
-                <div class="border-border/60 flex items-center gap-3 border-b py-2.5">
+                <div class="flex items-center gap-3 py-2.5">
                     <div
                         class="h-14 w-10 shrink-0 overflow-hidden rounded border border-border bg-muted/50">
                         {#if t.posterPath}
@@ -123,13 +123,13 @@
                     </div>
 
                     <div class="min-w-0 flex-1">
-                        <p class="truncate text-[13px] font-semibold text-foreground">
+                        <p class="text-foreground truncate text-sm font-semibold">
                             {t.title ?? t.infoHash}
                         </p>
                         {#if t.subtitle}
-                            <p class="truncate text-[11px] text-muted-foreground">{t.subtitle}</p>
+                            <p class="text-muted-foreground truncate text-xs">{t.subtitle}</p>
                         {/if}
-                        <p class="mt-0.5 text-[11px] text-foreground0">
+                        <p class="text-muted-foreground mt-0.5 text-xs">
                             checked {t.checkedAt ? relativeTime(t.checkedAt * 1000) : "never"}
                             {#if t.status === "unhealthy" && t.sampledSegments > 0}
                                 · {t.missingPct.toFixed(1)}% of {t.sampledSegments} sampled missing

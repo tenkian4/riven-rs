@@ -104,7 +104,7 @@
                                         loading="lazy" />
                                 {:else}
                                     <div
-                                        class="flex h-full w-full items-center justify-center text-[10px] text-foreground0">
+                                        class="flex h-full w-full items-center justify-center text-[10px] text-muted-foreground">
                                         {session.itemType ?? "Media"}
                                     </div>
                                 {/if}
@@ -141,7 +141,7 @@
                                 </div>
 
                                 <div
-                                    class="mt-1.5 flex flex-wrap gap-x-2 gap-y-1 text-[10px] text-foreground0">
+                                    class="mt-1.5 flex flex-wrap gap-x-2 gap-y-1 text-[10px] text-muted-foreground">
                                     <span class="truncate"
                                         >{session.userName ?? "Unknown user"} on {session.server}</span>
                                     <span class="text-muted-foreground/70">•</span>
@@ -153,7 +153,7 @@
                                 </div>
 
                                 <div
-                                    class="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-foreground0">
+                                    class="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
                                     <span class="truncate">
                                         <span class="text-muted-foreground">{session.deviceLabel}</span>
                                         <span class="ml-1 text-foreground"
@@ -171,7 +171,7 @@
                                 {#if session.startTime && session.endTime}
                                     <div class="mt-1.5">
                                         <div
-                                            class="mb-1 flex items-center justify-between text-[10px] text-foreground0">
+                                            class="mb-1 flex items-center justify-between text-[10px] text-muted-foreground">
                                             <span>{session.startTime}</span>
                                             <span>{session.endTime}</span>
                                         </div>
@@ -186,7 +186,7 @@
                                             </div>
                                         </div>
                                         {#if session.remaining}
-                                            <p class="mt-1 text-right text-[10px] text-foreground0">
+                                            <p class="mt-1 text-right text-[10px] text-muted-foreground">
                                                 {session.remaining} left
                                             </p>
                                         {/if}

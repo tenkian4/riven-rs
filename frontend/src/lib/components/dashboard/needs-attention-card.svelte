@@ -29,13 +29,14 @@
 {#if attention}
     <section class="border-border/60 border-b py-8">
         {#if attention.total === 0}
+            <h2 class="mb-5 text-base font-semibold">Needs Attention</h2>
             <div class="flex items-center gap-2 text-sm text-foreground/80">
                 <CircleCheck class="size-4 text-emerald-400" aria-hidden="true" />
                 <span>Nothing is stuck. Every wanted, released item has a file or is on its way.</span>
             </div>
         {:else}
-            <div class="mb-4 flex items-baseline justify-between gap-3">
-                <h2 class="text-base font-semibold">Needs attention</h2>
+            <div class="mb-5 flex flex-wrap items-baseline justify-between gap-3">
+                <h2 class="text-base font-semibold">Needs Attention</h2>
                 <span class="text-muted-foreground text-sm">
                     {attention.total.toLocaleString()} wanted item{attention.total === 1 ? "" : "s"}
                     with no file{attention.total > attention.items.length

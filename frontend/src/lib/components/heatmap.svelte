@@ -42,7 +42,7 @@
     let { max, calendar } = $derived(getCalendar(data, year));
 </script>
 
-<table class={className} style="font-size:1em">
+<table class={className}>
     {#if lmonth}
         <thead>
             <tr class="text-[0.75em]">

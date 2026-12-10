@@ -4,6 +4,7 @@
     import { LineChart } from "layerchart";
     import { curveCatmullRom } from "d3-shape";
     import type { UsenetStreamingHealth, UsenetTraffic } from "#lib/gql/schema.js";
+    import { VIZ_SERIES } from "./viz.js";
 
     let {
         health,
@@ -11,7 +12,7 @@
     }: { health: UsenetStreamingHealth | null; traffic: UsenetTraffic | null } = $props();
 
     // Stable provider colour palette (busiest-first order from `traffic.providers`).
-    const PALETTE = ["#10b981", "#3b82f6", "#8b5cf6", "#f59e0b", "#ef4444", "#14b8a6", "#ec4899"];
+    const PALETTE = VIZ_SERIES;
 
     const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
     let width = $state(0);
@@ -147,14 +148,14 @@
     {#if !hasActivity}
         <p class="text-sm text-muted-foreground">No usenet activity recorded yet.</p>
     {:else}
-        <div class="grid grid-cols-2 gap-x-8 gap-y-4 sm:grid-cols-4 lg:grid-cols-8">
+        <div class="grid grid-cols-2 gap-x-8 gap-y-4 sm:grid-cols-4 xl:grid-cols-8">
             {#each tiles as tile (tile.label)}
                 <div>
-                    <p class="text-[11px] text-foreground0">{tile.label}</p>
+                    <p class="text-muted-foreground text-xs">{tile.label}</p>
                     <p
                         class={[
                             "mt-1 text-lg font-semibold tabular-nums",
-                            tile.warn ? "text-amber-300" : "text-foreground"
+                            tile.warn ? "text-amber-400" : "text-foreground"
                         ]}>
                         {tile.value}
                     </p>
@@ -166,7 +167,7 @@
             <div class="mt-6 w-full space-y-3">
                 {#each caches as cache (cache.title)}
                     <div>
-                        <div class="flex items-center justify-between text-[11px] text-muted-foreground">
+                        <div class="text-muted-foreground flex items-center justify-between text-xs">
                             <span>{cache.title}</span>
                             <span class="tabular-nums">
                                 {formatBytes(cache.bytesUsed)} / {formatBytes(cache.bytesMax)}
@@ -175,7 +176,7 @@
                             </span>
                         </div>
                         <div
-                            class="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                            class="bg-muted mt-1.5 h-2 w-full overflow-hidden rounded-full">
                             <div
                                 class="h-full rounded-full bg-sky-500/70"
                                 style="width: {cache.fill}%">
@@ -188,7 +189,7 @@
 
         {#if daily}
             <div class="mt-8">
-                <p class="mb-2 text-[11px] text-foreground0">
+                <p class="text-muted-foreground mb-2 text-xs">
                     Daily download volume ({daily.unit}, last 2 weeks)
                 </p>
                 <div bind:clientWidth={width} class="min-w-0">
@@ -222,12 +223,12 @@
                 {#each traffic.providers as p, i (p.host)}
                     <div class="flex items-center gap-2.5">
                         <span
-                            class="h-2.5 w-2.5 shrink-0 rounded-full"
+                            class="h-3 w-3 shrink-0 rounded-sm"
                             style="background: {PALETTE[i % PALETTE.length]}"></span>
-                        <span class="min-w-0 flex-1 truncate text-[13px] text-foreground">
+                        <span class="text-foreground min-w-0 flex-1 truncate text-sm">
                             {p.host}
                         </span>
-                        <span class="shrink-0 text-[12px] text-muted-foreground tabular-nums">
+                        <span class="text-muted-foreground shrink-0 text-xs tabular-nums">
                             {formatBytes(p.bytesDownloaded)} · {p.articlesDownloaded.toLocaleString()}
                             articles
                         </span>

@@ -19,6 +19,7 @@
         caffeine: "Caffeine",
         catppuccin: "Catppuccin",
         cyberpunk: "Cyberpunk",
+        cyberpunk2077: "Cyberpunk 2077",
         darkmatter: "Dark Matter",
         doom64: "Doom 64",
         galacticglitch: "Galactic Glitch",

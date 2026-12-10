@@ -40,7 +40,7 @@
 
 {#if storage && storage.totalFiles > 0}
     <section class="border-border/60 border-b py-8">
-        <div class="mb-6 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+        <div class="mb-5 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
             <h2 class="text-base font-semibold">Storage</h2>
             <span class="text-muted-foreground text-sm">
                 {storage.totalFiles.toLocaleString()} files
@@ -49,7 +49,7 @@
 
         <div class="grid gap-x-12 gap-y-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
             <div class="min-w-0">
-                <p class="text-5xl font-semibold tracking-tight text-foreground">
+                <p class="text-5xl font-semibold tracking-tight tabular-nums text-foreground">
                     {formatSize(storage.totalBytes)}
                 </p>
                 <p class="text-muted-foreground mt-1 text-sm">in the library</p>

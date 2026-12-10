@@ -54,8 +54,8 @@
 </script>
 
 <section class="border-border/60 border-b py-8">
-    <div class="mb-6 flex flex-wrap items-baseline justify-between gap-3">
-        <h2 class="text-base font-semibold">Downloads per day</h2>
+    <div class="mb-5 flex flex-wrap items-baseline justify-between gap-3">
+        <h2 class="text-base font-semibold">Downloads Per Day</h2>
         <span class="text-muted-foreground text-sm">
             {total.toLocaleString()} files in the last {DAYS} days
         </span>
@@ -115,7 +115,7 @@
                     <span class="inline-block size-3 rounded-sm" style="background: {sourceColor(s.source)}"
                     ></span>
                     <span class="text-foreground/80">{sourceLabel(s.source)}</span>
-                    <span class="font-mono text-foreground">{s.files.toLocaleString()}</span>
+                    <span class="font-mono tabular-nums text-foreground">{s.files.toLocaleString()}</span>
                 </li>
             {/each}
         </ul>

@@ -73,8 +73,8 @@
     const wholeNumber = (value: number) => (Number.isInteger(value) ? String(value) : "");
 </script>
 
-<section class="rounded-2xl border border-border bg-card p-5">
-    <div class="flex flex-wrap items-start justify-between gap-3">
+<section class="border-border/60 border-b py-6">
+    <div class="mb-5 flex flex-wrap items-start justify-between gap-3">
         <div>
             <h2 class="text-base font-semibold">Throughput</h2>
             <p class="text-muted-foreground text-sm">Jobs that completed or failed, across every queue</p>
@@ -89,22 +89,22 @@
         </div>
     </div>
 
-    <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div class="rounded-xl bg-muted/40 p-3">
-            <div class="text-muted-foreground flex items-center gap-1.5 text-xs">
-                <span class="size-2 rounded-full bg-emerald-500"></span>Completed
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div class="border-border/60 border-b py-3">
+            <div class="text-muted-foreground flex items-center gap-2 text-xs">
+                <span class="h-3 w-3 rounded-sm" style="background-color: var(--viz-3)"></span>Completed
             </div>
-            <div class="text-2xl font-semibold">{(throughput?.completed ?? 0).toLocaleString()}</div>
+            <div class="mt-1 text-2xl font-semibold tabular-nums">{(throughput?.completed ?? 0).toLocaleString()}</div>
         </div>
-        <div class="rounded-xl bg-muted/40 p-3">
-            <div class="text-muted-foreground flex items-center gap-1.5 text-xs">
-                <span class="size-2 rounded-full bg-red-500"></span>Failed
+        <div class="border-border/60 border-b py-3">
+            <div class="text-muted-foreground flex items-center gap-2 text-xs">
+                <span class="bg-destructive h-3 w-3 rounded-sm"></span>Failed
             </div>
-            <div class="text-2xl font-semibold">{(throughput?.failed ?? 0).toLocaleString()}</div>
+            <div class="mt-1 text-2xl font-semibold tabular-nums">{(throughput?.failed ?? 0).toLocaleString()}</div>
         </div>
-        <div class="rounded-xl bg-muted/40 p-3">
+        <div class="border-border/60 border-b py-3">
             <div class="text-muted-foreground text-xs">Failure rate</div>
-            <div class="text-2xl font-semibold">{failureRate.toFixed(1)}%</div>
+            <div class="mt-1 text-2xl font-semibold tabular-nums">{failureRate.toFixed(1)}%</div>
         </div>
     </div>
 
@@ -146,7 +146,7 @@
                 <AreaChart
                     data={rows}
                     x="idx"
-                    series={[{ key: "completed", label: "Completed", color: "#10b981" }]}
+                    series={[{ key: "completed", label: "Completed", color: "var(--viz-3)" }]}
                     {padding}
                     props={{
                         area: { curve: curveMonotoneX, "fill-opacity": 0.15 },
@@ -168,7 +168,7 @@
                 <BarChart
                     data={rows}
                     x="idx"
-                    series={[{ key: "failed", label: "Failed", color: "#ef4444" }]}
+                    series={[{ key: "failed", label: "Failed", color: "var(--destructive)" }]}
                     {padding}
                     props={{ xAxis: { ticks, format: tickLabel }, yAxis: { format: wholeNumber } }}>
                     {#snippet tooltip()}

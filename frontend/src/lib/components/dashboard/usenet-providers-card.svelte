@@ -52,7 +52,7 @@
                                     <Badge variant="outline" class="text-[10px]">Backup</Badge>
                                 {/if}
                             </div>
-                            <p class="mt-0.5 text-[11px] text-foreground0">Priority {p.priority}</p>
+                            <p class="text-muted-foreground mt-0.5 text-xs">Priority {p.priority}</p>
                         </div>
                         <Badge variant={p.status.variant} class="shrink-0 text-[10px]">
                             {p.status.label}
@@ -60,7 +60,7 @@
                     </div>
 
                     <div class="mt-3">
-                        <div class="flex items-center justify-between text-[11px] text-muted-foreground">
+                        <div class="text-muted-foreground flex items-center justify-between text-xs">
                             <span>Connections</span>
                             <span class="tabular-nums">
                                 {p.activeConnections} active · {p.idleConnections} idle · {p.maxConnections}
@@ -68,7 +68,7 @@
                             </span>
                         </div>
                         <div
-                            class="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                            class="bg-muted mt-1.5 h-2 w-full overflow-hidden rounded-full">
                             <div
                                 class="h-full rounded-full bg-emerald-500/70"
                                 style="width: {p.usage}%">
