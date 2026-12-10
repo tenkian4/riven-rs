@@ -877,7 +877,7 @@
                             class="flex flex-wrap items-center gap-3"
                             in:fly|global={{ y: 20, duration: 400, delay: 100, easing: cubicOut }}>
                             <h1
-                                class="text-foreground text-3xl font-black tracking-tight drop-shadow-md sm:text-4xl lg:text-5xl">
+                                class="text-foreground text-3xl font-bold tracking-tight drop-shadow-md sm:text-4xl lg:text-5xl">
                                 {data.mediaDetails?.details.title}
                             </h1>
                             {#if riven?.state}
@@ -1208,7 +1208,7 @@
                                         <div
                                             class="relative flex flex-col justify-center p-4 md:p-8">
                                             <span
-                                                class="text-foreground text-xl font-black drop-shadow-lg md:text-3xl"
+                                                class="text-foreground text-xl font-bold drop-shadow-lg md:text-3xl"
                                                 >{movieDetails.collection?.name}</span>
                                             <Button
                                                 variant="secondary"

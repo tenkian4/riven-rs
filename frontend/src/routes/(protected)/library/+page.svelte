@@ -193,19 +193,23 @@
     });
 </script>
 
+<svelte:head>
+    <title>Library - Riven</title>
+</svelte:head>
+
 <!-- Immersive Background -->
 <div class="pointer-events-none fixed inset-0 z-0">
     <div class="bg-primary/5 absolute top-[-20%] left-[-10%] h-150 w-150 rounded-full blur-[120px]">
     </div>
 </div>
 
-<PageShell class="relative z-10 flex min-h-screen flex-col overflow-x-hidden bg-transparent">
-    <div class="relative z-10 mx-auto flex w-full max-w-600 flex-col gap-8">
+<PageShell width="wide" class="relative z-10 flex min-h-screen flex-col overflow-x-hidden bg-transparent">
+    <div class="relative z-10 flex w-full flex-col gap-8">
         <!-- Header Section -->
         <header class="flex flex-col justify-between gap-6 md:flex-row md:items-end">
             <div class="space-y-2">
                 <h1
-                    class="text-foreground font-serif text-5xl font-medium tracking-tight md:text-7xl">
+                    class="text-foreground text-3xl font-bold tracking-tight sm:text-4xl lg:text-5xl">
                     Library
                 </h1>
                 <div class="text-muted-foreground flex items-center gap-2">
@@ -301,7 +305,7 @@
         <!-- Content Grid -->
         {#if liveTotalItems > 0}
             <div
-                class="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 md:gap-6 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7">
+                class="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 md:gap-6 lg:grid-cols-5 xl:grid-cols-7 2xl:grid-cols-9">
                 {#each liveItems as item, i (item.rivenId)}
                     <div
                         class="animate-in fade-in slide-in-from-bottom-4 fill-mode-backwards duration-700"

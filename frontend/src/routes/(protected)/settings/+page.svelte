@@ -141,14 +141,14 @@
     <title>Settings - Riven</title>
 </svelte:head>
 
-<PageShell>
-    <div class="mx-auto w-full max-w-5xl">
-        <div class="mb-8">
-            <h1 class="text-3xl font-semibold tracking-tight">Settings</h1>
+<PageShell width="narrow">
+    <div class="w-full">
+        <header class="border-border/60 mb-6 border-b pb-5">
+            <h1 class="text-3xl font-bold tracking-tight">Settings</h1>
             <p class="text-muted-foreground mt-1 text-sm">
                 Configure Riven, plugins, and ranking preferences.
             </p>
-        </div>
+        </header>
 
         <Tabs.Root bind:value={activeTab}>
             <Tabs.List class="mb-6 w-full justify-start">

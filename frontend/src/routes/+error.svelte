@@ -84,7 +84,7 @@
 
             <div>
                 <h1
-                    class="text-foreground text-4xl font-black tracking-tight sm:text-5xl lg:text-6xl">
+                    class="text-foreground text-4xl font-bold tracking-tight sm:text-5xl lg:text-6xl">
                     {title}
                 </h1>
                 <div class="bg-primary mt-3 h-1 w-16 rounded-full"></div>

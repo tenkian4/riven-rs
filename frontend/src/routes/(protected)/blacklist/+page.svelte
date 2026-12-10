@@ -434,15 +434,19 @@
     {/if}
 {/snippet}
 
-<PageShell>
-    <div class="flex flex-col gap-1">
-        <h1 class="text-2xl font-semibold">Blacklist</h1>
+<svelte:head>
+    <title>Blacklist - Riven</title>
+</svelte:head>
+
+<PageShell width="standard">
+    <header class="border-border/60 flex flex-col gap-1 border-b pb-5">
+        <h1 class="text-3xl font-bold tracking-tight">Blacklist</h1>
         <p class="text-muted-foreground text-sm">
             Releases Riven will not pick again for an item. A release blacklisted for several items
             (a season pack, say) is one row; expand it to see them. Take one off to let it be
             considered again — handy when a release was rejected by mistake.
         </p>
-    </div>
+    </header>
 
     <div class="flex flex-wrap items-center gap-3">
         <div class="bg-muted/40 inline-flex rounded-md border p-0.5">

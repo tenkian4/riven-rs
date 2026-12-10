@@ -150,7 +150,7 @@
     </div>
 {/snippet}
 
-<PageShell class="mt-0 h-full pt-6 md:mt-0 md:pt-22">
+<PageShell width="standard" class="mt-0 h-full pt-6 md:mt-0 md:pt-22">
     {#if logStore.error && logStore.connectionStatus === "error" && logStore.reconnectAttempts >= logStore.maxReconnectAttempts}
         <div class="bg-destructive/10 border-destructive/20 rounded-lg border p-6">
             <h3 class="text-destructive mb-3 text-lg font-semibold">Connection Failed</h3>
@@ -164,10 +164,11 @@
         </div>
     {:else if logStore.logs.length > 0 || logStore.historicalLogs.length > 0 || logStore.connectionStatus !== "disconnected" || logStore.isLoadingHistorical}
         <div class="flex h-full min-h-0 flex-col">
-            <div class="mb-6 flex flex-col items-start justify-between gap-4 md:flex-row">
+            <header
+                class="border-border/60 mb-6 flex flex-col items-start justify-between gap-4 border-b pb-5 md:flex-row">
                 <div>
                     <h1 class="text-3xl font-bold tracking-tight">System Logs</h1>
-                    <p class="text-muted-foreground mt-1">System monitoring and logs</p>
+                    <p class="text-muted-foreground mt-1 text-sm">System monitoring and logs</p>
                 </div>
                 <div class="flex items-center gap-4">
                     <Button variant="secondary" onclick={handleUploadLogs}>Upload Logs</Button>
@@ -176,7 +177,7 @@
                         {logStore.activeTab === "live" ? logStore.logs.length : logStore.historicalLogs.length} entries
                     </div>
                 </div>
-            </div>
+            </header>
 
             <div class="bg-card flex min-h-0 flex-1 flex-col rounded-lg border shadow-sm">
                 <div

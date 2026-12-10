@@ -61,7 +61,7 @@
     <title>Profile - Riven</title>
 </svelte:head>
 
-<PageShell class="mx-auto w-full max-w-5xl">
+<PageShell width="narrow">
     <section
         class="border-border/60 flex flex-col gap-5 border-b pb-6 lg:flex-row lg:items-start lg:justify-between">
         <div class="flex items-start gap-4">

@@ -371,10 +371,10 @@
     <title>Queues - Riven</title>
 </svelte:head>
 
-<PageShell>
-    <div class="flex flex-wrap items-start justify-between gap-3">
+<PageShell width="standard">
+    <header class="border-border/60 flex flex-wrap items-start justify-between gap-3 border-b pb-5">
         <div class="flex flex-col gap-1">
-            <h1 class="text-2xl font-semibold">Queues</h1>
+            <h1 class="text-3xl font-bold tracking-tight">Queues</h1>
             <p class="text-muted-foreground text-sm">
                 Background jobs that request, scrape, download and post-process your media. Read-only.
             </p>
@@ -394,7 +394,7 @@
                 {paused ? "Resume updates" : "Pause updates"}
             </Button>
         </div>
-    </div>
+    </header>
 
     {#if error}
         <div class="bg-destructive/10 border-destructive/20 text-destructive rounded-lg border p-4 text-sm">

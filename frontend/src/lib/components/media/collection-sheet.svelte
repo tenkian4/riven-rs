@@ -161,7 +161,7 @@
         style="width: min(calc(100vw - 1rem), 46rem); max-width: min(calc(100vw - 1rem), 46rem);"
         class="data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[side=right]:data-[state=open]:slide-in-from-right-10 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[side=right]:data-[state=closed]:slide-out-to-right-10 border-border bg-popover/95 text-popover-foreground flex h-full w-full max-w-[min(100vw-1rem,46rem)] flex-col overflow-hidden border-l backdrop-blur-2xl duration-300 ease-out">
         <Sheet.Header class="px-6 pt-6">
-            <Sheet.Title class="text-3xl font-black tracking-tight drop-shadow-md"
+            <Sheet.Title class="text-3xl font-bold tracking-tight drop-shadow-md"
                 >{collectionName}</Sheet.Title>
             <Sheet.Description class="text-muted-foreground text-base"
                 >Browse and request movies in this collection.</Sheet.Description>

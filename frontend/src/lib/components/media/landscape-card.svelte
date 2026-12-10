@@ -82,7 +82,7 @@
         <div class="absolute inset-0 flex flex-col justify-end">
             <div class="relative z-10 flex flex-col gap-1.5 p-3 md:p-4">
                 <h3
-                    class="relative z-20 line-clamp-1 text-base font-extrabold text-white drop-shadow-md md:text-lg">
+                    class="relative z-20 line-clamp-1 text-base font-bold text-white drop-shadow-md md:text-lg">
                     {#if episodeNumber}
                         <span class="text-primary mr-2 drop-shadow-md">{episodeNumber}.</span>
                     {/if}

@@ -263,7 +263,7 @@
                                                     delay: 100,
                                                     easing: cubicOut
                                                 }}
-                                                class="line-clamp-2 text-3xl font-black tracking-tighter drop-shadow-2xl md:text-5xl md:leading-[1.1] lg:text-6xl">
+                                                class="line-clamp-2 text-3xl font-bold tracking-tighter drop-shadow-2xl md:text-5xl md:leading-[1.1] lg:text-6xl">
                                                 {displayTitle}
                                             </h1>
                                         {/if}

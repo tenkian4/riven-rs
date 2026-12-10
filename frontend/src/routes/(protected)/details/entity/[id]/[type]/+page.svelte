@@ -18,7 +18,7 @@
 
     // Constants
     const GRID_CLASSES =
-        "grid grid-cols-3 gap-4 min-[450px]:grid-cols-4 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-7 xl:grid-cols-8 2xl:grid-cols-9" as const;
+        "grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 md:gap-6 lg:grid-cols-5 xl:grid-cols-7 2xl:grid-cols-9" as const;
 
     const badgeClass =
         "border-border text-muted-foreground hover:text-foreground bg-card/60 px-3 py-1 text-xs font-mono font-medium backdrop-blur-md transition-colors hover:bg-accent rounded-xl";
@@ -334,7 +334,7 @@
                                     easing: cubicOut
                                 }}>
                                 <h1
-                                    class="text-foreground text-4xl font-black tracking-tight drop-shadow-md sm:text-5xl lg:text-7xl">
+                                    class="text-foreground text-3xl font-bold tracking-tight drop-shadow-md sm:text-4xl lg:text-5xl">
                                     {data.entity.name}
                                 </h1>
 

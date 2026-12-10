@@ -4,6 +4,7 @@
     import ListItem from "#lib/components/list-item.svelte";
     import { Button } from "#lib/components/ui/button/index.js";
     import PortraitCardSkeleton from "#lib/components/media/portrait-card-skeleton.svelte";
+    import PageShell from "#lib/components/page-shell.svelte";
     import { getSearchStore } from "#lib/services/search-store.svelte.js";
     import AnimatedToggle from "#lib/components/animated-toggle.svelte";
     import SearchIcon from "@lucide/svelte/icons/search";
@@ -144,14 +145,13 @@
     {/if}
 
     <!-- Content Container -->
-    <div
-        class="relative z-10 mx-auto flex w-full max-w-600 flex-col gap-6 px-6 pt-6 pb-24 md:px-12 md:pt-16 md:pb-12 lg:px-16">
+    <PageShell width="wide" class="relative z-10">
         <!-- Header -->
         <div class="flex flex-col gap-4">
             <div class="flex flex-wrap items-center justify-between gap-4">
                 <div class="flex flex-col gap-2">
                     <h1
-                        class="text-foreground text-3xl font-black tracking-tight drop-shadow-md sm:text-4xl lg:text-5xl">
+                        class="text-foreground text-3xl font-bold tracking-tight drop-shadow-md sm:text-4xl lg:text-5xl">
                         {#if searchStore.rawSearchString}
                             Search Results
                         {:else}
@@ -272,7 +272,7 @@
                                             {:else if heroItem.voteAverage}
                                                 <div
                                                     class="bg-background/50 flex items-center gap-1.5 rounded-xl border border-white/10 px-2.5 py-1 backdrop-blur-md">
-                                                    <span class="font-black text-[#01b4e4]"
+                                                    <span class="font-bold text-[#01b4e4]"
                                                         >TMDB</span>
                                                     <span class="text-sm font-bold text-white">
                                                         {heroItem.voteAverage.toFixed(1)}
@@ -283,7 +283,7 @@
                                             {#if heroItem.voteAverage}
                                                 <div
                                                     class="bg-background/50 flex items-center gap-1.5 rounded-xl border border-white/10 px-2.5 py-1 backdrop-blur-md">
-                                                    <span class="font-black text-[#01b4e4]"
+                                                    <span class="font-bold text-[#01b4e4]"
                                                         >TMDB</span>
                                                     <span class="text-sm font-bold text-white">
                                                         {heroItem.voteAverage.toFixed(1)}
@@ -293,7 +293,7 @@
                                         {/await}
                                     </div>
                                     <h2
-                                        class="text-foreground text-4xl font-black tracking-tight drop-shadow-lg md:text-6xl lg:text-7xl">
+                                        class="text-foreground text-4xl font-bold tracking-tight drop-shadow-lg md:text-6xl lg:text-7xl">
                                         {heroItem.title}
                                     </h2>
                                     <p
@@ -365,7 +365,7 @@
                 </div>
             {:else if hasResults}
                 <div
-                    class="grid grid-cols-2 gap-6 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-7 2xl:grid-cols-9">
+                    class="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 md:gap-6 lg:grid-cols-5 xl:grid-cols-7 2xl:grid-cols-9">
                     {#each searchStore.results as item (`${item.indexer}-${item.mediaType}-${item.id}`)}
                         <ListItem data={item} indexer={item.indexer} type={item.mediaType} />
                     {/each}
@@ -379,7 +379,7 @@
                 </div>
             {:else if searchStore.loading}
                 <div
-                    class="grid grid-cols-2 gap-6 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-7 2xl:grid-cols-9">
+                    class="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 md:gap-6 lg:grid-cols-5 xl:grid-cols-7 2xl:grid-cols-9">
                     {#each { length: 12 }, i}
                         <div class="aspect-2/3 w-full">
                             <PortraitCardSkeleton />
@@ -404,5 +404,5 @@
 
             <div {@attach infiniteScroll}></div>
         </div>
-    </div>
+    </PageShell>
 </div>

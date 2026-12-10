@@ -195,14 +195,18 @@
         event.kind === "INDEX_FAILED";
 </script>
 
-<PageShell>
-    <div class="flex flex-col gap-1">
-        <h1 class="text-2xl font-semibold">Activity</h1>
+<svelte:head>
+    <title>Activity - Riven</title>
+</svelte:head>
+
+<PageShell width="standard">
+    <header class="border-border/60 flex flex-col gap-1 border-b pb-5">
+        <h1 class="text-3xl font-bold tracking-tight">Activity</h1>
         <p class="text-muted-foreground text-sm">
             What has happened to your library: requests, searches for releases, downloads and
             anything that failed. Kept for 90 days.
         </p>
-    </div>
+    </header>
 
     <div class="flex flex-wrap items-center gap-3">
         <div class="bg-muted/40 inline-flex flex-wrap rounded-md border p-0.5">

@@ -72,7 +72,7 @@
     <title>Trending TV Shows - Riven</title>
 </svelte:head>
 
-<PageShell class="bg-background relative flex min-h-screen flex-col overflow-x-hidden">
+<PageShell width="wide" class="bg-background relative flex min-h-screen flex-col overflow-x-hidden">
     <!-- Immersive Background -->
     <div class="pointer-events-none fixed inset-0 z-0">
         <div
@@ -80,11 +80,11 @@
         </div>
     </div>
 
-    <div class="relative z-10 mx-auto flex w-full max-w-[2400px] flex-col gap-6 pt-12 md:pt-0">
+    <div class="relative z-10 flex w-full flex-col gap-6 pt-12 md:pt-0">
         <div class="flex flex-col gap-4">
             <div class="flex flex-wrap items-center justify-between gap-4">
                 <h1
-                    class="text-foreground text-3xl font-black tracking-tight drop-shadow-md sm:text-4xl lg:text-5xl">
+                    class="text-foreground text-3xl font-bold tracking-tight drop-shadow-md sm:text-4xl lg:text-5xl">
                     Trending TV Shows
                 </h1>
 
@@ -126,7 +126,7 @@
 
         {#if Array.isArray(searchStore.results) && searchStore.results.length > 0}
             <div
-                class="grid grid-cols-2 gap-6 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-7 2xl:grid-cols-9">
+                class="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 md:gap-6 lg:grid-cols-5 xl:grid-cols-7 2xl:grid-cols-9">
                 {#each searchStore.results as item (`${item.id}-${item.indexer}`)}
                     <div class="aspect-[2/3] w-full">
                         <ListItem data={item} indexer={item.indexer} type="tv" />
@@ -142,7 +142,7 @@
             </div>
         {:else if searchStore.loading}
             <div
-                class="grid grid-cols-2 gap-6 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-7 2xl:grid-cols-9">
+                class="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 md:gap-6 lg:grid-cols-5 xl:grid-cols-7 2xl:grid-cols-9">
                 {#each { length: 12 }, i}
                     <div class="aspect-[2/3] w-full">
                         <PortraitCardSkeleton />

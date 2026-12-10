@@ -335,7 +335,7 @@
     </div>
 {/snippet}
 
-<PageShell class="mx-auto mt-0 h-full w-full max-w-[1800px] gap-5 pt-6 md:mt-0 md:pt-22">
+<PageShell width="standard" class="mt-0 h-full gap-5 pt-6 md:mt-0 md:pt-22">
     <header
         class="border-border/60 flex flex-col gap-4 border-b pb-5 md:flex-row md:items-end md:justify-between">
         <h1 class="truncate text-3xl font-bold tracking-tight">

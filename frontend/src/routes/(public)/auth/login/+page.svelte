@@ -224,7 +224,7 @@
     }
 </script>
 
-<svelte:head><title>Sign in · Riven</title></svelte:head>
+<svelte:head><title>Sign in - Riven</title></svelte:head>
 
 <div class="grid min-h-svh lg:grid-cols-2">
     <div class="flex flex-col gap-4 overflow-y-auto p-6 md:p-10">

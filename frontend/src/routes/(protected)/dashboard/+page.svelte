@@ -197,7 +197,7 @@
     </div>
 {/snippet}
 
-<PageShell class="mx-auto w-full max-w-7xl">
+<PageShell width="standard">
     <header class="border-border/60 border-b pb-6">
         <h1 class="text-3xl font-bold tracking-tight">Media Library Statistics</h1>
     </header>
