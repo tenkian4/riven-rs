@@ -6,6 +6,7 @@
 
     import ListItem from "#lib/components/list-item.svelte";
     import PortraitCardSkeleton from "#lib/components/media/portrait-card-skeleton.svelte";
+    import ArrowUpDown from "@lucide/svelte/icons/arrow-up-down";
     import Search from "@lucide/svelte/icons/search";
     import { Button } from "#lib/components/ui/button/index.js";
     import ListChecks from "@lucide/svelte/icons/list-checks";
@@ -36,6 +37,15 @@
     let loading = $state(true);
     let typeOptions = $state.raw<{ value: string; label: string }[]>([]);
     let stateOptions = $state.raw<{ value: string; label: string }[]>([]);
+
+    const sortOptions = [
+        { value: "date_desc", label: "Newest Added" },
+        { value: "date_asc", label: "Oldest Added" },
+        { value: "title_asc", label: "Title (A–Z)" },
+        { value: "title_desc", label: "Title (Z–A)" }
+    ] as const;
+
+    const limitOptions = [24, 48, 72, 96] as const;
 
     let debounceTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -122,7 +132,19 @@
 			}
         }
 
-        // Reset to page 1 on search/filter change
+        if (formData.sort && formData.sort !== "date_desc") {
+            url.searchParams.set("sort", formData.sort);
+        } else {
+            url.searchParams.delete("sort");
+        }
+
+        if (formData.limit && formData.limit !== 24) {
+            url.searchParams.set("limit", String(formData.limit));
+        } else {
+            url.searchParams.delete("limit");
+        }
+
+        // Reset to page 1 on search/filter/sort/limit change
         url.searchParams.set("page", "1");
         formData.page = 1;
 
@@ -303,9 +325,66 @@
                         </Select.Content>
                     </Select.Root>
                 </div>
+
+                <div class="bg-border mx-1 hidden h-6 w-px md:block"></div>
+
+                <!-- Sort -->
+                <div class="min-w-36">
+                    <Select.Root
+                        type="single"
+                        bind:value={formData.sort}
+                        onValueChange={async () => {
+                            await tick();
+                            search();
+                        }}
+                        name="sort">
+                        <Select.Trigger
+                            aria-label="Sort by"
+                            class="text-muted-foreground hover:bg-muted/50 data-value:text-foreground data-[state=open]:bg-muted h-9 gap-1.5 border-0 bg-transparent">
+                            <ArrowUpDown class="size-3.5 shrink-0" />
+                            <span class="truncate">
+                                {sortOptions.find((o) => o.value === formData.sort)?.label ??
+                                    "Newest Added"}
+                            </span>
+                        </Select.Trigger>
+                        <Select.Content>
+                            {#each sortOptions as option (option.value)}
+                                <Select.Item value={option.value} label={option.label} />
+                            {/each}
+                        </Select.Content>
+                    </Select.Root>
+                </div>
+
+                <!-- Per page -->
+                <div class="min-w-24">
+                    <Select.Root
+                        type="single"
+                        value={String(formData.limit)}
+                        onValueChange={async (val) => {
+                            const n = Number(val);
+                            if (Number.isInteger(n) && n >= 1) {
+                                formData.limit = n;
+                                await tick();
+                                search();
+                            }
+                        }}>
+                        <Select.Trigger
+                            aria-label="Items per page"
+                            class="text-muted-foreground hover:bg-muted/50 data-value:text-foreground data-[state=open]:bg-muted h-9 border-0 bg-transparent tabular-nums">
+                            {formData.limit} / page
+                        </Select.Trigger>
+                        <Select.Content>
+                            {#each limitOptions as count (count)}
+                                <Select.Item value={String(count)} label="{count} / page" />
+                            {/each}
+                        </Select.Content>
+                    </Select.Root>
+                </div>
+
                 <!-- Hidden inputs for pagination -->
                 <input type="hidden" name="page" value={formData.page} />
                 <input type="hidden" name="limit" value={formData.limit} />
+                <input type="hidden" name="sort" value={formData.sort} />
             </form>
         </header>
 
