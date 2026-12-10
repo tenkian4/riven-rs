@@ -2,8 +2,12 @@
     import { onMount } from "svelte";
     import { goto } from "$app/navigation";
     import { resolve } from "$app/paths";
+    import Check from "@lucide/svelte/icons/check";
+    import Eye from "@lucide/svelte/icons/eye";
+    import EyeOff from "@lucide/svelte/icons/eye-off";
     import Fingerprint from "@lucide/svelte/icons/fingerprint";
     import KeyRound from "@lucide/svelte/icons/key-round";
+    import LoaderCircle from "@lucide/svelte/icons/loader-circle";
     import Mountain from "@lucide/svelte/icons/mountain";
     import { toast } from "svelte-sonner";
 
@@ -14,17 +18,19 @@
         supportsConditionalMediation,
         PasskeyCancelledError
     } from "#lib/passkeys.js";
+    import { cn } from "#lib/utils.js";
     import { Button } from "#lib/components/ui/button/index.js";
     import { Input } from "#lib/components/ui/input/index.js";
     import { Label } from "#lib/components/ui/label/index.js";
-    import * as Card from "#lib/components/ui/card/index.js";
     import * as Tabs from "#lib/components/ui/tabs/index.js";
 
     const logger = createScopedLogger("login");
 
     let username = $state("");
     let password = $state("");
+    let showPassword = $state(false);
     let submitting = $state(false);
+    let enteringApp = $state(false);
     let errorMessage = $state<string | null>(null);
 
     // Sign-up is offered only while the instance has no accounts; the first one
@@ -47,7 +53,14 @@
     // has to be cancelled before the button opens a modal one.
     let autofillAbort: AbortController | null = null;
 
-    function finishSignIn() {
+    async function finishSignIn() {
+        const reducedMotion =
+            typeof window !== "undefined" &&
+            window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        if (!reducedMotion) {
+            enteringApp = true;
+            await new Promise((r) => setTimeout(r, 420));
+        }
         return goto(resolve(""), { refreshAll: true });
     }
 
@@ -186,7 +199,7 @@
         // tab does not poll forever.
         const deadline = Date.now() + 3 * 60 * 1000;
         while (Date.now() < deadline) {
-            await new Promise((resolve) => setTimeout(resolve, 2000));
+            await new Promise((r) => setTimeout(r, 2000));
             const { data: status, error: pollError } = await authClient.plex.poll(data.handle);
             if (pollError) {
                 plexBusy = false;
@@ -226,204 +239,508 @@
 
 <svelte:head><title>Sign in - Riven</title></svelte:head>
 
-<div class="grid min-h-svh lg:grid-cols-2">
-    <div class="flex flex-col gap-4 overflow-y-auto p-6 md:p-10">
-        <div class="flex justify-center gap-2 md:justify-start">
-            <span class="flex items-center gap-2 font-medium">
-                <span
-                    class="bg-primary text-primary-foreground flex size-6 items-center justify-center rounded-md">
-                    <Mountain class="size-4" />
-                </span>
+{#snippet animatedPrismBackdrop()}
+    <div class="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+        <!-- Subtle architectural dot mesh -->
+        <div class="login-dot-mesh absolute inset-0 opacity-40"></div>
+
+        <!-- Drifting ambient theme orbs -->
+        <div
+            class="login-orb-a bg-primary/25 absolute -top-28 -left-24 size-[26rem] rounded-full blur-3xl">
+        </div>
+        <div
+            class="login-orb-b bg-accent/25 absolute -right-24 -bottom-28 size-[24rem] rounded-full blur-3xl">
+        </div>
+
+        <!-- Animated geometric prism shapes -->
+        <svg
+            aria-hidden="true"
+            viewBox="0 0 640 800"
+            preserveAspectRatio="xMidYMid slice"
+            class="absolute inset-0 h-full w-full">
+            <g class="prism-float-slow">
+                <polygon
+                    points="-40,780 340,260 660,640 660,840"
+                    fill="var(--primary)"
+                    fill-opacity="0.06"
+                    stroke="var(--primary)"
+                    stroke-opacity="0.18"
+                    stroke-width="1" />
+            </g>
+            <g class="prism-float-mid">
+                <polygon
+                    points="80,820 480,180 700,430 700,820"
+                    fill="var(--accent)"
+                    fill-opacity="0.07"
+                    stroke="var(--accent)"
+                    stroke-opacity="0.2"
+                    stroke-width="1" />
+            </g>
+            <g class="prism-float-fast">
+                <polygon
+                    points="430,80 560,210 430,340 300,210"
+                    fill="var(--primary)"
+                    fill-opacity="0.05"
+                    stroke="var(--primary)"
+                    stroke-opacity="0.22"
+                    stroke-width="1" />
+            </g>
+            <g class="prism-float-reverse">
+                <polygon
+                    points="110,160 220,250 130,370 20,270"
+                    fill="none"
+                    stroke="var(--foreground)"
+                    stroke-opacity="0.09"
+                    stroke-width="1" />
+            </g>
+            <!-- Subtle diagonal accent beams -->
+            <line
+                x1="-60"
+                y1="520"
+                x2="700"
+                y2="140"
+                stroke="var(--primary)"
+                stroke-opacity="0.2"
+                stroke-width="1"
+                class="prism-beam" />
+            <line
+                x1="-40"
+                y1="610"
+                x2="720"
+                y2="230"
+                stroke="var(--accent)"
+                stroke-opacity="0.16"
+                stroke-width="1"
+                class="prism-beam-delayed" />
+        </svg>
+
+        <!-- Edge vignette -->
+        <div
+            class="from-background/80 via-transparent to-background/40 absolute inset-0 bg-linear-to-t">
+        </div>
+    </div>
+{/snippet}
+
+<div
+    class={cn(
+        "grid min-h-svh transition-all duration-400 ease-out lg:grid-cols-2",
+        enteringApp && "scale-[0.985] opacity-0"
+    )}>
+    <!-- Desktop Left Editorial Hero -->
+    <section
+        class="border-border/60 bg-card/40 relative hidden flex-col justify-between overflow-hidden border-r p-12 xl:p-16 lg:flex">
+        {@render animatedPrismBackdrop()}
+
+        <!-- Brand Pill -->
+        <div class="relative z-10 flex items-center gap-3">
+            <span
+                class="border-primary/40 bg-primary/15 text-primary flex size-9 items-center justify-center rounded-xl border shadow-[0_0_20px_color-mix(in_oklab,var(--primary)_25%,transparent)]">
+                <Mountain class="size-4" />
+            </span>
+            <span class="text-foreground font-mono text-sm font-bold tracking-[0.2em] uppercase">
                 Riven Media
             </span>
         </div>
 
-        <div class="flex flex-1 items-center justify-center">
-            <Tabs.Root bind:value={activeTab} class="w-full max-w-md">
+        <!-- Editorial Headline -->
+        <div class="relative z-10 max-w-md space-y-6">
+            <h1 class="text-foreground text-5xl leading-[1.05] font-bold tracking-tight xl:text-6xl">
+                Your media,<br />
+                <span class="text-primary">unified.</span>
+            </h1>
+            <p class="text-muted-foreground text-base leading-relaxed">
+                Stream, discover, and manage your library from one fast, private gateway.
+            </p>
+            <div class="flex flex-wrap gap-2 pt-1">
+                {#each ["Library", "Requests", "Automate"] as pill (pill)}
+                    <span
+                        class="border-border/70 bg-background/50 text-foreground/80 rounded-lg border px-3 py-1 font-mono text-xs backdrop-blur-sm">
+                        {pill}
+                    </span>
+                {/each}
+            </div>
+        </div>
+
+        <!-- Minimal Footer -->
+        <div class="relative z-10 flex items-center gap-2">
+            <span class="bg-primary size-1.5 rounded-full"></span>
+            <span class="text-muted-foreground font-mono text-xs tracking-wider uppercase">
+                Private Self-Hosted Instance
+            </span>
+        </div>
+    </section>
+
+    <!-- Right Auth Column (full width on mobile) -->
+    <div class="bg-background flex flex-col">
+        <!-- Mobile Compact Animated Hero Banner -->
+        <header
+            class="border-border/60 bg-card/40 relative overflow-hidden border-b px-6 py-8 lg:hidden">
+            {@render animatedPrismBackdrop()}
+            <div class="relative z-10 mx-auto max-w-md space-y-3">
+                <div class="flex items-center gap-2.5">
+                    <span
+                        class="border-primary/40 bg-primary/15 text-primary flex size-7 items-center justify-center rounded-lg border">
+                        <Mountain class="size-3.5" />
+                    </span>
+                    <span class="text-primary font-mono text-xs font-bold tracking-[0.2em] uppercase">
+                        Riven Media
+                    </span>
+                </div>
+                <h1 class="text-foreground text-2xl font-bold tracking-tight">
+                    Your media, <span class="text-primary">unified.</span>
+                </h1>
+                <p class="text-muted-foreground text-sm">
+                    Sign in to access your Riven library.
+                </p>
+            </div>
+        </header>
+
+        <!-- Clean Auth Form Container -->
+        <main class="flex flex-1 items-center justify-center p-6 sm:p-10">
+            <Tabs.Root bind:value={activeTab} class="w-full max-w-sm">
                 {#if signUpAvailable}
-                    <Tabs.List class="w-full">
+                    <Tabs.List class="mb-6 w-full">
                         <Tabs.Trigger value="signup">Create account</Tabs.Trigger>
                         <Tabs.Trigger value="login">Sign in</Tabs.Trigger>
                     </Tabs.List>
                 {/if}
 
-                <Tabs.Content value="login">
-                    <Card.Root>
-                        <Card.Header>
-                            <Card.Title class="text-2xl">Sign in</Card.Title>
-                            <Card.Description>Sign in to your Riven library.</Card.Description>
-                        </Card.Header>
-                        <Card.Content>
-                            <form onsubmit={signIn} class="space-y-4">
-                                <div class="space-y-2">
-                                    <Label for="username">Username</Label>
-                                    <Input
-                                        id="username"
-                                        name="username"
-                                        autocomplete="username webauthn"
-                                        bind:value={username}
-                                        required />
-                                </div>
-                                <div class="space-y-2">
-                                    <Label for="password">Password</Label>
-                                    <Input
-                                        id="password"
-                                        name="password"
-                                        type="password"
-                                        autocomplete="current-password webauthn"
-                                        bind:value={password}
-                                        required />
-                                </div>
-                                {#if errorMessage && activeTab === "login"}
-                                    <p class="text-destructive text-sm" role="alert">
-                                        {errorMessage}
-                                    </p>
-                                {/if}
-                                <Button type="submit" class="w-full" disabled={submitting}>
-                                    {submitting ? "Signing in…" : "Sign in"}
-                                </Button>
-                            </form>
+                <Tabs.Content value="login" class="space-y-6">
+                    <div class="hidden space-y-1.5 lg:block">
+                        <h2 class="text-foreground text-2xl font-bold tracking-tight">
+                            Welcome back
+                        </h2>
+                        <p class="text-muted-foreground text-sm">
+                            Sign in to continue to your library.
+                        </p>
+                    </div>
 
-                            <div class="relative my-6">
-                                <div class="absolute inset-0 flex items-center" aria-hidden="true">
-                                    <span class="w-full border-t"></span>
-                                </div>
-                                <div class="relative flex justify-center text-xs uppercase">
-                                    <span class="bg-card text-muted-foreground px-2">
-                                        Or continue with
-                                    </span>
-                                </div>
-                            </div>
-
-                            <div class="flex flex-col gap-2">
-                                {#if passkeysAvailable}
-                                    <Button
-                                        variant="outline"
-                                        class="w-full"
-                                        type="button"
-                                        disabled={passkeyBusy}
-                                        onclick={signInWithPasskey}>
-                                        <Fingerprint class="mr-2 size-4" />
-                                        {passkeyBusy
-                                            ? "Waiting for your device…"
-                                            : "Sign in with a passkey"}
-                                    </Button>
-                                {/if}
-                                <Button
-                                    variant="outline"
-                                    class="w-full"
+                    <form onsubmit={signIn} class="space-y-4">
+                        <div class="space-y-2">
+                            <Label for="username">Username</Label>
+                            <Input
+                                id="username"
+                                name="username"
+                                autocomplete="username webauthn"
+                                placeholder="Enter your username"
+                                bind:value={username}
+                                disabled={submitting || enteringApp}
+                                class="h-10"
+                                required />
+                        </div>
+                        <div class="space-y-2">
+                            <Label for="password">Password</Label>
+                            <div class="relative">
+                                <Input
+                                    id="password"
+                                    name="password"
+                                    type={showPassword ? "text" : "password"}
+                                    autocomplete="current-password webauthn"
+                                    placeholder="Enter your password"
+                                    bind:value={password}
+                                    disabled={submitting || enteringApp}
+                                    class="h-10 pr-10"
+                                    required />
+                                <button
                                     type="button"
-                                    disabled={plexBusy}
-                                    onclick={signInWithPlex}>
-                                    <svg
-                                        xmlns="http://www.w3.org/2000/svg"
-                                        viewBox="0 0 512 512"
-                                        aria-hidden="true"
-                                        class="mr-2 size-4">
-                                        <path
-                                            d="M256 70H148l108 186-108 186h108l108-186z"
-                                            fill="currentColor" />
-                                    </svg>
-                                    {plexBusy ? "Waiting for Plex…" : "Sign in with Plex"}
-                                </Button>
-                                {#each oidcProviders as provider (provider.id)}
-                                    <Button
-                                        variant="outline"
-                                        class="w-full"
-                                        type="button"
-                                        disabled={oidcBusyId !== null}
-                                        onclick={() => signInWithOidc(provider.id)}>
-                                        <KeyRound class="mr-2 size-4" />
-                                        {oidcBusyId === provider.id
-                                            ? "Redirecting…"
-                                            : `Sign in with ${provider.name}`}
-                                    </Button>
-                                {/each}
+                                    aria-label={showPassword ? "Hide password" : "Show password"}
+                                    onclick={() => (showPassword = !showPassword)}
+                                    class="text-muted-foreground hover:text-foreground absolute top-1/2 right-2.5 -translate-y-1/2 rounded p-1 transition-colors">
+                                    {#if showPassword}
+                                        <EyeOff class="size-4" />
+                                    {:else}
+                                        <Eye class="size-4" />
+                                    {/if}
+                                </button>
                             </div>
-                        </Card.Content>
-                    </Card.Root>
+                        </div>
+
+                        {#if errorMessage && activeTab === "login"}
+                            <p
+                                class="border-destructive/30 bg-destructive/10 text-destructive rounded-lg border px-3 py-2 text-sm"
+                                role="alert">
+                                {errorMessage}
+                            </p>
+                        {/if}
+
+                        <Button
+                            type="submit"
+                            class="h-10 w-full gap-2 font-semibold"
+                            disabled={submitting || enteringApp}>
+                            {#if enteringApp}
+                                <Check class="size-4" />
+                                Welcome back
+                            {:else if submitting}
+                                <LoaderCircle class="size-4 animate-spin" />
+                                Signing in…
+                            {:else}
+                                Sign in
+                            {/if}
+                        </Button>
+                    </form>
+
+                    <div class="relative">
+                        <div class="absolute inset-0 flex items-center" aria-hidden="true">
+                            <span class="border-border w-full border-t"></span>
+                        </div>
+                        <div class="relative flex justify-center text-xs uppercase">
+                            <span class="bg-background text-muted-foreground px-3 font-mono text-[11px] tracking-wider">
+                                Or continue with
+                            </span>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-col gap-2.5">
+                        {#if passkeysAvailable}
+                            <Button
+                                variant="outline"
+                                class="h-10 w-full justify-center gap-2"
+                                type="button"
+                                disabled={passkeyBusy || enteringApp}
+                                onclick={signInWithPasskey}>
+                                <Fingerprint class="size-4" />
+                                {passkeyBusy
+                                    ? "Waiting for your device…"
+                                    : "Sign in with a passkey"}
+                            </Button>
+                        {/if}
+                        <Button
+                            variant="outline"
+                            class="h-10 w-full justify-center gap-2"
+                            type="button"
+                            disabled={plexBusy || enteringApp}
+                            onclick={signInWithPlex}>
+                            <svg
+                                xmlns="http://www.w3.org/2000/svg"
+                                viewBox="0 0 512 512"
+                                aria-hidden="true"
+                                class="size-4">
+                                <path
+                                    d="M256 70H148l108 186-108 186h108l108-186z"
+                                    fill="currentColor" />
+                            </svg>
+                            {plexBusy ? "Waiting for Plex…" : "Sign in with Plex"}
+                        </Button>
+                        {#each oidcProviders as provider (provider.id)}
+                            <Button
+                                variant="outline"
+                                class="h-10 w-full justify-center gap-2"
+                                type="button"
+                                disabled={oidcBusyId !== null || enteringApp}
+                                onclick={() => signInWithOidc(provider.id)}>
+                                <KeyRound class="size-4" />
+                                {oidcBusyId === provider.id
+                                    ? "Redirecting…"
+                                    : `Sign in with ${provider.name}`}
+                            </Button>
+                        {/each}
+                    </div>
                 </Tabs.Content>
 
                 {#if signUpAvailable}
-                    <Tabs.Content value="signup">
-                        <Card.Root>
-                            <Card.Header>
-                                <Card.Title class="text-2xl">Create your account</Card.Title>
-                                <Card.Description>
-                                    This instance has no users yet. The account you create here is
-                                    the administrator.
-                                </Card.Description>
-                            </Card.Header>
-                            <Card.Content>
-                                <form onsubmit={signUp} class="space-y-4">
-                                    <div class="space-y-2">
-                                        <Label for="signUpUsername">Username</Label>
-                                        <Input
-                                            id="signUpUsername"
-                                            autocomplete="username"
-                                            bind:value={signUpUsername}
-                                            required />
-                                    </div>
-                                    <div class="space-y-2">
-                                        <Label for="signUpEmail">Email</Label>
-                                        <Input
-                                            id="signUpEmail"
-                                            type="email"
-                                            autocomplete="email"
-                                            bind:value={signUpEmail}
-                                            required />
-                                    </div>
-                                    <div class="space-y-2">
-                                        <Label for="signUpPassword">Password</Label>
-                                        <Input
-                                            id="signUpPassword"
-                                            type="password"
-                                            autocomplete="new-password"
-                                            minlength={8}
-                                            bind:value={signUpPassword}
-                                            required />
-                                    </div>
-                                    <div class="space-y-2">
-                                        <Label for="signUpConfirm">Confirm password</Label>
-                                        <Input
-                                            id="signUpConfirm"
-                                            type="password"
-                                            autocomplete="new-password"
-                                            bind:value={signUpConfirm}
-                                            required />
-                                    </div>
-                                    {#if errorMessage && activeTab === "signup"}
-                                        <p class="text-destructive text-sm" role="alert">
-                                            {errorMessage}
-                                        </p>
-                                    {/if}
-                                    <Button type="submit" class="w-full" disabled={submitting}>
-                                        {submitting ? "Creating…" : "Create admin account"}
-                                    </Button>
-                                </form>
-                            </Card.Content>
-                        </Card.Root>
+                    <Tabs.Content value="signup" class="space-y-6">
+                        <div class="space-y-1.5">
+                            <h2 class="text-foreground text-2xl font-bold tracking-tight">
+                                Create admin account
+                            </h2>
+                            <p class="text-muted-foreground text-sm">
+                                This instance has no users yet. The account you create here becomes
+                                the administrator.
+                            </p>
+                        </div>
+
+                        <form onsubmit={signUp} class="space-y-4">
+                            <div class="space-y-2">
+                                <Label for="signUpUsername">Username</Label>
+                                <Input
+                                    id="signUpUsername"
+                                    autocomplete="username"
+                                    bind:value={signUpUsername}
+                                    class="h-10"
+                                    required />
+                            </div>
+                            <div class="space-y-2">
+                                <Label for="signUpEmail">Email</Label>
+                                <Input
+                                    id="signUpEmail"
+                                    type="email"
+                                    autocomplete="email"
+                                    bind:value={signUpEmail}
+                                    class="h-10"
+                                    required />
+                            </div>
+                            <div class="space-y-2">
+                                <Label for="signUpPassword">Password</Label>
+                                <Input
+                                    id="signUpPassword"
+                                    type="password"
+                                    autocomplete="new-password"
+                                    minlength={8}
+                                    bind:value={signUpPassword}
+                                    class="h-10"
+                                    required />
+                            </div>
+                            <div class="space-y-2">
+                                <Label for="signUpConfirm">Confirm password</Label>
+                                <Input
+                                    id="signUpConfirm"
+                                    type="password"
+                                    autocomplete="new-password"
+                                    bind:value={signUpConfirm}
+                                    class="h-10"
+                                    required />
+                            </div>
+                            {#if errorMessage && activeTab === "signup"}
+                                <p
+                                    class="border-destructive/30 bg-destructive/10 text-destructive rounded-lg border px-3 py-2 text-sm"
+                                    role="alert">
+                                    {errorMessage}
+                                </p>
+                            {/if}
+                            <Button
+                                type="submit"
+                                class="h-10 w-full font-semibold"
+                                disabled={submitting || enteringApp}>
+                                {submitting ? "Creating…" : "Create admin account"}
+                            </Button>
+                        </form>
                     </Tabs.Content>
                 {/if}
             </Tabs.Root>
-        </div>
-    </div>
-
-    <div
-        class="from-primary/25 via-background to-background relative hidden overflow-hidden bg-linear-to-br lg:block"
-        aria-hidden="true">
-        <div class="bg-primary/20 absolute -top-24 -right-24 size-[28rem] rounded-full blur-3xl">
-        </div>
-        <div class="bg-accent/20 absolute -bottom-32 -left-16 size-[24rem] rounded-full blur-3xl">
-        </div>
-        <img
-            src="/images/login-hero.webp"
-            alt=""
-            fetchpriority="high"
-            class="absolute inset-0 size-full object-cover" />
-        <div class="from-background absolute inset-0 bg-linear-to-r to-transparent"></div>
-        <div
-            class="from-primary/25 absolute inset-0 bg-linear-to-br to-transparent mix-blend-overlay">
-        </div>
+        </main>
     </div>
 </div>
+
+<!-- Smooth transition veil from login -> home -->
+{#if enteringApp}
+    <div
+        class="bg-background/95 animate-in fade-in fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 backdrop-blur-xl duration-300"
+        aria-live="polite">
+        <div class="relative flex items-center justify-center">
+            <span
+                class="border-primary/40 bg-primary/15 text-primary relative z-10 flex size-14 items-center justify-center rounded-2xl border shadow-[0_0_32px_color-mix(in_oklab,var(--primary)_40%,transparent)]">
+                <Mountain class="size-7" />
+            </span>
+            <span
+                class="border-primary/40 absolute size-14 animate-ping rounded-2xl border opacity-50">
+            </span>
+        </div>
+        <p class="text-muted-foreground font-mono text-xs tracking-[0.2em] uppercase">
+            Entering Riven…
+        </p>
+    </div>
+{/if}
+
+<style>
+    .login-dot-mesh {
+        background-image: radial-gradient(
+            circle at 1px 1px,
+            color-mix(in oklab, var(--foreground) 14%, transparent) 1px,
+            transparent 0
+        );
+        background-size: 28px 28px;
+    }
+
+    @keyframes orbDriftA {
+        0%,
+        100% {
+            transform: translate3d(0, 0, 0) scale(1);
+        }
+        50% {
+            transform: translate3d(36px, 28px, 0) scale(1.08);
+        }
+    }
+
+    @keyframes orbDriftB {
+        0%,
+        100% {
+            transform: translate3d(0, 0, 0) scale(1);
+        }
+        50% {
+            transform: translate3d(-32px, -24px, 0) scale(1.1);
+        }
+    }
+
+    @keyframes prismFloat {
+        0%,
+        100% {
+            transform: translate3d(0, 0, 0) rotate(0deg);
+        }
+        50% {
+            transform: translate3d(14px, -18px, 0) rotate(1.8deg);
+        }
+    }
+
+    @keyframes prismFloatReverse {
+        0%,
+        100% {
+            transform: translate3d(0, 0, 0) rotate(0deg);
+        }
+        50% {
+            transform: translate3d(-16px, 14px, 0) rotate(-2.2deg);
+        }
+    }
+
+    @keyframes beamPulse {
+        0%,
+        100% {
+            opacity: 0.35;
+        }
+        50% {
+            opacity: 0.9;
+        }
+    }
+
+    .login-orb-a {
+        animation: orbDriftA 18s ease-in-out infinite;
+    }
+
+    .login-orb-b {
+        animation: orbDriftB 22s ease-in-out infinite;
+    }
+
+    .prism-float-slow {
+        transform-box: fill-box;
+        transform-origin: center;
+        animation: prismFloat 20s ease-in-out infinite;
+    }
+
+    .prism-float-mid {
+        transform-box: fill-box;
+        transform-origin: center;
+        animation: prismFloatReverse 16s ease-in-out infinite;
+    }
+
+    .prism-float-fast {
+        transform-box: fill-box;
+        transform-origin: center;
+        animation: prismFloat 13s ease-in-out infinite;
+    }
+
+    .prism-float-reverse {
+        transform-box: fill-box;
+        transform-origin: center;
+        animation: prismFloatReverse 15s ease-in-out infinite;
+    }
+
+    .prism-beam {
+        animation: beamPulse 7s ease-in-out infinite;
+    }
+
+    .prism-beam-delayed {
+        animation: beamPulse 7s ease-in-out 3.5s infinite;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        .login-orb-a,
+        .login-orb-b,
+        .prism-float-slow,
+        .prism-float-mid,
+        .prism-float-fast,
+        .prism-float-reverse,
+        .prism-beam,
+        .prism-beam-delayed {
+            animation: none;
+        }
+    }
+</style>

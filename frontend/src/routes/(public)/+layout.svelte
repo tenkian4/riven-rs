@@ -32,6 +32,6 @@
 
 <Toaster richColors closeButton />
 
-<div class="bg-background h-screen overflow-hidden">
+<div class="bg-background min-h-svh overflow-x-hidden">
     {@render children?.()}
 </div>
