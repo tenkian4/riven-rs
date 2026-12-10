@@ -728,8 +728,20 @@ async fn run_preferred_stream(
             DownloadAttemptOutcome::TerminalHandled | DownloadAttemptOutcome::Progressed => {
                 return DownloadWalkOutcome::Finished;
             }
-            DownloadAttemptOutcome::Succeeded => {
-                finalize_download_success(id, item, queue, start_time, None, None, hierarchy).await;
+            DownloadAttemptOutcome::Succeeded {
+                plugin_name,
+                provider,
+            } => {
+                finalize_download_success(
+                    id,
+                    item,
+                    queue,
+                    start_time,
+                    provider,
+                    Some(plugin_name),
+                    hierarchy,
+                )
+                .await;
                 return DownloadWalkOutcome::Finished;
             }
         }
@@ -771,6 +783,8 @@ async fn run_downloads(
         .into_iter()
         .collect();
     let mut any_success = false;
+    let mut last_plugin_name: Option<String> = None;
+    let mut last_provider: Option<String> = None;
     // A candidate deferred (rate-limited) rather than genuinely failing says
     // nothing about the *other* candidates — they may come from an entirely
     // different indexer or provider that isn't limited at all right now. So
@@ -922,7 +936,18 @@ async fn run_downloads(
                         any_handle_lost = true;
                         stream_deferred = true;
                     }
-                    DownloadAttemptOutcome::TerminalHandled | DownloadAttemptOutcome::Succeeded => {
+                    DownloadAttemptOutcome::Succeeded {
+                        plugin_name,
+                        provider,
+                    } => {
+                        done_profiles.insert(profile_name.clone());
+                        any_success = true;
+                        last_plugin_name = Some(plugin_name);
+                        last_provider = provider;
+                        profile_done = true;
+                        continue 'streams;
+                    }
+                    DownloadAttemptOutcome::TerminalHandled => {
                         done_profiles.insert(profile_name.clone());
                         any_success = true;
                         profile_done = true;
@@ -1044,7 +1069,16 @@ async fn run_downloads(
             .await;
     }
 
-    finalize_download_success(id, item, queue, start_time, None, None, hierarchy).await;
+    finalize_download_success(
+        id,
+        item,
+        queue,
+        start_time,
+        last_provider,
+        last_plugin_name,
+        hierarchy,
+    )
+    .await;
     DownloadWalkOutcome::Finished
 }
 

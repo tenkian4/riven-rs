@@ -14,7 +14,10 @@ use crate::context::DownloadHierarchyContext;
 
 pub enum DownloadAttemptOutcome {
     Failed,
-    Succeeded,
+    Succeeded {
+        plugin_name: String,
+        provider: Option<String>,
+    },
     /// Season/Show only: this stream filled in at least one still-missing
     /// episode, but the item isn't fully complete yet — unlike
     /// `TerminalHandled`, the caller should keep trying further candidates
@@ -301,7 +304,10 @@ pub async fn attempt_download(
                     raw_title,
                     "download: movie files saved and linked to the item"
                 );
-                DownloadAttemptOutcome::Succeeded
+                DownloadAttemptOutcome::Succeeded {
+                    plugin_name: download.plugin_name,
+                    provider: download.provider,
+                }
             } else {
                 tracing::debug!(
                     id,
@@ -333,7 +339,10 @@ pub async fn attempt_download(
                     raw_title,
                     "download: episode files saved and linked to the item"
                 );
-                DownloadAttemptOutcome::Succeeded
+                DownloadAttemptOutcome::Succeeded {
+                    plugin_name: download.plugin_name,
+                    provider: download.provider,
+                }
             } else {
                 tracing::debug!(
                     id,

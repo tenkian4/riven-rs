@@ -47,10 +47,10 @@
         {
             id: "pushbullet",
             name: "Pushbullet",
-            syntax: "pbul://<access_token>  (optional /#channel or /device_id)",
+            syntax: "pbul://<access_token>",
             example: "pbul://o.AbCdEfGhIjKlMnOpQrStUvWxYz",
             placeholder: "pbul://<access_token>",
-            note: "Find your Access Token in Pushbullet Account Settings."
+            note: "Find your Access Token in Pushbullet Account Settings. Broadcasts to all devices on the account (device/channel suffixes are rejected)."
         },
         {
             id: "json",

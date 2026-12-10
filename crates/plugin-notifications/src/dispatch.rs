@@ -520,7 +520,9 @@ pub(crate) fn build_pushbullet_body(payload: &NotificationPayload) -> String {
     if let Some(year) = payload.year {
         parts.push(year.to_string());
     }
-    parts.push(format!("via {}", payload.downloader));
+    if !payload.downloader.is_empty() {
+        parts.push(format!("via {}", payload.downloader));
+    }
     if let Some(ref provider) = payload.provider {
         parts.push(provider.clone());
     }
@@ -611,7 +613,9 @@ fn build_ntfy_message(payload: &NotificationPayload) -> String {
     if let Some(year) = payload.year {
         parts.push(year.to_string());
     }
-    parts.push(format!("via {}", payload.downloader));
+    if !payload.downloader.is_empty() {
+        parts.push(format!("via {}", payload.downloader));
+    }
     if let Some(ref provider) = payload.provider {
         parts.push(provider.clone());
     }

@@ -96,6 +96,14 @@ fn pushbullet_body_condenses_the_core_fields_into_one_line() {
 }
 
 #[test]
+fn pushbullet_body_omits_via_when_downloader_is_empty() {
+    let mut p = payload();
+    p.downloader.clear();
+    let body = build_pushbullet_body(&p);
+    assert_eq!(body, "Movie • 2024 • realdebrid • in 1h 1m 1s");
+}
+
+#[test]
 fn duration_formatter_uses_human_units() {
     assert_eq!(format_duration(12.4), "12.4s");
     assert_eq!(format_duration(125.0), "2m 5s");
