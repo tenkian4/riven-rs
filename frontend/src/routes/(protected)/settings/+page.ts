@@ -1,6 +1,7 @@
 import type { PageLoad } from "./$types";
 import { error } from "@sveltejs/kit";
 import { gqlClient } from "#lib/graphql-client.js";
+import { authClient, type AuthUser } from "#lib/auth-client.js";
 import { requireCapability } from "#lib/permissions.js";
 import type {
 	CustomProfile,
@@ -49,8 +50,9 @@ const SETTINGS_SECTIONS_QUERY = `
 export const load: PageLoad = async ({ parent }) => {
 	// Capabilities come from the protected layout, which resolved them from
 	// the backend.
-	const { permissions } = await parent();
+	const { user, permissions } = await parent();
 	requireCapability(permissions, "MANAGE_SETTINGS");
+	const isAdmin = user?.role?.toLowerCase() === "admin";
 
 	try {
 		const [
@@ -60,6 +62,7 @@ export const load: PageLoad = async ({ parent }) => {
 			setupGroupsData,
 			instanceStatusData,
 			defaultProfileData,
+			managedUsers,
 		] = await Promise.all([
 			gqlClient<{ settingsSections: SettingsSection[] }>(
 				SETTINGS_SECTIONS_QUERY,
@@ -101,6 +104,16 @@ export const load: PageLoad = async ({ parent }) => {
 			}>(DEFAULT_RANK_PROFILE_QUERY, {}).catch(() => ({
 				defaultRankProfile: { name: null, settings: {} },
 			})),
+			isAdmin
+				? authClient.admin
+						.listUsers({
+							limit: 100,
+							sort_by: "created_at",
+							sort_direction: "desc",
+						})
+						.then(({ data }) => data?.users ?? ([] as AuthUser[]))
+						.catch(() => [] as AuthUser[])
+				: Promise.resolve([] as AuthUser[]),
 		]);
 
 		return {
@@ -112,6 +125,9 @@ export const load: PageLoad = async ({ parent }) => {
 			customProfiles: rankProfilesData.customProfiles ?? [],
 			setupGroups: setupGroupsData.setupGroups,
 			instanceStatus: instanceStatusData.instanceStatus,
+			isAdmin,
+			currentUserId: user?.id ?? "",
+			managedUsers,
 		};
 	} catch {
 		error(500, "Failed to load settings");

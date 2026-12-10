@@ -8,6 +8,7 @@
     import PluginsTab from "#lib/components/settings/plugins-tab.svelte";
     import RankingTab from "#lib/components/settings/ranking-tab.svelte";
     import SystemTab from "#lib/components/settings/system-tab.svelte";
+    import UserManagement from "#lib/components/auth/user-management.svelte";
     import { page } from "$app/state";
     import type { PageData } from "./$types";
     import type {
@@ -146,7 +147,7 @@
         <header class="border-border/60 mb-6 border-b pb-5">
             <h1 class="text-3xl font-bold tracking-tight">Settings</h1>
             <p class="text-muted-foreground mt-1 text-sm">
-                Configure Riven, plugins, and ranking preferences.
+                Configure Riven, plugins, ranking preferences, and users.
             </p>
         </header>
 
@@ -155,6 +156,9 @@
                 <Tabs.Trigger value="general">General</Tabs.Trigger>
                 <Tabs.Trigger value="plugins">Plugins</Tabs.Trigger>
                 <Tabs.Trigger value="ranking">Ranking</Tabs.Trigger>
+                {#if data.isAdmin}
+                    <Tabs.Trigger value="users">Users</Tabs.Trigger>
+                {/if}
             </Tabs.List>
 
             <Tabs.Content value="general">
@@ -190,6 +194,13 @@
                     {deleteCustomProfile}
                     {saveActiveProfileSettings} />
             </Tabs.Content>
+            {#if data.isAdmin}
+                <Tabs.Content value="users">
+                    <UserManagement
+                        users={data.managedUsers}
+                        currentUserId={data.currentUserId} />
+                </Tabs.Content>
+            {/if}
         </Tabs.Root>
     </div>
 </PageShell>

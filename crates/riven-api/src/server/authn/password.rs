@@ -8,8 +8,8 @@ use axum::response::Response;
 use chrono::{TimeDelta, Utc};
 use riven_core::entities::auth::{account, session, user, verification};
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseConnection, DatabaseTransaction,
-    EntityTrait, PaginatorTrait, QueryFilter, Set, TransactionTrait,
+    ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseTransaction, EntityTrait,
+    PaginatorTrait, QueryFilter, Set, TransactionTrait,
 };
 use serde::Deserialize;
 use serde_json::json;
@@ -58,7 +58,7 @@ pub(super) struct SignIn {
 /// The `credential` account row: where the password hash lives. One per user
 /// at most; OAuth/Plex accounts have their own rows with `password = NULL`.
 pub(super) async fn credential_account(
-    db: &DatabaseConnection,
+    db: &impl ConnectionTrait,
     user_id: &str,
 ) -> Result<Option<account::Model>, sea_orm::DbErr> {
     account::Entity::find()

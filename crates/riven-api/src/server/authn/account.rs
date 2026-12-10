@@ -3,6 +3,8 @@
 //! rows are mapped by hand because they carry the password hash and provider
 //! tokens.
 
+use std::collections::{BTreeSet, HashMap};
+
 use axum::Json;
 use axum::extract::{Query, State};
 use axum::http::{HeaderMap, header::SET_COOKIE};
@@ -18,8 +20,8 @@ use serde::Deserialize;
 use serde_json::json;
 
 use super::password::{
-    CREDENTIAL_PROVIDER, create_user_with_password, credential_account, normalize_email,
-    normalize_username,
+    CREDENTIAL_PROVIDER, create_user_with_password, credential_account, insert_credential_account,
+    normalize_email, normalize_username, validate_password,
 };
 use super::session::{
     SessionState, authenticate, clear_session_cookie, require_user, revoke_session,
@@ -321,12 +323,19 @@ pub(super) async fn list_sessions(
 
 // --- Admin ------------------------------------------------------------------
 
-async fn require_admin(state: &ApiState, headers: &HeaderMap) -> ApiResult<user::Model> {
-    let (user, _) = require_user(&state.auth, headers).await?;
+async fn require_admin_with_session(
+    state: &ApiState,
+    headers: &HeaderMap,
+) -> ApiResult<(user::Model, session::Model)> {
+    let (user, sess) = require_user(&state.auth, headers).await?;
     if role_from_user(user.role.as_deref()) != UserRole::Admin {
         return Err(ApiError::forbidden("Admin role required"));
     }
-    Ok(user)
+    Ok((user, sess))
+}
+
+async fn require_admin(state: &ApiState, headers: &HeaderMap) -> ApiResult<user::Model> {
+    Ok(require_admin_with_session(state, headers).await?.0)
 }
 
 #[derive(Deserialize)]
@@ -363,7 +372,81 @@ pub(super) async fn list_users(
         .limit(query.limit.unwrap_or(100))
         .all(db)
         .await?;
-    Ok(Json(json!({ "users": users, "total": total })))
+
+    let user_ids: Vec<String> = users.iter().map(|u| u.id.clone()).collect();
+    let mut session_counts: HashMap<String, i64> = HashMap::new();
+    let mut providers_by_user: HashMap<String, BTreeSet<String>> = HashMap::new();
+    let mut passkey_counts: HashMap<String, i64> = HashMap::new();
+
+    if !user_ids.is_empty() {
+        let active_session_users: Vec<String> = session::Entity::find()
+            .filter(session::Column::UserId.is_in(user_ids.clone()))
+            .filter(session::Column::ExpiresAt.gt(Utc::now()))
+            .select_only()
+            .column(session::Column::UserId)
+            .into_tuple()
+            .all(db)
+            .await?;
+        for uid in active_session_users {
+            *session_counts.entry(uid).or_insert(0) += 1;
+        }
+
+        // Select only (user_id, provider_id) — never load password hashes or OAuth tokens.
+        let account_rows: Vec<(String, String)> = account::Entity::find()
+            .filter(account::Column::UserId.is_in(user_ids.clone()))
+            .select_only()
+            .column(account::Column::UserId)
+            .column(account::Column::ProviderId)
+            .into_tuple()
+            .all(db)
+            .await?;
+        for (uid, provider_id) in account_rows {
+            providers_by_user
+                .entry(uid)
+                .or_default()
+                .insert(provider_id);
+        }
+
+        let passkey_users: Vec<String> = passkey::Entity::find()
+            .filter(passkey::Column::UserId.is_in(user_ids))
+            .select_only()
+            .column(passkey::Column::UserId)
+            .into_tuple()
+            .all(db)
+            .await?;
+        for uid in passkey_users {
+            *passkey_counts.entry(uid).or_insert(0) += 1;
+        }
+    }
+
+    let enriched: Vec<serde_json::Value> = users
+        .into_iter()
+        .map(|u| {
+            let active_sessions = session_counts.get(&u.id).copied().unwrap_or(0);
+            let providers: Vec<String> = providers_by_user
+                .remove(&u.id)
+                .map(|s| s.into_iter().collect())
+                .unwrap_or_default();
+            let passkey_count = passkey_counts.get(&u.id).copied().unwrap_or(0);
+            json!({
+                "id": u.id,
+                "name": u.name,
+                "email": u.email,
+                "email_verified": u.email_verified,
+                "image": u.image,
+                "username": u.username,
+                "display_username": u.display_username,
+                "role": u.role,
+                "created_at": u.created_at,
+                "updated_at": u.updated_at,
+                "active_sessions": active_sessions,
+                "providers": providers,
+                "passkey_count": passkey_count,
+            })
+        })
+        .collect();
+
+    Ok(Json(json!({ "users": enriched, "total": total })))
 }
 
 #[derive(Deserialize)]
@@ -501,4 +584,169 @@ pub(super) async fn remove_user(
     tx.commit().await?;
     tracing::info!(user_id = %target.id, by = %caller.id, "user removed by admin");
     Ok(Json(json!({ "success": true })))
+}
+
+#[derive(Deserialize)]
+pub(super) struct AdminUpdateUser {
+    user_id: String,
+    username: Option<String>,
+    email: Option<String>,
+}
+
+pub(super) async fn admin_update_user(
+    State(state): State<ApiState>,
+    headers: HeaderMap,
+    Json(body): Json<AdminUpdateUser>,
+) -> ApiResult<Json<serde_json::Value>> {
+    let caller = require_admin(&state, &headers).await?;
+    if body.username.is_none() && body.email.is_none() {
+        return Err(ApiError::bad_request("No fields to update"));
+    }
+
+    let db = &state.auth.db;
+    let target = user::Entity::find_by_id(&body.user_id)
+        .one(db)
+        .await?
+        .ok_or_else(|| ApiError::bad_request("No such user"))?;
+
+    let mut update = user::ActiveModel {
+        id: Set(target.id.clone()),
+        updated_at: Set(Utc::now()),
+        ..Default::default()
+    };
+
+    if let Some(raw) = &body.username {
+        let username = normalize_username(raw)?;
+        let taken = user::Entity::find()
+            .filter(user::Column::Username.eq(&username))
+            .filter(user::Column::Id.ne(&target.id))
+            .one(db)
+            .await?
+            .is_some();
+        if taken {
+            return Err(ApiError::bad_request("Username is already taken"));
+        }
+        update.username = Set(Some(username.clone()));
+        update.name = Set(Some(username));
+        update.display_username = Set(Some(raw.trim().to_string()));
+    }
+
+    if let Some(raw) = &body.email {
+        let email = normalize_email(raw)?;
+        let taken = user::Entity::find()
+            .filter(user::Column::Email.eq(&email))
+            .filter(user::Column::Id.ne(&target.id))
+            .one(db)
+            .await?
+            .is_some();
+        if taken {
+            return Err(ApiError::bad_request("Email is already in use"));
+        }
+        update.email = Set(Some(email));
+        update.email_verified = Set(false);
+    }
+
+    let updated = update.update(db).await?;
+    tracing::info!(user_id = %updated.id, by = %caller.id, "user details updated by admin");
+    Ok(Json(json!({ "user": updated })))
+}
+
+#[derive(Deserialize)]
+pub(super) struct AdminSetUserPassword {
+    user_id: String,
+    new_password: String,
+}
+
+/// Resets another user's password and revokes all of their active sessions so
+/// any compromised or old device is signed out immediately.
+pub(super) async fn admin_set_user_password(
+    State(state): State<ApiState>,
+    headers: HeaderMap,
+    Json(body): Json<AdminSetUserPassword>,
+) -> ApiResult<Json<serde_json::Value>> {
+    let caller = require_admin(&state, &headers).await?;
+    if body.user_id == caller.id {
+        return Err(ApiError::bad_request(
+            "Use your Profile page to change your own password",
+        ));
+    }
+    validate_password(&body.new_password)?;
+
+    let auth = &state.auth;
+    let target = user::Entity::find_by_id(&body.user_id)
+        .one(&auth.db)
+        .await?
+        .ok_or_else(|| ApiError::bad_request("No such user"))?;
+
+    let new_hash = auth
+        .hasher
+        .hash(&body.new_password)
+        .await
+        .map_err(|error| ApiError::internal("Password hashing failed", error))?;
+
+    let tx = auth.db.begin().await?;
+    if let Some(existing) = credential_account(&tx, &target.id).await? {
+        account::ActiveModel {
+            id: Set(existing.id),
+            password: Set(Some(new_hash)),
+            updated_at: Set(Utc::now()),
+            ..Default::default()
+        }
+        .update(&tx)
+        .await?;
+    } else {
+        insert_credential_account(&tx, &target.id, new_hash).await?;
+    }
+
+    let revoked = session::Entity::delete_many()
+        .filter(session::Column::UserId.eq(&target.id))
+        .exec(&tx)
+        .await?
+        .rows_affected;
+    tx.commit().await?;
+
+    tracing::info!(
+        user_id = %target.id,
+        revoked_sessions = revoked,
+        by = %caller.id,
+        "user password reset by admin"
+    );
+    Ok(Json(
+        json!({ "success": true, "revoked_sessions": revoked }),
+    ))
+}
+
+#[derive(Deserialize)]
+pub(super) struct AdminRevokeUserSessions {
+    user_id: String,
+}
+
+/// Signs a user out of all active devices. When called on the admin's own
+/// account, preserves the caller's current session so they aren't locked out.
+pub(super) async fn admin_revoke_user_sessions(
+    State(state): State<ApiState>,
+    headers: HeaderMap,
+    Json(body): Json<AdminRevokeUserSessions>,
+) -> ApiResult<Json<serde_json::Value>> {
+    let (caller, caller_session) = require_admin_with_session(&state, &headers).await?;
+    let db = &state.auth.db;
+
+    let target = user::Entity::find_by_id(&body.user_id)
+        .one(db)
+        .await?
+        .ok_or_else(|| ApiError::bad_request("No such user"))?;
+
+    let mut delete = session::Entity::delete_many().filter(session::Column::UserId.eq(&target.id));
+    if target.id == caller.id {
+        delete = delete.filter(session::Column::Id.ne(&caller_session.id));
+    }
+    let revoked = delete.exec(db).await?.rows_affected;
+
+    tracing::info!(
+        user_id = %target.id,
+        revoked_sessions = revoked,
+        by = %caller.id,
+        "user sessions revoked by admin"
+    );
+    Ok(Json(json!({ "success": true, "revoked": revoked })))
 }

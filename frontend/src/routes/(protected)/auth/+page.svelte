@@ -15,7 +15,6 @@
     import EmailChangeForm from "#lib/components/auth/email-change-form.svelte";
     import AccountLinks from "#lib/components/auth/account-links.svelte";
     import UpdateUserForm from "#lib/components/auth/update-user-form.svelte";
-    import UserManagement from "#lib/components/auth/user-management.svelte";
     import * as dateUtils from "#lib/utils/date.js";
     import { getInitials } from "#lib/utils.js";
     import { toast } from "svelte-sonner";
@@ -158,12 +157,6 @@
 
         <UpdateUserForm />
     </div>
-
-    {#if data.canManageUsers}
-        <UserManagement
-            users={data.managedUsers}
-            currentUserId={data.user?.id ?? ""} />
-    {/if}
 
     <AccountLinks accounts={data.accounts} />
     <Passkeys />

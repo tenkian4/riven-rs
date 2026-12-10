@@ -20,6 +20,9 @@ export interface AuthUser {
 	role?: string | null;
 	created_at?: string;
 	updated_at?: string;
+	active_sessions?: number;
+	providers?: string[];
+	passkey_count?: number;
 }
 
 export interface AuthSession {
@@ -341,11 +344,39 @@ export const authClient = {
 				body,
 			});
 		},
+		updateUser(body: {
+			user_id: string;
+			username?: string;
+			email?: string;
+		}) {
+			return call<{ user: AuthUser }>("/admin/update-user", {
+				method: "POST",
+				body,
+			});
+		},
 		updateUserRole(body: { user_id: string; role: string }) {
 			return call<{ user: AuthUser }>("/admin/update-user-role", {
 				method: "POST",
 				body,
 			});
+		},
+		setUserPassword(body: { user_id: string; new_password: string }) {
+			return call<{ success: boolean; revoked_sessions: number }>(
+				"/admin/set-user-password",
+				{
+					method: "POST",
+					body,
+				},
+			);
+		},
+		revokeUserSessions(body: { user_id: string }) {
+			return call<{ success: boolean; revoked: number }>(
+				"/admin/revoke-user-sessions",
+				{
+					method: "POST",
+					body,
+				},
+			);
 		},
 		removeUser(body: { user_id: string }) {
 			return call<{ success: boolean }>("/admin/remove-user", {
