@@ -249,65 +249,138 @@
 {#snippet animatedPrismBackdrop()}
     <div class="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
         <!-- Subtle architectural dot mesh -->
-        <div class="login-dot-mesh absolute inset-0 opacity-40"></div>
+        <div class="login-dot-mesh absolute inset-0 opacity-35"></div>
 
-        <!-- Drifting ambient theme orbs -->
+        <!-- Drifting ambient theme orbs (lit canvas behind the dark overlapping panes) -->
         <div
-            class="login-orb-a bg-primary/25 absolute -top-28 -left-24 size-[26rem] rounded-full blur-3xl">
+            class="login-orb-a bg-primary/35 absolute -top-24 -left-20 size-[28rem] rounded-full blur-3xl">
         </div>
         <div
-            class="login-orb-b bg-accent/25 absolute -right-24 -bottom-28 size-[24rem] rounded-full blur-3xl">
+            class="login-orb-b bg-accent/35 absolute -right-20 -bottom-24 size-[26rem] rounded-full blur-3xl">
+        </div>
+        <div
+            class="login-orb-c bg-primary/25 absolute top-1/3 left-1/4 size-[24rem] rounded-full blur-3xl">
         </div>
 
-        <!-- Animated geometric prism shapes -->
+        <!-- Multi-layer moving & overlapping smoked-glass shapes (overlaps darken) -->
         <svg
             aria-hidden="true"
             viewBox="0 0 640 800"
             preserveAspectRatio="xMidYMid slice"
             class="absolute inset-0 h-full w-full">
-            <g class="prism-float-slow">
+            <!-- Deep background overlapping shards -->
+            <g class="prism-drift-1">
                 <polygon
-                    points="-40,780 340,260 660,640 660,840"
-                    fill="var(--primary)"
-                    fill-opacity="0.06"
+                    points="-60,790 350,240 680,650 680,860"
+                    fill="var(--background)"
+                    fill-opacity="0.38"
                     stroke="var(--primary)"
+                    stroke-opacity="0.28"
+                    stroke-width="1" />
+            </g>
+            <g class="prism-drift-2">
+                <polygon
+                    points="60,840 490,170 720,440 720,840"
+                    fill="var(--background)"
+                    fill-opacity="0.42"
+                    stroke="var(--accent)"
+                    stroke-opacity="0.3"
+                    stroke-width="1" />
+            </g>
+            <g class="prism-drift-3">
+                <polygon
+                    points="-80,340 280,-40 460,260 120,520"
+                    fill="var(--background)"
+                    fill-opacity="0.35"
+                    stroke="var(--accent)"
+                    stroke-opacity="0.24"
+                    stroke-width="1" />
+            </g>
+
+            <!-- Midground overlapping diamonds, hexagons & angled planes -->
+            <g class="prism-orbit-1">
+                <polygon
+                    points="420,70 570,220 420,370 270,220"
+                    fill="var(--background)"
+                    fill-opacity="0.42"
+                    stroke="var(--primary)"
+                    stroke-opacity="0.34"
+                    stroke-width="1.2" />
+            </g>
+            <g class="prism-orbit-2">
+                <polygon
+                    points="340,260 470,335 470,485 340,560 210,485 210,335"
+                    fill="var(--background)"
+                    fill-opacity="0.4"
+                    stroke="var(--accent)"
+                    stroke-opacity="0.3"
+                    stroke-width="1.2" />
+            </g>
+            <g class="prism-drift-4">
+                <polygon
+                    points="90,420 260,310 380,470 210,590"
+                    fill="var(--background)"
+                    fill-opacity="0.42"
+                    stroke="var(--primary)"
+                    stroke-opacity="0.3"
+                    stroke-width="1" />
+            </g>
+            <g class="prism-drift-5">
+                <polygon
+                    points="460,440 620,360 660,560 490,630"
+                    fill="var(--background)"
+                    fill-opacity="0.38"
+                    stroke="var(--primary)"
+                    stroke-opacity="0.26"
+                    stroke-width="1" />
+            </g>
+
+            <!-- Foreground overlapping smoked shards & crisp edges -->
+            <g class="prism-orbit-3">
+                <polygon
+                    points="120,130 250,230 140,360 10,250"
+                    fill="var(--background)"
+                    fill-opacity="0.36"
+                    stroke="var(--foreground)"
                     stroke-opacity="0.18"
                     stroke-width="1" />
             </g>
-            <g class="prism-float-mid">
+            <g class="prism-orbit-4">
                 <polygon
-                    points="80,820 480,180 700,430 700,820"
-                    fill="var(--accent)"
-                    fill-opacity="0.07"
-                    stroke="var(--accent)"
-                    stroke-opacity="0.2"
-                    stroke-width="1" />
-            </g>
-            <g class="prism-float-fast">
-                <polygon
-                    points="430,80 560,210 430,340 300,210"
-                    fill="var(--primary)"
-                    fill-opacity="0.05"
+                    points="490,140 590,310 390,310"
+                    fill="var(--background)"
+                    fill-opacity="0.38"
                     stroke="var(--primary)"
-                    stroke-opacity="0.22"
-                    stroke-width="1" />
+                    stroke-opacity="0.36"
+                    stroke-width="1.2" />
             </g>
-            <g class="prism-float-reverse">
+            <g class="prism-drift-6">
                 <polygon
-                    points="110,160 220,250 130,370 20,270"
-                    fill="none"
+                    points="220,560 320,620 260,730 150,670"
+                    fill="var(--background)"
+                    fill-opacity="0.42"
                     stroke="var(--foreground)"
-                    stroke-opacity="0.09"
+                    stroke-opacity="0.18"
                     stroke-width="1" />
             </g>
-            <!-- Subtle diagonal accent beams -->
+            <g class="prism-orbit-5">
+                <polygon
+                    points="70,490 165,545 165,655 70,710 -25,655 -25,545"
+                    fill="var(--background)"
+                    fill-opacity="0.36"
+                    stroke="var(--primary)"
+                    stroke-opacity="0.26"
+                    stroke-width="1" />
+            </g>
+
+            <!-- Shimmering diagonal light beams -->
             <line
                 x1="-60"
                 y1="520"
                 x2="700"
                 y2="140"
                 stroke="var(--primary)"
-                stroke-opacity="0.2"
+                stroke-opacity="0.24"
                 stroke-width="1"
                 class="prism-beam" />
             <line
@@ -316,7 +389,25 @@
                 x2="720"
                 y2="230"
                 stroke="var(--accent)"
+                stroke-opacity="0.2"
+                stroke-width="1"
+                class="prism-beam-delayed" />
+            <line
+                x1="-80"
+                y1="260"
+                x2="680"
+                y2="640"
+                stroke="var(--primary)"
                 stroke-opacity="0.16"
+                stroke-width="1"
+                class="prism-beam-cross" />
+            <line
+                x1="120"
+                y1="-40"
+                x2="560"
+                y2="840"
+                stroke="var(--accent)"
+                stroke-opacity="0.14"
                 stroke-width="1"
                 class="prism-beam-delayed" />
         </svg>
@@ -668,30 +759,70 @@
         }
     }
 
-    @keyframes prismFloat {
+    @keyframes orbDriftC {
         0%,
         100% {
-            transform: translate3d(0, 0, 0) rotate(0deg);
+            transform: translate3d(0, 0, 0) scale(0.95);
         }
         50% {
-            transform: translate3d(14px, -18px, 0) rotate(1.8deg);
+            transform: translate3d(-28px, 34px, 0) scale(1.12);
         }
     }
 
-    @keyframes prismFloatReverse {
+    @keyframes prismDriftA {
         0%,
         100% {
             transform: translate3d(0, 0, 0) rotate(0deg);
         }
+        33% {
+            transform: translate3d(24px, -22px, 0) rotate(2.5deg);
+        }
+        66% {
+            transform: translate3d(-14px, 16px, 0) rotate(-1.5deg);
+        }
+    }
+
+    @keyframes prismDriftB {
+        0%,
+        100% {
+            transform: translate3d(0, 0, 0) rotate(0deg);
+        }
+        33% {
+            transform: translate3d(-26px, 20px, 0) rotate(-3deg);
+        }
+        66% {
+            transform: translate3d(18px, -14px, 0) rotate(2deg);
+        }
+    }
+
+    @keyframes prismOrbit {
+        0% {
+            transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+        }
         50% {
-            transform: translate3d(-16px, 14px, 0) rotate(-2.2deg);
+            transform: translate3d(28px, -30px, 0) rotate(12deg) scale(1.05);
+        }
+        100% {
+            transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+        }
+    }
+
+    @keyframes prismOrbitReverse {
+        0% {
+            transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
+        }
+        50% {
+            transform: translate3d(-30px, 26px, 0) rotate(-14deg) scale(0.95);
+        }
+        100% {
+            transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
         }
     }
 
     @keyframes beamPulse {
         0%,
         100% {
-            opacity: 0.35;
+            opacity: 0.25;
         }
         50% {
             opacity: 0.9;
@@ -706,28 +837,67 @@
         animation: orbDriftB 22s ease-in-out infinite;
     }
 
-    .prism-float-slow {
-        transform-box: fill-box;
-        transform-origin: center;
-        animation: prismFloat 20s ease-in-out infinite;
+    .login-orb-c {
+        animation: orbDriftC 16s ease-in-out -5s infinite;
     }
 
-    .prism-float-mid {
+    .prism-drift-1,
+    .prism-drift-2,
+    .prism-drift-3,
+    .prism-drift-4,
+    .prism-drift-5,
+    .prism-drift-6,
+    .prism-orbit-1,
+    .prism-orbit-2,
+    .prism-orbit-3,
+    .prism-orbit-4,
+    .prism-orbit-5 {
         transform-box: fill-box;
         transform-origin: center;
-        animation: prismFloatReverse 16s ease-in-out infinite;
     }
 
-    .prism-float-fast {
-        transform-box: fill-box;
-        transform-origin: center;
-        animation: prismFloat 13s ease-in-out infinite;
+    .prism-drift-1 {
+        animation: prismDriftA 22s ease-in-out -3s infinite;
     }
 
-    .prism-float-reverse {
-        transform-box: fill-box;
-        transform-origin: center;
-        animation: prismFloatReverse 15s ease-in-out infinite;
+    .prism-drift-2 {
+        animation: prismDriftB 18s ease-in-out -7s infinite;
+    }
+
+    .prism-drift-3 {
+        animation: prismDriftA 24s ease-in-out -11s infinite;
+    }
+
+    .prism-drift-4 {
+        animation: prismDriftB 15s ease-in-out -4s infinite;
+    }
+
+    .prism-drift-5 {
+        animation: prismDriftA 17s ease-in-out -9s infinite;
+    }
+
+    .prism-drift-6 {
+        animation: prismDriftB 19s ease-in-out -2s infinite;
+    }
+
+    .prism-orbit-1 {
+        animation: prismOrbit 14s ease-in-out -2s infinite;
+    }
+
+    .prism-orbit-2 {
+        animation: prismOrbitReverse 20s ease-in-out -8s infinite;
+    }
+
+    .prism-orbit-3 {
+        animation: prismOrbit 16s ease-in-out -6s infinite;
+    }
+
+    .prism-orbit-4 {
+        animation: prismOrbitReverse 13s ease-in-out -1s infinite;
+    }
+
+    .prism-orbit-5 {
+        animation: prismOrbit 21s ease-in-out -10s infinite;
     }
 
     .prism-beam {
@@ -735,18 +905,31 @@
     }
 
     .prism-beam-delayed {
-        animation: beamPulse 7s ease-in-out 3.5s infinite;
+        animation: beamPulse 7s ease-in-out -3.5s infinite;
+    }
+
+    .prism-beam-cross {
+        animation: beamPulse 9s ease-in-out -2s infinite;
     }
 
     @media (prefers-reduced-motion: reduce) {
         .login-orb-a,
         .login-orb-b,
-        .prism-float-slow,
-        .prism-float-mid,
-        .prism-float-fast,
-        .prism-float-reverse,
+        .login-orb-c,
+        .prism-drift-1,
+        .prism-drift-2,
+        .prism-drift-3,
+        .prism-drift-4,
+        .prism-drift-5,
+        .prism-drift-6,
+        .prism-orbit-1,
+        .prism-orbit-2,
+        .prism-orbit-3,
+        .prism-orbit-4,
+        .prism-orbit-5,
         .prism-beam,
-        .prism-beam-delayed {
+        .prism-beam-delayed,
+        .prism-beam-cross {
             animation: none;
         }
     }
