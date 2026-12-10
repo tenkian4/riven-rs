@@ -62,6 +62,6 @@
                 {@render children?.()}
             </div>
         </main>
-        <MobileNav />
+        <MobileNav scrollContainer={mainContent} />
     </div>
 {/if}

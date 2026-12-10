@@ -10,9 +10,15 @@
     import Search from "@lucide/svelte/icons/search";
     import { page } from "$app/state";
     import { sidebar } from "#lib/stores/global.svelte.js";
+    import { cn } from "#lib/utils.js";
     import { fly } from "svelte/transition";
     import { cubicOut } from "svelte/easing";
 
+    interface Props {
+        scrollContainer?: HTMLElement | null;
+    }
+
+    let { scrollContainer = null }: Props = $props();
 
     const MAIN_PAGES = [
         "/",
@@ -31,6 +37,31 @@
     const isMainPage = $derived(MAIN_PAGES.includes(page.url.pathname));
 
     let searchModalOpen = $state(false);
+    let scrolling = $state(false);
+    const hidden = $derived(scrolling && !sidebar.open && !searchModalOpen);
+
+    $effect(() => {
+        const target = scrollContainer;
+        let idleTimer: ReturnType<typeof setTimeout> | undefined;
+
+        const handleScroll = () => {
+            if (sidebar.open || searchModalOpen) return;
+            scrolling = true;
+            clearTimeout(idleTimer);
+            idleTimer = setTimeout(() => {
+                scrolling = false;
+            }, 1000);
+        };
+
+        target?.addEventListener("scroll", handleScroll, { passive: true });
+        window.addEventListener("scroll", handleScroll, { passive: true });
+
+        return () => {
+            clearTimeout(idleTimer);
+            target?.removeEventListener("scroll", handleScroll);
+            window.removeEventListener("scroll", handleScroll);
+        };
+    });
 </script>
 
 {#if !isMainPage}
@@ -51,10 +82,13 @@
 
 <div
     transition:fly={{ y: 20, duration: 400, easing: cubicOut }}
-    class="fixed right-0 bottom-6 left-0 z-40 flex justify-center px-4 md:hidden">
+    class={cn(
+        "fixed right-0 bottom-[calc(1rem+env(safe-area-inset-bottom))] left-0 z-40 flex justify-center px-4 transition-all duration-300 ease-out md:hidden",
+        hidden && "pointer-events-none translate-y-24 opacity-0"
+    )}>
     <!-- Unified Pill Container -->
     <div
-        class="border-border/60 bg-card/85 focus-within:border-border focus-within:ring-ring/40 hover:bg-card flex h-11 w-full max-w-md items-center gap-2 rounded-full border p-1 pl-4 shadow-lg backdrop-blur-xl transition-all duration-300 focus-within:ring-1">
+        class="border-border/60 bg-card/85 focus-within:border-border focus-within:ring-ring/40 hover:bg-card flex h-10 w-full max-w-md items-center gap-2 rounded-full border p-1 pl-4 shadow-lg backdrop-blur-xl transition-all duration-300 focus-within:ring-1">
         <!-- Search Icon -->
         <Search class="text-muted-foreground size-4 shrink-0" />
 
