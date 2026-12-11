@@ -116,29 +116,79 @@ async fn run_worker_monitor(
                 riven_queue::start_workers(queue, usenet_download_workers)
                     .run()
                     .await
+                    .map_err(|e| e.to_string())
             }
         });
-        tokio::pin!(handle);
-        // Individual worker failures never reach this select: the monitor's
-        // `should_restart` policy (see `start_workers`) rebuilds a failed
-        // worker in place, and apalis requeues its stranded claims. The monitor future
-        // resolving here means something categorically worse — every restart
-        // was declined or the monitor itself failed — so the whole thing is
-        // rebuilt from a clean maintenance pass.
-        let result = tokio::select! {
-            result = &mut handle => result,
-            _ = cancel.cancelled() => {
-                handle.abort();
-                break;
+        let mut watchdog_redis = queue.redis.clone();
+        let watchdog_queues = queues.clone();
+        let watchdog = async move {
+            const GRACE: Duration = Duration::from_secs(120);
+            const POLL: Duration = Duration::from_secs(30);
+            const STALE_SECS: i64 = 180;
+
+            tokio::time::sleep(GRACE).await;
+            let mut tick = tokio::time::interval(POLL);
+            tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+            loop {
+                tick.tick().await;
+                let stale = riven_queue::find_stale_worker_queues(
+                    &mut watchdog_redis,
+                    &watchdog_queues,
+                    STALE_SECS,
+                )
+                .await;
+                if !stale.is_empty() {
+                    return stale;
+                }
             }
         };
-        match result {
-            Ok(Ok(())) => tracing::warn!("apalis monitor exited, restarting"),
-            Ok(Err(error)) => tracing::error!(%error, "apalis monitor error, restarting"),
-            Err(error) if error.is_panic() => {
+
+        tokio::pin!(handle);
+        tokio::pin!(watchdog);
+        // Individual worker failures never reach this select: the monitor's
+        // `should_restart` policy (see `start_workers`) rebuilds a failed
+        // worker in place, and apalis requeues its stranded claims. The monitor
+        // future resolving means the monitor itself exited; the watchdog
+        // resolving means at least one worker stopped heartbeating without
+        // erroring — either way we rebuild cleanly in-process without needing
+        // an external container restart.
+        enum MonitorExit {
+            Monitor(Result<Result<(), String>, tokio::task::JoinError>),
+            Stale(Vec<(String, i64)>),
+            Cancelled,
+        }
+
+        let exit = tokio::select! {
+            result = &mut handle => MonitorExit::Monitor(result),
+            stale = &mut watchdog => {
+                handle.abort();
+                MonitorExit::Stale(stale)
+            }
+            _ = cancel.cancelled() => {
+                handle.abort();
+                MonitorExit::Cancelled
+            }
+        };
+        match exit {
+            MonitorExit::Cancelled => break,
+            MonitorExit::Stale(stale) => {
+                tracing::error!(
+                    stale_queues = ?stale,
+                    "worker heartbeat(s) went stale; restarting worker monitor in-process"
+                );
+            }
+            MonitorExit::Monitor(Ok(Ok(()))) => {
+                tracing::warn!("apalis monitor exited, restarting")
+            }
+            MonitorExit::Monitor(Ok(Err(error))) => {
+                tracing::error!(%error, "apalis monitor error, restarting")
+            }
+            MonitorExit::Monitor(Err(error)) if error.is_panic() => {
                 tracing::error!("apalis monitor panicked, restarting")
             }
-            Err(error) => tracing::error!(?error, "apalis monitor task failed, restarting"),
+            MonitorExit::Monitor(Err(error)) => {
+                tracing::error!(?error, "apalis monitor task failed, restarting")
+            }
         }
         tokio::select! {
             _ = tokio::time::sleep(RESTART_BACKOFF) => {}

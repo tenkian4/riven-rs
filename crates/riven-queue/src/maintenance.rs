@@ -349,6 +349,64 @@ async fn prune_set(
     prune
 }
 
+/// Return `(queue_name, age_secs)` for any queue whose newest worker heartbeat
+/// in Redis is older than `max_age_secs`.
+///
+/// A worker that silently hangs without returning an `Err` stops updating its
+/// heartbeat ZSET score in Redis without triggering `apalis`'s `should_restart`
+/// callback. Polling this in-process lets `riven` restart the worker monitor
+/// cleanly without needing an external container restart (`autoheal`).
+pub async fn find_stale_worker_queues(
+    redis: &mut redis::aio::ConnectionManager,
+    queues: &[String],
+    max_age_secs: i64,
+) -> Vec<(String, i64)> {
+    let mut pipe = redis::pipe();
+    for queue in queues {
+        let workers_set = Config::default().queue(queue).workers_set();
+        pipe.cmd("ZREVRANGE")
+            .arg(workers_set)
+            .arg(0i64)
+            .arg(0i64)
+            .arg("WITHSCORES");
+    }
+
+    let Ok(replies) = pipe.query_async::<Vec<Vec<String>>>(redis).await else {
+        return Vec::new();
+    };
+
+    let now = Utc::now().timestamp();
+    let newest_beats: Vec<Option<i64>> = replies
+        .into_iter()
+        .map(|entry| {
+            // `ZREVRANGE ... WITHSCORES` returns `[member, score]` as strings.
+            entry
+                .get(1)
+                .and_then(|score| score.trim().parse::<f64>().ok())
+                .map(|ts| ts.floor() as i64)
+        })
+        .collect();
+
+    stale_workers_from_scores(queues, &newest_beats, now, max_age_secs)
+}
+
+fn stale_workers_from_scores(
+    queues: &[String],
+    newest_beats: &[Option<i64>],
+    now: i64,
+    max_age_secs: i64,
+) -> Vec<(String, i64)> {
+    queues
+        .iter()
+        .zip(newest_beats.iter())
+        .filter_map(|(queue, beat)| {
+            let beat = (*beat)?;
+            let age = now - beat;
+            (age > max_age_secs).then(|| (queue.clone(), age))
+        })
+        .collect()
+}
+
 /// How many of `done_at` (oldest first) to prune: everything finished at or
 /// before `cutoff`, and then the oldest of the rest beyond `max_count`.
 fn prune_count(done_at: &[u64], cutoff: u64, max_count: usize) -> usize {
@@ -358,7 +416,7 @@ fn prune_count(done_at: &[u64], cutoff: u64, max_count: usize) -> usize {
 
 #[cfg(test)]
 mod tests {
-    use super::prune_count;
+    use super::{prune_count, stale_workers_from_scores};
 
     #[test]
     fn history_past_its_age_is_pruned() {
@@ -370,5 +428,17 @@ mod tests {
     fn a_burst_beyond_the_cap_loses_its_oldest() {
         assert_eq!(prune_count(&[10, 20, 30, 40, 50], 0, 3), 2);
         assert_eq!(prune_count(&[10, 20, 30, 40, 50], 35, 3), 3);
+    }
+
+    #[test]
+    fn stale_workers_from_scores_flags_only_queues_past_threshold() {
+        let queues = vec![
+            "riven:index".to_string(),
+            "riven:scrape".to_string(),
+            "riven:download".to_string(),
+        ];
+        let beats = [Some(1_000), Some(700), None];
+        let stale = stale_workers_from_scores(&queues, &beats, 1_050, 180);
+        assert_eq!(stale, vec![("riven:scrape".to_string(), 350)]);
     }
 }
