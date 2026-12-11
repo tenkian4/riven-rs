@@ -88,7 +88,7 @@
     )}>
     <!-- Unified Pill Container -->
     <div
-        class="border-border/60 bg-card/85 focus-within:border-border focus-within:ring-ring/40 hover:bg-card flex h-11 w-full max-w-md items-center gap-2 rounded-full border p-1 pl-4 shadow-lg backdrop-blur-xl transition-all duration-300 focus-within:ring-1">
+        class="border-border/60 bg-card/85 focus-within:border-border focus-within:ring-ring/40 hover:bg-card flex h-12 w-full max-w-md items-center gap-2 rounded-full border p-1 pl-4 shadow-lg backdrop-blur-xl transition-all duration-300 focus-within:ring-1">
         <!-- Search Icon -->
         <Search class="text-muted-foreground size-4 shrink-0" />
 
