@@ -22,10 +22,35 @@
     import "@fontsource/merriweather/latin-400.css";
     import "@fontsource/merriweather/latin-500.css";
     import { navigating } from "$app/state";
-    import { ModeWatcher } from "mode-watcher";
-    import type { Snippet } from "svelte";
+    import { ModeWatcher, setTheme, theme } from "mode-watcher";
+    import { onMount, type Snippet } from "svelte";
+    import { authClient } from "#lib/auth-client.js";
+    import {
+        sanitizeCustomTheme,
+        saveCustomThemes,
+        syncCustomThemeStylesheet,
+        type CustomTheme
+    } from "#lib/utils/custom-themes.js";
 
     let { children }: { children: Snippet } = $props();
+
+    onMount(() => {
+        syncCustomThemeStylesheet();
+
+        // Sync per-user custom themes & active theme from Postgres when signed in.
+        void authClient.appearance.get().then(({ data }) => {
+            if (!data) return;
+            const remoteThemes = (data.custom_themes ?? [])
+                .map((item) => sanitizeCustomTheme(item))
+                .filter((t): t is CustomTheme => t !== null);
+            if (remoteThemes.length > 0) {
+                saveCustomThemes(remoteThemes);
+            }
+            if (data.active_theme && data.active_theme !== theme.current) {
+                setTheme(data.active_theme);
+            }
+        });
+    });
 </script>
 
 <ModeWatcher defaultMode="dark" defaultTheme="cyberpunk2077" />

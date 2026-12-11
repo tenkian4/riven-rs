@@ -189,6 +189,46 @@ export const authClient = {
 		);
 	},
 
+	appearance: {
+		get() {
+			return call<{
+				active_theme: string | null;
+				custom_themes: Array<{
+					key: string;
+					name: string;
+					bg: string;
+					card: string;
+					fg: string;
+					primary: string;
+					accent: string;
+					border: string;
+					radius: string;
+					font?: string;
+				}>;
+			}>("/appearance");
+		},
+		save(body: {
+			active_theme: string | null;
+			custom_themes: Array<{
+				key: string;
+				name: string;
+				bg: string;
+				card: string;
+				fg: string;
+				primary: string;
+				accent: string;
+				border: string;
+				radius: string;
+				font: string;
+			}>;
+		}) {
+			return call<{
+				active_theme: string | null;
+				custom_themes: unknown[];
+			}>("/appearance", { method: "PUT", body });
+		},
+	},
+
 	oidcProviders() {
 		return call<OidcProviderSummary[]>("/oidc-providers");
 	},

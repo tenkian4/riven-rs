@@ -112,6 +112,10 @@ pub fn router() -> axum::Router<ApiState> {
         .route("/list-accounts", get(account::list_accounts))
         .route("/unlink-account", post(account::unlink_account))
         .route("/list-sessions", get(account::list_sessions))
+        .route(
+            "/appearance",
+            get(account::get_appearance).put(account::save_appearance),
+        )
         .route("/sign-in/social", post(oauth::sign_in_social))
         .route("/callback/{provider}", get(oauth::callback))
         .route("/passkey/generate-register-options", get(passkey::generate_register_options))

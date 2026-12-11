@@ -328,6 +328,143 @@ pub(super) async fn list_sessions(
     Ok(Json(sessions))
 }
 
+// --- Per-user Appearance (custom themes + active theme) ---------------------
+
+const MAX_CUSTOM_THEMES_PER_USER: usize = 20;
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, Default)]
+pub(super) struct UserAppearance {
+    #[serde(default)]
+    pub active_theme: Option<String>,
+    #[serde(default)]
+    pub custom_themes: Vec<CustomThemeEntry>,
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub(super) struct CustomThemeEntry {
+    pub key: String,
+    pub name: String,
+    pub bg: String,
+    pub card: String,
+    pub fg: String,
+    pub primary: String,
+    pub accent: String,
+    pub border: String,
+    pub radius: String,
+    #[serde(default = "default_theme_font")]
+    pub font: String,
+}
+
+fn default_theme_font() -> String {
+    "oxanium".to_string()
+}
+
+fn is_valid_hex(s: &str) -> bool {
+    s.len() == 7 && s.starts_with('#') && s[1..].bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+fn is_valid_slug(s: &str, max_len: usize) -> bool {
+    !s.is_empty()
+        && s.len() <= max_len
+        && s.bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
+fn validate_appearance(mut body: UserAppearance) -> ApiResult<UserAppearance> {
+    if body.custom_themes.len() > MAX_CUSTOM_THEMES_PER_USER {
+        return Err(ApiError::bad_request(format!(
+            "At most {MAX_CUSTOM_THEMES_PER_USER} custom themes are allowed per user"
+        )));
+    }
+
+    if let Some(ref active) = body.active_theme {
+        let trimmed = active.trim();
+        if trimmed.is_empty() {
+            body.active_theme = None;
+        } else if !is_valid_slug(trimmed, 64) {
+            return Err(ApiError::bad_request("Invalid active theme identifier"));
+        } else {
+            body.active_theme = Some(trimmed.to_string());
+        }
+    }
+
+    for t in &mut body.custom_themes {
+        if !t.key.starts_with("custom-") || !is_valid_slug(&t.key, 56) {
+            return Err(ApiError::bad_request("Invalid custom theme key"));
+        }
+        let name = t.name.trim();
+        if name.is_empty() || name.chars().count() > 40 {
+            return Err(ApiError::bad_request(
+                "Custom theme name must be 1–40 characters",
+            ));
+        }
+        t.name = name.to_string();
+
+        for color in [
+            &mut t.bg,
+            &mut t.card,
+            &mut t.fg,
+            &mut t.primary,
+            &mut t.accent,
+            &mut t.border,
+        ] {
+            let trimmed = color.trim().to_ascii_lowercase();
+            if !is_valid_hex(&trimmed) {
+                return Err(ApiError::bad_request(
+                    "Theme colors must be 6-digit hex values (#rrggbb)",
+                ));
+            }
+            *color = trimmed;
+        }
+
+        if !matches!(t.radius.as_str(), "0.25rem" | "0.5rem" | "0.75rem") {
+            return Err(ApiError::bad_request("Invalid theme corner radius"));
+        }
+        if !matches!(t.font.as_str(), "oxanium" | "sans" | "mono" | "serif") {
+            return Err(ApiError::bad_request("Invalid theme font family"));
+        }
+    }
+
+    Ok(body)
+}
+
+fn appearance_setting_key(user_id: &str) -> String {
+    format!("user.{user_id}.appearance")
+}
+
+pub(super) async fn get_appearance(
+    State(state): State<ApiState>,
+    headers: HeaderMap,
+) -> ApiResult<Json<UserAppearance>> {
+    let auth = &state.auth;
+    let (user, _) = require_user(auth, &headers).await?;
+    let key = appearance_setting_key(&user.id);
+    let stored = riven_db::repo::get_setting(&key)
+        .await
+        .map_err(|e| ApiError::internal("Failed to load appearance settings", e))?;
+    let appearance = stored
+        .and_then(|v| serde_json::from_value::<UserAppearance>(v).ok())
+        .unwrap_or_default();
+    Ok(Json(appearance))
+}
+
+pub(super) async fn save_appearance(
+    State(state): State<ApiState>,
+    headers: HeaderMap,
+    Json(body): Json<UserAppearance>,
+) -> ApiResult<Json<UserAppearance>> {
+    let auth = &state.auth;
+    let (user, _) = require_user(auth, &headers).await?;
+    let validated = validate_appearance(body)?;
+    let key = appearance_setting_key(&user.id);
+    let value = serde_json::to_value(&validated)
+        .map_err(|e| ApiError::internal("Failed to serialize appearance settings", e))?;
+    riven_db::repo::set_setting(&key, value)
+        .await
+        .map_err(|e| ApiError::internal("Failed to save appearance settings", e))?;
+    Ok(Json(validated))
+}
+
 // --- Admin ------------------------------------------------------------------
 
 async fn require_admin_with_session(
