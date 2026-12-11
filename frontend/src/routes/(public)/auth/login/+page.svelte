@@ -33,6 +33,28 @@
     let submitting = $state(false);
     let enteringApp = $state(false);
     let errorMessage = $state<string | null>(null);
+    let returningVisitor = $state(false);
+
+    const RETURNING_KEY = "riven:returning";
+
+    function detectReturningVisitor(): boolean {
+        if (typeof window === "undefined") return false;
+        if (document.cookie.trim().length > 0) return true;
+        try {
+            if (window.localStorage.getItem(RETURNING_KEY) === "1") return true;
+            for (let i = 0; i < window.localStorage.length; i++) {
+                const key = window.localStorage.key(i);
+                if (key && !key.startsWith("mode-watcher-")) {
+                    return true;
+                }
+            }
+        } catch {
+            // Storage unavailable (e.g. strict privacy mode) — treat as fresh visit.
+        }
+        return false;
+    }
+
+    const greeting = $derived(returningVisitor ? "Welcome Back" : "Welcome");
 
     // Sign-up is offered only while the instance has no accounts; the first one
     // becomes the admin. The backend enforces this — this flag just decides
@@ -55,6 +77,11 @@
     let autofillAbort: AbortController | null = null;
 
     async function finishSignIn() {
+        try {
+            window.localStorage.setItem(RETURNING_KEY, "1");
+        } catch {
+            // Ignore storage errors in restricted contexts.
+        }
         const reducedMotion =
             typeof window !== "undefined" &&
             window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -108,6 +135,7 @@
     }
 
     onMount(() => {
+        returningVisitor = detectReturningVisitor();
         passkeysAvailable = browserSupportsPasskeys();
 
         void authClient.firstUserAvailable().then(({ data }) => {
@@ -506,7 +534,7 @@
                 <Tabs.Content value="login" class="space-y-6">
                     <div class="hidden space-y-1.5 lg:block">
                         <h2 class="text-foreground text-2xl font-bold tracking-tight">
-                            Welcome back
+                            {greeting}
                         </h2>
                         <p class="text-muted-foreground text-sm">
                             Sign in to continue to your library.
@@ -567,7 +595,7 @@
                             disabled={submitting || enteringApp}>
                             {#if enteringApp}
                                 <Check class="size-4" />
-                                Welcome back
+                                {greeting}
                             {:else if submitting}
                                 <LoaderCircle class="size-4 animate-spin" />
                                 Signing in…
