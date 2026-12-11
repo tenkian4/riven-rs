@@ -1,7 +1,11 @@
 # Notifications
 
-Sends a notification when a download succeeds. Discord webhook URLs get a rich embed;
-anything else receives generic JSON, so ntfy, Gotify, and homegrown endpoints all work.
+Sends a notification when a download succeeds. Supports **Discord** (rich embeds),
+**Pushbullet** (`pbul://<access_token>`), **ntfy** (`ntfy://` / `ntfys://`), and
+**generic JSON webhooks** (`json://` / `jsons://`, compatible with Gotify, Home
+Assistant, n8n, and custom endpoints). Custom title and body templates apply to
+Discord, Pushbullet, and ntfy, and can be authored with the drag-and-drop template
+builder and guided endpoint editor in **Settings → Plugins → Notifications**.
 
 `urls` is comma-separated, so one Riven instance can notify several places at once.
 Turning on `detailed` adds the overview text, rating, and external links to Discord

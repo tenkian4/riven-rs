@@ -1,11 +1,14 @@
 # Changelog
 
-## Unreleased (2026-12-10)
+## Unreleased (2026-12-10 – 2026-12-11)
 
 ### Features
 
-- **Cyberpunk 2077 theme & default**: Added the `cyberpunk2077` theme and set it as the default theme for new sessions; exposed the theme switcher on the login page.
-- **Editorial Split login/landing page**: Redesigned `/auth/login` with a 50/50 split layout, multi-layer animated overlapping smoked-glass geometric shapes, password visibility toggle, and a smooth login-to-home transition.
+- **Cyberpunk 2077 theme, default & Appearance Picker**: Added the `cyberpunk2077` theme and set it as the default theme for new sessions; overhauled the theme picker into an Appearance popup with color swatches, live UI preview, and Apply/Cancel controls, also accessible on the login page.
+- **Editorial Split login/landing page & passwordless lockdown**: Redesigned `/auth/login` with a 1/3 geometric hero / 2/3 auth split, multi-layer animated overlapping smoked-glass shapes, left-justified desktop form, dynamic `"Welcome"` (fresh/incognito) vs `"Welcome Back"` (returning) greeting, password visibility toggle, and login-to-home transition. Automatically hides username/password sign-in when `password_login_mode` disables password login (once an admin has a passkey or OIDC/Plex linked).
+- **Non-sensitive env settings in UI & env-var lock badges**: Exposed non-sensitive container settings (Network & Security, Cache & Memory, Usenet Maintenance, Logging, Scheduling) in `Settings → General` with strict **Defaults → DB → Env** precedence; any General or Plugin setting controlled by a container env var renders read-only with a lock icon and tooltip naming the variable.
+- **Notification template builder & guided webhook editor**: Added a drag-and-drop `{{variable}}` template builder with live preview for Movie and TV show notifications, plus a provider-guided Webhook Endpoints editor (Discord, ntfy, Pushbullet, Generic JSON) with syntax/example helpers, credential masking, and raw-edit toggle.
+- **Mobile navigation & PWA installability**: Replaced the persistent mobile bottom bar with a scroll-idle auto-hiding floating pill; upgraded to Luminous Hairline toasts; added high-res faceted prism PWA icons, desktop/mobile manifest screenshots, and a hardened Service Worker (`skipWaiting` + `clients.claim`).
 - **Profile & User Management split**: Redesigned `/auth` as a 2-column Bento grid showing the current user's profile, active sessions, and linked external OIDC/Plex providers; moved admin user management into a dedicated `Settings → Users` tab with search/role filters, KPI strip, user creation, editing, password reset, and session revocation.
 - **Notification Center overhaul**: Replaced the compact popover with an expanded `580px` frosted-glass panel featuring an unread bell badge, inline search, type/alert filter pills, a vertical glowing timeline feed, live WebSocket connection status, and always-visible header actions.
 - **Library sort & dynamic per-page selector**: Added sort (`Newest Added`, `Oldest Added`, `Title A–Z`, `Title Z–A`) and responsive full-row per-page count options scaled to the active grid columns.
@@ -18,6 +21,9 @@
 
 - Resolved mobile/desktop responsive layout, stacking, double-scrollbar, and z-index bugs across routes; replaced hardcoded `zinc-*`/`white/*` surfaces and invalid `rgba(var(--primary), ...)` shadows with semantic theme tokens.
 - Fixed WebSocket connection status in `NotificationStore` staying on `"Connecting…"` until the first notification arrived.
+- Fixed bell notification items not navigating reliably to movies, shows, seasons, and episodes (switched to absolute route resolution, injected parent show TVDB IDs on season/episode events, and appended `?season=N&episode=M`).
+- Fixed Explore category tabs (`Movies`, `TV Shows`, `People`, `Studios`) doing nothing without an active search query.
+- Fixed missing `{{downloader}}` and `{{provider}}` values in movie/episode notifications, ntfy custom template support, and ntfy test failure reporting.
 
 ## [1.0.0-beta.3](https://github.com/rivenmedia/riven-frontend/compare/v1.0.0-beta.2...v1.0.0-beta.3) (2025-12-24)
 

@@ -72,7 +72,9 @@ The compose file starts `riven`, PostgreSQL, Redis and Jellyfin. There is no sep
 
 ## Configuration
 
-Core settings are loaded from environment variables with the `RIVEN_SETTING__` prefix. Nested fields use double underscores.
+Core settings are loaded with strict precedence: **Defaults → DB (Settings UI) → Environment Variable (wins)**. Non-sensitive settings can be configured from **Settings → General** in the UI; any setting currently set via a container environment variable displays a **lock icon** with a tooltip naming the controlling variable.
+
+Core environment variables use the `RIVEN_SETTING__` prefix (nested fields use double underscores). See [`docs/environment.md`](docs/environment.md) for the complete generated reference.
 
 Common settings:
 
@@ -92,6 +94,7 @@ Common settings:
 | `RIVEN_SETTING__FILESYSTEM__STRM_BASE_URL` | empty | The origin a media server reaches riven at, written into every `.strm`. |
 | `RIVEN_SETTING__VFS_CACHE_MAX_SIZE_MB` | `0` | VFS chunk cache size. `0` uses the default. |
 | `RIVEN_SETTING__CORS_ALLOWED_ORIGINS` | empty | Comma-separated list of CORS origins. If empty, falls back to `ORIGIN`; if both are unset, CORS is permissive (warns on startup). |
+| `RIVEN_SETTING__PASSWORD_LOGIN_MODE` | `auto` | Controls username/password sign-in for all users: `auto` (disables password login once an admin has a passkey or OIDC/Plex linked), `enabled` (force on), or `disabled`. See [Admin & Auth Recovery](docs/auth-admin.md). |
 | `RIVEN_SETTING__OIDC_PROVIDERS` | `[]` | Sign in via PocketID, Authelia, Keycloak, or any other OIDC-compliant identity provider. See [OIDC sign-in](#oidc-sign-in) below. |
 
 ### Symlink library
@@ -262,6 +265,8 @@ When running locally on the default port:
 Every GraphQL request must present a credential: either a signed-in session cookie, or the configured `RIVEN_SETTING__API_KEY` via the `x-api-key` header, an `Authorization: Bearer <key>` header, or an `?api_key=<key>` query parameter (that last one is for Seerr's webhook, which POSTs to `/graphql` calling `seerrHandleWebhook` and cannot set custom headers — see `crates/plugin-seerr`). There is no anonymous access.
 
 Roles come from the session riven verifies against its own store, and each resolver names the capability it needs (`crates/riven-core/src/auth.rs`). The frontend never derives permissions — it asks the `viewer` query what it may do.
+
+For admin user management, automatic password-login lockdown (`password_login_mode`), and break-glass container CLI recovery (`docker exec rivenrs riven auth ...`), see [`docs/auth-admin.md`](docs/auth-admin.md).
 
 ## Plugins
 

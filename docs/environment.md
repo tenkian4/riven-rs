@@ -7,9 +7,13 @@ anyone remembering to list it — `make docs-check` fails when it is missing.
 
 Everything here has a working default. None of it needs to be set for Riven
 to run; these are the levers for when a deployment needs different bounds
-than the defaults give it. Settings exposed through plugins are documented
-under [plugins/](plugins/README.md) instead, with their own
-`RIVEN_PLUGIN_SETTING__*` names.
+than the defaults give it.
+
+**Precedence:** Every setting resolves in strict order **Defaults → DB (Settings UI) → Environment Variable (wins)**. Non-sensitive settings can be managed directly in **Settings → General**; when an environment variable is set in the container, it takes precedence and that field is shown read-only in the UI with a lock icon naming the controlling variable.
+
+Settings exposed through plugins are documented under [plugins/](plugins/README.md)
+instead, with their own `RIVEN_PLUGIN_SETTING__*` names (which follow the same
+env-takes-precedence and UI lock-icon behavior).
 
 <!-- Add notes on individual variables below or above the generated block;
 anything outside the markers survives regeneration. -->
