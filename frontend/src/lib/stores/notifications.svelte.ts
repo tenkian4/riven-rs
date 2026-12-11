@@ -22,6 +22,8 @@ export type Notification = {
 	// linked via `?indexer=tvdb`.
 	tmdbId?: string;
 	tvdbId?: string;
+	seasonNumber?: number;
+	episodeNumber?: number;
 	read: boolean;
 	count: number;
 	dedupeKey: string | null;
@@ -125,6 +127,8 @@ function rivenNotificationToNotification(
 				imdb_id: event.imdbId ?? undefined,
 				tmdbId: event.tmdbId ?? undefined,
 				tvdbId: event.tvdbId ?? undefined,
+				seasonNumber: event.seasonNumber ?? undefined,
+				episodeNumber: event.episodeNumber ?? undefined,
 				dedupeKey,
 			};
 
@@ -137,6 +141,8 @@ function rivenNotificationToNotification(
 				type: mapItemType(event.itemType),
 				tmdbId: event.tmdbId ?? undefined,
 				tvdbId: event.tvdbId ?? undefined,
+				seasonNumber: event.seasonNumber ?? undefined,
+				episodeNumber: event.episodeNumber ?? undefined,
 				dedupeKey,
 			};
 
@@ -149,6 +155,8 @@ function rivenNotificationToNotification(
 				type: mapItemType(event.itemType),
 				tmdbId: event.tmdbId ?? undefined,
 				tvdbId: event.tvdbId ?? undefined,
+				seasonNumber: event.seasonNumber ?? undefined,
+				episodeNumber: event.episodeNumber ?? undefined,
 				dedupeKey,
 			};
 
@@ -171,6 +179,8 @@ function rivenNotificationToNotification(
 				type: mapItemType(event.itemType),
 				tmdbId: event.tmdbId ?? undefined,
 				tvdbId: event.tvdbId ?? undefined,
+				seasonNumber: event.seasonNumber ?? undefined,
+				episodeNumber: event.episodeNumber ?? undefined,
 				dedupeKey: null,
 			};
 
@@ -183,6 +193,8 @@ function rivenNotificationToNotification(
 				type: mapItemType(event.itemType),
 				tmdbId: event.tmdbId ?? undefined,
 				tvdbId: event.tvdbId ?? undefined,
+				seasonNumber: event.seasonNumber ?? undefined,
+				episodeNumber: event.episodeNumber ?? undefined,
 				dedupeKey: null,
 			};
 
@@ -195,6 +207,8 @@ function rivenNotificationToNotification(
 				type: mapItemType(event.itemType),
 				tmdbId: event.tmdbId ?? undefined,
 				tvdbId: event.tvdbId ?? undefined,
+				seasonNumber: event.seasonNumber ?? undefined,
+				episodeNumber: event.episodeNumber ?? undefined,
 				dedupeKey,
 			};
 
@@ -264,6 +278,14 @@ class NotificationStore {
 						existing.count++;
 						existing.timestamp = item.timestamp;
 						existing.message = item.message;
+						if (!existing.tmdbId && item.tmdbId) existing.tmdbId = item.tmdbId;
+						if (!existing.tvdbId && item.tvdbId) existing.tvdbId = item.tvdbId;
+						if (existing.seasonNumber == null && item.seasonNumber != null) {
+							existing.seasonNumber = item.seasonNumber;
+						}
+						if (existing.episodeNumber == null && item.episodeNumber != null) {
+							existing.episodeNumber = item.episodeNumber;
+						}
 						if (existing.read) {
 							existing.read = false;
 							this.#unreadCount++;

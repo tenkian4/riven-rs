@@ -459,6 +459,9 @@ async fn with_show_context(mut value: serde_json::Value) -> serde_json::Value {
             "episode_number".into(),
             hierarchy.item.episode_number.into(),
         );
+        if let Some(show_tvdb_id) = hierarchy.resolved_show_tvdb_id {
+            object.insert("tvdb_id".into(), show_tvdb_id.into());
+        }
     }
     value
 }

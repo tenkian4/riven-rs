@@ -108,22 +108,27 @@
 
     // TMDB has no separate "episode" root id — a season/episode notification's
     // tmdbId is already the id of the show it belongs to, so every type maps
-    // to a `/details/media/{tmdbId}/{mediaType}` link, "show"/"season"/
-    // "episode" all landing on the same show page "movie" would.
+    // to `/details/media/{id}/{mediaType}` (plus optional `?indexer=tvdb`,
+    // `season`, and `episode` query params so season/episode clicks jump straight
+    // to the relevant season/episode on the show page).
     function detailsHref(notification: Notification): string | null {
         const mediaType = notification.type === "movie" ? "movie" : "tv";
-        if (notification.tmdbId) {
-            return resolve(`details/media/${notification.tmdbId}/${mediaType}`);
+        const id = notification.tmdbId ?? notification.tvdbId;
+        if (!id) return null;
+
+        const params = new URLSearchParams();
+        if (!notification.tmdbId && notification.tvdbId) {
+            params.set("indexer", "tvdb");
         }
-        // Shows/seasons/episodes are frequently TVDB-only — no TMDB match at
-        // all — so tmdbId alone would leave most TV notifications
-        // unclickable. `?indexer=tvdb` tells the details route to resolve
-        // the id as a TVDB id instead, same as the rest of the app does for
-        // TVDB-sourced content (see list-item.svelte).
-        if (notification.tvdbId) {
-            return resolve(`details/media/${notification.tvdbId}/${mediaType}?indexer=tvdb`);
+        if (mediaType === "tv" && notification.seasonNumber != null) {
+            params.set("season", String(notification.seasonNumber));
+            if (notification.episodeNumber != null) {
+                params.set("episode", String(notification.episodeNumber));
+            }
         }
-        return null;
+        const query = params.toString();
+        const base = resolve("/(protected)/details/media/[id]/[mediaType]", { id, mediaType });
+        return query ? `${base}?${query}` : base;
     }
 
     function handleNotificationClick(notification: Notification) {
@@ -520,7 +525,7 @@
 
                 {#if canViewActivity}
                     <a
-                        href={resolve("activity")}
+                        href={resolve("/(protected)/activity")}
                         onclick={() => (open = false)}
                         class="text-primary hover:text-primary/80 inline-flex items-center gap-1 text-xs font-semibold transition-colors">
                         Activity log
