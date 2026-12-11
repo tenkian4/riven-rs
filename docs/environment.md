@@ -58,7 +58,7 @@ anything outside the markers survives regeneration. -->
 | `RIVEN_SETTING__SETUP_COMPLETED` | variable | `crates/riven-api/src/schema/queries/settings.rs:135` |
 | `RIVEN_SETTING__UNKNOWN_AIR_DATE_OFFSET_DAYS` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:49` |
 | `RIVEN_SETTING__VFS_DEBUG_LOGGING` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:100` |
-| `RIVEN_STATIC_DIR` | variable | `crates/riven-api/src/server.rs:160` |
+| `RIVEN_STATIC_DIR` | variable | `crates/riven-api/src/server.rs:163` |
 | `RIVEN_USENET_AUTO_REPAIR` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:187`<br>`crates/riven-app/src/usenet.rs:154`<br>`crates/riven-core/src/settings/app.rs:34` |
 | `RIVEN_USENET_CACHE_BYTES` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:147`<br>`crates/riven-core/src/cache.rs:96`<br>`crates/riven-core/src/settings/app.rs:17` |
 | `RIVEN_USENET_DISABLE_META_COMPACTION` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:202`<br>`crates/riven-app/src/usenet.rs:87`<br>`crates/riven-core/src/settings/app.rs:45` |
