@@ -134,7 +134,20 @@ export class SearchStore {
 		if (this.mediaType === type) return;
 		this.mediaType = type;
 
-		if (!this.parsedSearch) return;
+		const hasQueryOrFilters =
+			!!this.parsedSearch || Object.keys(this.filterParams).length > 0;
+
+		if (!hasQueryOrFilters) {
+			if (type === "movie" || type === "tv" || type === "person") {
+				this.allowEmptySearch = true;
+				if (this.kinds[type].results.length === 0) {
+					await this.fetchMissingMedia([type]);
+				}
+			} else {
+				this.allowEmptySearch = false;
+			}
+			return;
+		}
 
 		// If we switched to a type and have NO results for it, fetch.
 		const missing = this.#selected(type).filter(

@@ -157,7 +157,8 @@ impl CoreTmdbQuery {
             ("movie", false) => "/3/discover/movie",
             ("tv", true) => "/3/search/tv",
             ("tv", false) => "/3/discover/tv",
-            ("person", _) => "/3/search/person",
+            ("person", true) => "/3/search/person",
+            ("person", false) => "/3/person/popular",
             ("company", _) => "/3/search/company",
             _ => return Err(Error::new(format!("Invalid media type: {media_type}"))),
         };

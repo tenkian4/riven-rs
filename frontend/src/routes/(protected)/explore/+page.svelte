@@ -10,6 +10,7 @@
     import SearchIcon from "@lucide/svelte/icons/search";
     import Sparkles from "@lucide/svelte/icons/sparkles";
     import Info from "@lucide/svelte/icons/info";
+    import Building2 from "@lucide/svelte/icons/building-2";
     import { scale, fly } from "svelte/transition";
     import { goto } from "$app/navigation";
     import { resolve } from "$app/paths";
@@ -19,12 +20,50 @@
 
     const searchStore = getSearchStore();
 
+    const POPULAR_STUDIOS = [
+        "A24",
+        "Pixar",
+        "Warner Bros.",
+        "HBO",
+        "Netflix",
+        "Marvel Studios",
+        "Studio Ghibli",
+        "Universal Pictures",
+        "Apple TV+",
+        "Sony Pictures",
+        "Walt Disney Pictures",
+        "Blumhouse"
+    ];
+
     let currentExampleIndex = $state(0);
     let currentHeroIndex = $state(0);
     let showEmptyState = $derived(
-        !searchStore.rawSearchString && Object.keys(searchStore.filterParams).length === 0
+        !searchStore.rawSearchString &&
+            Object.keys(searchStore.filterParams).length === 0 &&
+            searchStore.mediaType === "both"
+    );
+    let showStudiosPrompt = $derived(
+        !searchStore.rawSearchString &&
+            Object.keys(searchStore.filterParams).length === 0 &&
+            searchStore.mediaType === "company"
     );
     let hasResults = $derived(Array.isArray(searchStore.results) && searchStore.results.length > 0);
+
+    const exploreHeading = $derived.by(() => {
+        if (searchStore.rawSearchString) return "Search Results";
+        switch (searchStore.mediaType) {
+            case "movie":
+                return "Explore Movies";
+            case "tv":
+                return "Explore TV Shows";
+            case "person":
+                return "Explore People";
+            case "company":
+                return "Explore Studios";
+            default:
+                return "Explore";
+        }
+    });
 
     // Hero item derived from rotation
     let heroItem = $derived(
@@ -57,7 +96,10 @@
         if (!data.feelingLuckyItems?.length) return;
         const randomItem =
             data.feelingLuckyItems[Math.floor(Math.random() * data.feelingLuckyItems.length)];
-        const route = resolve(`details/media/${randomItem.id}/${randomItem.mediaType}`);
+        const route = resolve("/(protected)/details/media/[id]/[mediaType]", {
+            id: String(randomItem.id),
+            mediaType: randomItem.mediaType
+        });
         goto(route);
     }
 
@@ -152,11 +194,7 @@
                 <div class="flex flex-col gap-2">
                     <h1
                         class="text-foreground text-3xl font-bold tracking-tight drop-shadow-md sm:text-4xl lg:text-5xl">
-                        {#if searchStore.rawSearchString}
-                            Search Results
-                        {:else}
-                            Explore
-                        {/if}
+                        {exploreHeading}
                     </h1>
                     <div class="text-muted-foreground flex flex-wrap items-center gap-2 text-sm">
                         {#if searchStore.rawSearchString}
@@ -363,6 +401,38 @@
                         {/key}
                     </div>
                 </div>
+            {:else if showStudiosPrompt}
+                <div class="flex flex-col gap-6 py-8">
+                    <div class="space-y-1.5">
+                        <h2 class="text-foreground text-xl font-semibold tracking-tight">
+                            Browse Popular Studios
+                        </h2>
+                        <p class="text-muted-foreground text-sm">
+                            Pick a studio below or type any studio name in the search bar to explore
+                            their catalog.
+                        </p>
+                    </div>
+                    <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+                        {#each POPULAR_STUDIOS as studio (studio)}
+                            <button
+                                type="button"
+                                onclick={() => {
+                                    window.dispatchEvent(
+                                        new CustomEvent("riven:search", {
+                                            detail: { query: studio }
+                                        })
+                                    );
+                                }}
+                                class="border-border/60 bg-card/60 hover:border-primary/40 hover:bg-accent/50 group flex items-center gap-3 rounded-xl border p-4 text-left backdrop-blur-sm transition-all duration-200 hover:scale-[1.01]">
+                                <Building2
+                                    class="text-primary/80 group-hover:text-primary size-4 shrink-0 transition-colors" />
+                                <span class="text-foreground truncate text-sm font-medium">
+                                    {studio}
+                                </span>
+                            </button>
+                        {/each}
+                    </div>
+                </div>
             {:else if hasResults}
                 <div
                     class="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 md:gap-6 lg:grid-cols-5 xl:grid-cols-7 2xl:grid-cols-9">
@@ -395,7 +465,10 @@
                     <Button
                         variant="outline"
                         size="sm"
-                        onclick={() => searchStore.clear()}
+                        onclick={() => {
+                            searchStore.clear();
+                            searchStore.setMediaType("both");
+                        }}
                         class="text-muted-foreground hover:text-foreground border-border/50 mt-2 bg-transparent">
                         Clear Search
                     </Button>
