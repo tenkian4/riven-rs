@@ -177,6 +177,11 @@ pub struct RivenSettings {
     /// Empty = fall back to permissive CORS (logs a warning on startup).
     pub cors_allowed_origins: String,
 
+    /// Controls username/password sign-in: "auto" (disable for all users once
+    /// an admin has a passkey or linked external auth), "enabled" (force on),
+    /// or "disabled" (keep off whenever an admin has passwordless auth).
+    pub password_login_mode: String,
+
     /// Explicit allow-list of plugin names that are enabled by default. When
     /// `None`, every discovered plugin defaults to enabled if it has effective
     /// settings (legacy behaviour). When `Some(list)`, only plugins in the list
@@ -226,6 +231,7 @@ impl Default for RivenSettings {
             api_key: String::new(),
             public_url: String::new(),
             cors_allowed_origins: String::new(),
+            password_login_mode: "auto".into(),
             enabled_plugins: None,
             oidc_providers: Vec::new(),
         }
@@ -349,6 +355,12 @@ impl RivenSettings {
         set_if_some(
             &mut self.cors_allowed_origins,
             setting_string(settings, "cors_allowed_origins"),
+        );
+        set_if_some(
+            &mut self.password_login_mode,
+            setting_non_empty_string(settings, "password_login_mode")
+                .map(|v| v.trim().to_ascii_lowercase())
+                .filter(|v| matches!(v.as_str(), "auto" | "enabled" | "disabled")),
         );
         set_if_some(
             &mut self.gql_host,

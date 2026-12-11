@@ -60,6 +60,8 @@
     // becomes the admin. The backend enforces this — this flag just decides
     // whether to render the tab.
     let signUpAvailable = $state(false);
+    let passwordLoginEnabled = $state(false);
+    let authStatusLoaded = $state(false);
     let activeTab = $state("login");
     let signUpUsername = $state("");
     let signUpEmail = $state("");
@@ -140,6 +142,8 @@
 
         void authClient.firstUserAvailable().then(({ data }) => {
             signUpAvailable = data?.available === true;
+            passwordLoginEnabled = data?.password_login_enabled !== false;
+            authStatusLoaded = true;
             if (signUpAvailable) activeTab = "signup";
         });
 
@@ -538,90 +542,101 @@
                             {greeting}
                         </h2>
                         <p class="text-muted-foreground text-sm">
-                            Sign in to continue to your library.
+                            {passwordLoginEnabled
+                                ? "Sign in to continue to your library."
+                                : "Sign in with a passkey or linked provider."}
                         </p>
                     </div>
 
-                    <form onsubmit={signIn} class="space-y-4">
-                        <div class="space-y-2">
-                            <Label for="username">Username</Label>
-                            <Input
-                                id="username"
-                                name="username"
-                                autocomplete="username webauthn"
-                                placeholder="Enter your username"
-                                bind:value={username}
-                                disabled={submitting || enteringApp}
-                                class="h-10"
-                                required />
-                        </div>
-                        <div class="space-y-2">
-                            <Label for="password">Password</Label>
-                            <div class="relative">
+                    {#if authStatusLoaded && passwordLoginEnabled}
+                        <form onsubmit={signIn} class="space-y-4">
+                            <div class="space-y-2">
+                                <Label for="username">Username</Label>
                                 <Input
-                                    id="password"
-                                    name="password"
-                                    type={showPassword ? "text" : "password"}
-                                    autocomplete="current-password webauthn"
-                                    placeholder="Enter your password"
-                                    bind:value={password}
+                                    id="username"
+                                    name="username"
+                                    autocomplete="username webauthn"
+                                    placeholder="Enter your username"
+                                    bind:value={username}
                                     disabled={submitting || enteringApp}
-                                    class="h-10 pr-10"
+                                    class="h-10"
                                     required />
-                                <button
-                                    type="button"
-                                    aria-label={showPassword ? "Hide password" : "Show password"}
-                                    onclick={() => (showPassword = !showPassword)}
-                                    class="text-muted-foreground hover:text-foreground absolute top-1/2 right-2.5 -translate-y-1/2 rounded p-1 transition-colors">
-                                    {#if showPassword}
-                                        <EyeOff class="size-4" />
-                                    {:else}
-                                        <Eye class="size-4" />
-                                    {/if}
-                                </button>
+                            </div>
+                            <div class="space-y-2">
+                                <Label for="password">Password</Label>
+                                <div class="relative">
+                                    <Input
+                                        id="password"
+                                        name="password"
+                                        type={showPassword ? "text" : "password"}
+                                        autocomplete="current-password webauthn"
+                                        placeholder="Enter your password"
+                                        bind:value={password}
+                                        disabled={submitting || enteringApp}
+                                        class="h-10 pr-10"
+                                        required />
+                                    <button
+                                        type="button"
+                                        aria-label={showPassword ? "Hide password" : "Show password"}
+                                        onclick={() => (showPassword = !showPassword)}
+                                        class="text-muted-foreground hover:text-foreground absolute top-1/2 right-2.5 -translate-y-1/2 rounded p-1 transition-colors">
+                                        {#if showPassword}
+                                            <EyeOff class="size-4" />
+                                        {:else}
+                                            <Eye class="size-4" />
+                                        {/if}
+                                    </button>
+                                </div>
+                            </div>
+
+                            {#if errorMessage && activeTab === "login"}
+                                <p
+                                    class="border-destructive/30 bg-destructive/10 text-destructive rounded-lg border px-3 py-2 text-sm"
+                                    role="alert">
+                                    {errorMessage}
+                                </p>
+                            {/if}
+
+                            <Button
+                                type="submit"
+                                class="h-10 w-full gap-2 font-semibold"
+                                disabled={submitting || enteringApp}>
+                                {#if enteringApp}
+                                    <Check class="size-4" />
+                                    {greeting}
+                                {:else if submitting}
+                                    <LoaderCircle class="size-4 animate-spin" />
+                                    Signing in…
+                                {:else}
+                                    Sign in
+                                {/if}
+                            </Button>
+                        </form>
+
+                        <div class="relative">
+                            <div class="absolute inset-0 flex items-center" aria-hidden="true">
+                                <span class="border-border w-full border-t"></span>
+                            </div>
+                            <div class="relative flex justify-center text-xs uppercase">
+                                <span
+                                    class="bg-background text-muted-foreground px-3 font-mono text-[11px] tracking-wider">
+                                    Or continue with
+                                </span>
                             </div>
                         </div>
-
-                        {#if errorMessage && activeTab === "login"}
-                            <p
-                                class="border-destructive/30 bg-destructive/10 text-destructive rounded-lg border px-3 py-2 text-sm"
-                                role="alert">
-                                {errorMessage}
-                            </p>
-                        {/if}
-
-                        <Button
-                            type="submit"
-                            class="h-10 w-full gap-2 font-semibold"
-                            disabled={submitting || enteringApp}>
-                            {#if enteringApp}
-                                <Check class="size-4" />
-                                {greeting}
-                            {:else if submitting}
-                                <LoaderCircle class="size-4 animate-spin" />
-                                Signing in…
-                            {:else}
-                                Sign in
-                            {/if}
-                        </Button>
-                    </form>
-
-                    <div class="relative">
-                        <div class="absolute inset-0 flex items-center" aria-hidden="true">
-                            <span class="border-border w-full border-t"></span>
-                        </div>
-                        <div class="relative flex justify-center text-xs uppercase">
-                            <span class="bg-background text-muted-foreground px-3 font-mono text-[11px] tracking-wider">
-                                Or continue with
-                            </span>
-                        </div>
-                    </div>
+                    {:else if errorMessage && activeTab === "login"}
+                        <p
+                            class="border-destructive/30 bg-destructive/10 text-destructive rounded-lg border px-3 py-2 text-sm"
+                            role="alert">
+                            {errorMessage}
+                        </p>
+                    {/if}
 
                     <div class="flex flex-col gap-2.5">
                         {#if passkeysAvailable}
                             <Button
-                                variant="outline"
-                                class="h-10 w-full justify-center gap-2"
+                                variant={passwordLoginEnabled ? "outline" : "default"}
+                                class="h-10 w-full justify-center gap-2 font-semibold"
                                 type="button"
                                 disabled={passkeyBusy || enteringApp}
                                 onclick={signInWithPasskey}>

@@ -6,7 +6,7 @@ use axum::extract::State;
 use axum::http::HeaderMap;
 use axum::response::Response;
 use chrono::{TimeDelta, Utc};
-use riven_core::entities::auth::{account, session, user, verification};
+use riven_core::entities::auth::{account, passkey, session, user, verification};
 use sea_orm::{
     ActiveModelTrait, ColumnTrait, ConnectionTrait, DatabaseTransaction, EntityTrait,
     PaginatorTrait, QueryFilter, Set, TransactionTrait,
@@ -94,10 +94,161 @@ pub(super) fn normalize_username(username: &str) -> ApiResult<String> {
     Ok(username)
 }
 
+/// Resolve the effective `password_login_mode` with strict precedence:
+/// container env var `RIVEN_SETTING__PASSWORD_LOGIN_MODE` → DB `general` setting → `"auto"`.
+pub(crate) async fn effective_password_login_mode() -> String {
+    if let Ok(raw) = std::env::var("RIVEN_SETTING__PASSWORD_LOGIN_MODE") {
+        let normalized = raw.trim().to_ascii_lowercase();
+        if matches!(normalized.as_str(), "auto" | "enabled" | "disabled") {
+            return normalized;
+        }
+    }
+    if let Ok(Some(general)) = riven_db::repo::get_setting("general").await
+        && let Some(raw) = general
+            .get("password_login_mode")
+            .and_then(serde_json::Value::as_str)
+    {
+        let normalized = raw.trim().to_ascii_lowercase();
+        if matches!(normalized.as_str(), "auto" | "enabled" | "disabled") {
+            return normalized;
+        }
+    }
+    "auto".to_string()
+}
+
+/// Returns `true` if at least one admin account has a registered passkey OR a
+/// linked external auth account (OIDC / Plex — any `auth_accounts` row other
+/// than `credential`).
+pub(crate) async fn admin_has_passwordless_auth(
+    db: &impl ConnectionTrait,
+) -> Result<bool, sea_orm::DbErr> {
+    let admin_ids: Vec<String> = user::Entity::find()
+        .filter(user::Column::Role.eq("admin"))
+        .all(db)
+        .await?
+        .into_iter()
+        .map(|u| u.id)
+        .collect();
+    if admin_ids.is_empty() {
+        return Ok(false);
+    }
+
+    let passkey_count = passkey::Entity::find()
+        .filter(passkey::Column::UserId.is_in(admin_ids.clone()))
+        .count(db)
+        .await?;
+    if passkey_count > 0 {
+        return Ok(true);
+    }
+
+    let external_count = account::Entity::find()
+        .filter(account::Column::UserId.is_in(admin_ids))
+        .filter(account::Column::ProviderId.ne(CREDENTIAL_PROVIDER))
+        .count(db)
+        .await?;
+    Ok(external_count > 0)
+}
+
+/// Whether username/email + password sign-in is currently allowed for users.
+///
+/// - `"enabled"` → always `true` (explicit override / recovery mode).
+/// - `"auto"` (default) or `"disabled"` → `false` as soon as at least one admin
+///   has a passkey or linked external auth provider; `true` during initial
+///   bootstrap before any admin has passwordless auth configured.
+pub(crate) async fn is_password_login_enabled(
+    db: &impl ConnectionTrait,
+) -> Result<bool, sea_orm::DbErr> {
+    if effective_password_login_mode().await == "enabled" {
+        return Ok(true);
+    }
+    Ok(!admin_has_passwordless_auth(db).await?)
+}
+
+/// Guard against deleting a passkey or unlinking an external account when doing
+/// so would leave a user (or the sole passwordless admin while password login
+/// is disabled) without any usable sign-in method.
+pub(crate) async fn ensure_can_remove_passwordless_method(
+    db: &impl ConnectionTrait,
+    user: &user::Model,
+    removing_passkey_id: Option<&str>,
+    removing_external_provider: Option<&str>,
+) -> ApiResult<()> {
+    let remaining_passkeys = {
+        let mut q = passkey::Entity::find().filter(passkey::Column::UserId.eq(&user.id));
+        if let Some(id) = removing_passkey_id {
+            q = q.filter(passkey::Column::Id.ne(id));
+        }
+        q.count(db).await?
+    };
+
+    let remaining_external = {
+        let mut q = account::Entity::find()
+            .filter(account::Column::UserId.eq(&user.id))
+            .filter(account::Column::ProviderId.ne(CREDENTIAL_PROVIDER));
+        if let Some(provider) = removing_external_provider {
+            q = q.filter(account::Column::ProviderId.ne(provider));
+        }
+        q.count(db).await?
+    };
+
+    if remaining_passkeys > 0 || remaining_external > 0 {
+        return Ok(());
+    }
+
+    // This user would have zero passwordless methods left.
+    let has_password = credential_account(db, &user.id)
+        .await?
+        .and_then(|a| a.password)
+        .is_some();
+    if !has_password {
+        return Err(ApiError::bad_request(
+            "Link another sign-in method or set a password before removing your last sign-in method.",
+        ));
+    }
+
+    if user.role.as_deref() == Some("admin") && effective_password_login_mode().await == "disabled"
+    {
+        // Check if another admin still has a passwordless method.
+        let other_admin_ids: Vec<String> = user::Entity::find()
+            .filter(user::Column::Role.eq("admin"))
+            .filter(user::Column::Id.ne(&user.id))
+            .all(db)
+            .await?
+            .into_iter()
+            .map(|u| u.id)
+            .collect();
+        let other_has_passkey = !other_admin_ids.is_empty()
+            && passkey::Entity::find()
+                .filter(passkey::Column::UserId.is_in(other_admin_ids.clone()))
+                .count(db)
+                .await?
+                > 0;
+        let other_has_external = !other_admin_ids.is_empty()
+            && account::Entity::find()
+                .filter(account::Column::UserId.is_in(other_admin_ids))
+                .filter(account::Column::ProviderId.ne(CREDENTIAL_PROVIDER))
+                .count(db)
+                .await?
+                > 0;
+        if !other_has_passkey && !other_has_external {
+            return Err(ApiError::bad_request(
+                "Cannot remove the last passkey or external auth method for an admin while password login is disabled.",
+            ));
+        }
+    }
+
+    Ok(())
+}
+
 /// Both password sign-ins; a miss and a wrong password produce the same
 /// generic 401, so the endpoint does not confirm which identifiers exist.
 async fn sign_in(state: &ApiState, headers: &HeaderMap, body: SignIn) -> ApiResult<Response> {
     let auth = &state.auth;
+    if !is_password_login_enabled(&auth.db).await? {
+        return Err(ApiError::forbidden(
+            "Password sign-in is disabled. Sign in with a passkey or external provider.",
+        ));
+    }
     let invalid = || ApiError::unauthorized("Invalid credentials");
 
     let user = match (&body.email, &body.username) {
@@ -277,7 +428,15 @@ pub(super) async fn first_user_availability(
     State(state): State<ApiState>,
 ) -> ApiResult<Json<serde_json::Value>> {
     let count = user::Entity::find().count(&state.auth.db).await?;
-    Ok(Json(json!({ "available": count == 0 })))
+    let password_login_enabled = if count == 0 {
+        true
+    } else {
+        is_password_login_enabled(&state.auth.db).await?
+    };
+    Ok(Json(json!({
+        "available": count == 0,
+        "password_login_enabled": password_login_enabled,
+    })))
 }
 
 #[derive(Deserialize)]

@@ -11,6 +11,7 @@ mod oauth;
 mod passkey;
 mod password;
 mod ratelimit;
+pub mod recovery;
 mod session;
 
 use std::collections::HashMap;

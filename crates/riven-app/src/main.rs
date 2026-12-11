@@ -10,6 +10,7 @@ use riven_core::events::RivenEvent;
 use riven_core::reindex::ReindexConfig;
 use riven_queue::JobQueue;
 
+mod cli;
 mod runtime;
 mod setup;
 mod usenet;
@@ -182,6 +183,10 @@ fn resolve_public_url(
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    if cli::maybe_run().await? {
+        return Ok(());
+    }
+
     let mut settings = riven_core::settings::RivenSettings::load()?;
     validate_auth_settings(&settings)?;
     // Validation accepted the trimmed form, so make that the stored form.

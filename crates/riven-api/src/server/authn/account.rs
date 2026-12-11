@@ -298,6 +298,13 @@ pub(super) async fn unlink_account(
     if matching.len() == accounts.len() {
         return Err(ApiError::bad_request("You can't unlink your last account"));
     }
+    super::password::ensure_can_remove_passwordless_method(
+        &auth.db,
+        &user,
+        None,
+        Some(&body.provider_id),
+    )
+    .await?;
 
     let ids: Vec<String> = matching.iter().map(|a| a.id.clone()).collect();
     account::Entity::delete_many()

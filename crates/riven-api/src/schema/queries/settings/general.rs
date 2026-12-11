@@ -108,6 +108,12 @@ fn general_settings_schema_fields(
                 .with_placeholder("https://riven.example.com,https://app.example.com")
                 .with_description("Comma-separated list of browser origins allowed to call the API cross-origin. Leave empty for permissive cookie-less CORS. Takes effect after restart.")
                 .lock_if_env_set("RIVEN_SETTING__CORS_ALLOWED_ORIGINS"),
+            SettingField::new("password_login_mode", "Password sign-in", FieldType::Select)
+                .with_section("Network & Security")
+                .with_default("auto")
+                .with_options(&["auto", "enabled", "disabled"])
+                .with_description("Controls username/password sign-in for all users. 'auto' (recommended) automatically disables password login once an admin has a passkey or external auth (OIDC/Plex) linked. 'enabled' forces password login on for recovery. 'disabled' keeps password login off whenever an admin has passwordless auth.")
+                .lock_if_env_set("RIVEN_SETTING__PASSWORD_LOGIN_MODE"),
             SettingField::new("gql_host", "API bind host", FieldType::Text)
                 .with_section("Network & Security")
                 .with_default("0.0.0.0")
@@ -296,6 +302,7 @@ async fn general_settings_values(addon_token: Option<&str>) -> Result<serde_json
         "vfs_debug_logging": effective.vfs_debug_logging,
         "public_url": effective.public_url,
         "cors_allowed_origins": effective.cors_allowed_origins,
+        "password_login_mode": effective.password_login_mode,
         "gql_host": effective.gql_host,
         "gql_port": effective.gql_port,
         "media_port": effective.media_port,

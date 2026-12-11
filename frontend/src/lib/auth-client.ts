@@ -184,7 +184,9 @@ export const authClient = {
 	},
 
 	firstUserAvailable() {
-		return call<{ available: boolean }>("/first-user");
+		return call<{ available: boolean; password_login_enabled?: boolean }>(
+			"/first-user",
+		);
 	},
 
 	oidcProviders() {

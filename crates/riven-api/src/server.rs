@@ -1,6 +1,6 @@
 mod artwork;
 mod auth;
-mod authn;
+pub mod authn;
 mod board;
 mod graphql;
 mod legacy_password;

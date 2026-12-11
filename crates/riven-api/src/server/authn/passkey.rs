@@ -388,6 +388,8 @@ pub(super) async fn delete_passkey(
     let auth = &state.auth;
     let (user, _) = require_user(auth, &headers).await?;
     let row = owned_passkey(auth, &user.id, &body.id).await?;
+    super::password::ensure_can_remove_passwordless_method(&auth.db, &user, Some(&row.id), None)
+        .await?;
     passkey::Entity::delete_by_id(&row.id)
         .exec(&auth.db)
         .await?;
