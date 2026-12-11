@@ -16,9 +16,12 @@ use std::sync::Arc;
 use anyhow::Result;
 use axum::extract::DefaultBodyLimit;
 use axum::http::{
-    HeaderName, HeaderValue, Method,
-    header::{ACCEPT_RANGES, AUTHORIZATION, CONTENT_LENGTH, CONTENT_RANGE, CONTENT_TYPE},
+    HeaderName, HeaderValue, Method, StatusCode,
+    header::{
+        ACCEPT_RANGES, AUTHORIZATION, CACHE_CONTROL, CONTENT_LENGTH, CONTENT_RANGE, CONTENT_TYPE,
+    },
 };
+use axum::middleware::Next;
 use axum::{
     Router,
     routing::{get, post},
@@ -158,8 +161,11 @@ pub async fn start_server(config: StartServerConfig) -> Result<()> {
 
     let static_dir =
         std::env::var("RIVEN_STATIC_DIR").unwrap_or_else(|_| "./frontend/build".to_string());
-    let serve_frontend =
-        ServeDir::new(&static_dir).fallback(ServeFile::new(format!("{static_dir}/index.html")));
+    let serve_frontend = Router::new()
+        .fallback_service(
+            ServeDir::new(&static_dir).fallback(ServeFile::new(format!("{static_dir}/index.html"))),
+        )
+        .layer(axum::middleware::from_fn(frontend_cache_control_middleware));
 
     let state = ApiState {
         schema,
@@ -347,6 +353,40 @@ fn security_header_layer(
         HeaderName::from_static(name),
         HeaderValue::from_static(value),
     )
+}
+
+/// Returns the `Cache-Control` directive for a frontend static/fallback path.
+///
+/// Fingerprinted `/_app/immutable/*` bundles are content-addressed and safe to
+/// cache aggressively; mutable entrypoints (`index.html`, web manifest, service
+/// worker, icons) use `no-cache` so browsers always revalidate with `ETag`
+/// rather than holding stale PWA metadata under RFC 7234 heuristic caching.
+fn frontend_cache_control_value(path: &str) -> &'static str {
+    if path.starts_with("/_app/immutable/") {
+        "public, max-age=31536000, immutable"
+    } else {
+        "no-cache"
+    }
+}
+
+/// Applies explicit `Cache-Control` headers to frontend static and SPA fallback
+/// responses when no handler already set one.
+async fn frontend_cache_control_middleware(
+    request: axum::extract::Request,
+    next: Next,
+) -> axum::response::Response {
+    let path = request.uri().path().to_owned();
+    let mut response = next.run(request).await;
+    let status = response.status();
+    if (status.is_success() || status == StatusCode::NOT_MODIFIED)
+        && !response.headers().contains_key(CACHE_CONTROL)
+    {
+        response.headers_mut().insert(
+            CACHE_CONTROL,
+            HeaderValue::from_static(frontend_cache_control_value(&path)),
+        );
+    }
+    response
 }
 
 /// CORS for the player routes. Origin is wildcarded because the set of clients
@@ -580,5 +620,45 @@ mod tests {
                 .get("access-control-allow-credentials")
                 .is_none()
         );
+    }
+
+    #[tokio::test]
+    async fn frontend_cache_control_marks_immutable_and_revalidates_shell_and_manifest() {
+        let tmp = std::env::temp_dir().join(format!("riven-pwa-test-{}", std::process::id()));
+        let immutable_dir = tmp.join("_app/immutable/entry");
+        std::fs::create_dir_all(&immutable_dir).unwrap();
+        std::fs::write(tmp.join("index.html"), "<html><title>Riven</title></html>").unwrap();
+        std::fs::write(tmp.join("manifest.webmanifest"), r#"{"name":"Riven"}"#).unwrap();
+        std::fs::write(tmp.join("service-worker.js"), "// sw").unwrap();
+        std::fs::write(immutable_dir.join("app.1234.js"), "export {}").unwrap();
+
+        let app = Router::new()
+            .fallback_service(ServeDir::new(&tmp).fallback(ServeFile::new(tmp.join("index.html"))))
+            .layer(axum::middleware::from_fn(frontend_cache_control_middleware));
+
+        for (uri, expected) in [
+            ("/", "no-cache"),
+            ("/library", "no-cache"),
+            ("/manifest.webmanifest", "no-cache"),
+            ("/service-worker.js", "no-cache"),
+            (
+                "/_app/immutable/entry/app.1234.js",
+                "public, max-age=31536000, immutable",
+            ),
+        ] {
+            let response = app
+                .clone()
+                .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::OK, "uri={uri}");
+            assert_eq!(
+                response.headers().get(CACHE_CONTROL).unwrap(),
+                expected,
+                "uri={uri}"
+            );
+        }
+
+        std::fs::remove_dir_all(&tmp).unwrap();
     }
 }

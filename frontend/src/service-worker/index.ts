@@ -4,11 +4,33 @@ import { self } from "$app/service-worker";
 
 const CACHE = `cache-${version}`;
 const EXTERNAL_IMAGES_CACHE = `external-images-${version}`;
+const APP_SHELL_PATH = "/";
+const BYPASS_PATHS = new Set(["/manifest.webmanifest", "/site.webmanifest"]);
+const BYPASS_PREFIXES = [
+	"/auth/",
+	"/media/",
+	"/stremio/",
+	"/graphql",
+	"/api/",
+	"/board",
+	"/artwork/",
+	"/internal/",
+];
 // Manifest paths are relative to the base path; the fetch handler matches on
 // `url.pathname`, so resolve them against the worker's scope.
 const ASSETS = [...immutable, ...assets]
 	.map(({ path }) => new URL(path, self.registration.scope).pathname)
-	.filter((pathname) => pathname !== "/site.webmanifest");
+	.filter((pathname) => !BYPASS_PATHS.has(pathname));
+
+function shouldBypassServiceWorker(url: URL): boolean {
+	if (url.origin !== self.location.origin) {
+		return false;
+	}
+	if (BYPASS_PATHS.has(url.pathname)) {
+		return true;
+	}
+	return BYPASS_PREFIXES.some((prefix) => url.pathname.startsWith(prefix));
+}
 
 const IMAGE_DOMAINS = [
 	"tmdb.org",
@@ -103,11 +125,49 @@ async function maintainCacheSize(cache: Cache): Promise<void> {
 	}
 }
 
+async function handleNavigationRequest(
+	request: Request,
+	url: URL,
+	cache: Cache,
+): Promise<Response> {
+	try {
+		const response = await fetch(request);
+
+		if (!(response instanceof Response)) {
+			throw new Error("Invalid response from fetch");
+		}
+
+		const contentType = response.headers.get("content-type") ?? "";
+		if (
+			response.status === 200 &&
+			(url.pathname === APP_SHELL_PATH || contentType.includes("text/html"))
+		) {
+			void cache.put(APP_SHELL_PATH, response.clone());
+		}
+
+		return response;
+	} catch (err) {
+		console.error(`Navigation fetch failed for ${request.url}:`, err);
+
+		const cachedShell =
+			(await cache.match(request)) ?? (await cache.match(APP_SHELL_PATH));
+		if (cachedShell) {
+			return cachedShell;
+		}
+
+		throw err;
+	}
+}
+
 async function handleGeneralRequest(
 	request: Request,
 	url: URL,
 ): Promise<Response> {
 	const cache = await caches.open(CACHE);
+
+	if (request.mode === "navigate" || url.pathname === APP_SHELL_PATH) {
+		return handleNavigationRequest(request, url, cache);
+	}
 
 	if (ASSETS.includes(url.pathname)) {
 		const cachedResponse = await cache.match(url.pathname);
@@ -124,7 +184,8 @@ async function handleGeneralRequest(
 		}
 
 		if (response.status === 200 && shouldCacheResponse(url, response)) {
-			cache.put(request, response.clone());
+			const cacheKey = ASSETS.includes(url.pathname) ? url.pathname : request;
+			void cache.put(cacheKey, response.clone());
 		}
 
 		return response;
@@ -162,7 +223,10 @@ self.addEventListener("install", (event) => {
 	async function addFilesToCache(): Promise<void> {
 		try {
 			const cache = await caches.open(CACHE);
-			await Promise.allSettled(ASSETS.map((asset) => cache.add(asset)));
+			await Promise.allSettled([
+				...ASSETS.map((asset) => cache.add(asset)),
+				cache.add(new Request(APP_SHELL_PATH, { cache: "reload" })),
+			]);
 			await caches.open(EXTERNAL_IMAGES_CACHE);
 			console.log(`Service Worker ${version} installed successfully`);
 		} catch (err) {
@@ -205,7 +269,7 @@ self.addEventListener("fetch", (event) => {
 	if (event.request.method !== "GET") return;
 
 	const reqUrl = new URL(event.request.url);
-	if (reqUrl.pathname === "/site.webmanifest") return;
+	if (shouldBypassServiceWorker(reqUrl)) return;
 
 	async function respond(): Promise<Response> {
 		const url = new URL(event.request.url);
