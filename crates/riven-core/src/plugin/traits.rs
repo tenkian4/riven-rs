@@ -249,6 +249,7 @@ pub trait Plugin: Send + Sync + 'static {
                 id,
                 title,
                 item_type,
+                ..
             } => self.on_index_success(*id, title, *item_type, ctx).await,
             RivenEvent::MediaItemScrapeRequested {
                 id,

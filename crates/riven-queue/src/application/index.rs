@@ -178,6 +178,8 @@ pub async fn start(job: &IndexJob, queue: &JobQueue) {
             id,
             title: title.clone(),
             item_type: fresh.item_type,
+            tmdb_id: fresh.tmdb_id.clone(),
+            tvdb_id: fresh.tvdb_id.clone(),
         })
         .await;
     tracing::info!(

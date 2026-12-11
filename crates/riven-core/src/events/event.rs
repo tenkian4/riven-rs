@@ -40,6 +40,10 @@ pub enum RivenEvent {
         id: i64,
         title: String,
         item_type: MediaItemType,
+        #[serde(default)]
+        tmdb_id: Option<String>,
+        #[serde(default)]
+        tvdb_id: Option<String>,
     },
     #[serde(rename = "riven.media-item.index.error")]
     MediaItemIndexError { id: i64, error: String },
