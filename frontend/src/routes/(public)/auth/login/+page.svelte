@@ -449,12 +449,12 @@
 
 <div
     class={cn(
-        "grid min-h-svh transition-all duration-400 ease-out lg:grid-cols-2",
+        "grid min-h-svh transition-all duration-400 ease-out lg:grid-cols-[1fr_2fr]",
         enteringApp && "scale-[0.985] opacity-0"
     )}>
     <!-- Desktop Left Editorial Hero -->
     <section
-        class="border-border/60 bg-card/40 relative hidden flex-col justify-between overflow-hidden border-r p-12 xl:p-16 lg:flex">
+        class="border-border/60 bg-card/40 relative hidden flex-col justify-between overflow-hidden border-r p-10 xl:p-12 lg:flex">
         {@render animatedPrismBackdrop()}
 
         <!-- Brand Pill -->
@@ -522,7 +522,8 @@
         </header>
 
         <!-- Clean Auth Form Container -->
-        <main class="flex flex-1 items-center justify-center p-6 sm:p-10">
+        <main
+            class="flex flex-1 items-center justify-center p-6 sm:p-10 lg:justify-start lg:pl-14 xl:pl-20">
             <Tabs.Root bind:value={activeTab} class="w-full max-w-sm">
                 {#if signUpAvailable}
                     <Tabs.List class="mb-6 w-full">
