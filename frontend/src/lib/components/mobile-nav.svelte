@@ -44,22 +44,29 @@
         const target = scrollContainer;
         let idleTimer: ReturnType<typeof setTimeout> | undefined;
 
+        const reveal = () => {
+            clearTimeout(idleTimer);
+            scrolling = false;
+        };
+
         const handleScroll = () => {
             if (sidebar.open || searchModalOpen) return;
             scrolling = true;
             clearTimeout(idleTimer);
-            idleTimer = setTimeout(() => {
-                scrolling = false;
-            }, 1000);
+            idleTimer = setTimeout(reveal, 250);
         };
 
         target?.addEventListener("scroll", handleScroll, { passive: true });
+        target?.addEventListener("scrollend", reveal, { passive: true });
         window.addEventListener("scroll", handleScroll, { passive: true });
+        window.addEventListener("scrollend", reveal, { passive: true });
 
         return () => {
             clearTimeout(idleTimer);
             target?.removeEventListener("scroll", handleScroll);
+            target?.removeEventListener("scrollend", reveal);
             window.removeEventListener("scroll", handleScroll);
+            window.removeEventListener("scrollend", reveal);
         };
     });
 </script>
@@ -83,7 +90,7 @@
 <div
     transition:fly={{ y: 20, duration: 400, easing: cubicOut }}
     class={cn(
-        "fixed right-0 bottom-[calc(1rem+env(safe-area-inset-bottom))] left-0 z-40 flex justify-center px-4 transition-all duration-300 ease-out md:hidden",
+        "fixed right-0 bottom-[calc(1rem+env(safe-area-inset-bottom))] left-0 z-40 flex justify-center px-4 transition-all duration-200 ease-out md:hidden",
         hidden && "pointer-events-none translate-y-24 opacity-0"
     )}>
     <!-- Unified Pill Container -->
