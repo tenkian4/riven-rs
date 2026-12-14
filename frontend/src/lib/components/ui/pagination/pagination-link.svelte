@@ -28,8 +28,7 @@
 	data-active={isActive}
 	data-size={size}
 	class={cn(
-		buttonVariants({ size, variant: isActive ? "outline" : "ghost" }),
-		"",
+		buttonVariants({ size, variant: isActive ? "default" : "ghost" }),
 		className
 	)}
 	{...restProps}

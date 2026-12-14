@@ -980,8 +980,7 @@
                                             onclick={async () => {
                                                 await tick();
                                                 formElement.requestSubmit();
-                                            }}
-                                            class="data-selected:bg-primary data-selected:text-primary-foreground hover:bg-accent border-transparent">
+                                            }}>
                                             {page.value}
                                         </Pagination.Link>
                                     </Pagination.Item>

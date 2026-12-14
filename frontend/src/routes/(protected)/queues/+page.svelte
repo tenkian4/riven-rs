@@ -517,15 +517,20 @@
                 <h2 class="text-lg font-semibold">Jobs · {displayName(selectedSummary.name)}</h2>
                 <div class="flex flex-wrap items-center gap-2">
                     {#each STATES as option (option.value)}
+                        {@const active = jobState === option.value}
                         <Button
                             size="sm"
-                            variant={jobState === option.value ? "default" : "outline"}
+                            variant={active ? "default" : "outline"}
                             onclick={() => {
                                 jobState = option.value;
                                 pageNumber = 1;
                             }}>
                             {option.label}
-                            <Badge variant="outline" class="ml-1.5 h-4 px-1 text-[0.65rem]"
+                            <Badge
+                                variant="outline"
+                                class={active
+                                    ? "border-primary-foreground/30 bg-primary-foreground/15 text-primary-foreground ml-1.5 h-4 px-1 text-[0.65rem]"
+                                    : "ml-1.5 h-4 px-1 text-[0.65rem]"}
                                 >{selectedSummary[option.key]}</Badge>
                         </Button>
                     {/each}
