@@ -74,7 +74,7 @@
         </div>
 
         {#if topRight}
-            <div class="absolute top-2 z-10 flex w-full justify-end px-2">
+            <div class="absolute top-2.5 right-2.5 z-20">
                 {@render topRight()}
             </div>
         {/if}

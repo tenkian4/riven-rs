@@ -72,7 +72,7 @@
                         class="w-28 md:w-32 lg:w-36">
                         {#snippet topRight()}
                             {#if rivenSeason?.state}
-                                <StatusBadge state={rivenSeason.state} size="default" />
+                                <StatusBadge state={rivenSeason.state} size="sm" />
                             {/if}
                         {/snippet}
                     </PortraitCard>

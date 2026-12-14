@@ -13,9 +13,9 @@
     } from "#lib/stores/library-status.svelte.js";
 
     const badgeVariantClasses: Record<string, string> = {
-        success: "bg-green-600/90 text-white border-0",
-        error: "bg-red-600/90 text-white border-0",
-        default: "bg-yellow-600/90 text-white border-0"
+        success: "bg-background/80 border-emerald-400/40 text-foreground",
+        error: "bg-background/80 border-destructive/50 text-foreground",
+        default: "bg-background/80 border-border/70 text-foreground"
     };
 
     let {
@@ -198,51 +198,59 @@
         isSelected={isSelectable && !!data.rivenId && selectStore?.has(data.rivenId)}
         onSelectToggle={() => selectStore?.toggle(data.rivenId)}>
         {#snippet topRight()}
-            {#if data.badge}
+            {#if requestEligible && resolved && resolved !== "pending" && requestMediaType}
+                {#if statusEntry === null || statusEntry.status === "loading"}
+                    <span
+                        class="bg-background/60 border-border/50 inline-flex h-5 w-18 animate-pulse rounded-full border backdrop-blur-md"
+                        aria-hidden="true"></span>
+                {:else if statusEntry.status !== "not_found"}
+                    <StatusBadge state={statusEntry.state} size="sm" />
+                {:else if data.badge}
+                    <Badge
+                        variant="outline"
+                        class={cn(
+                            "px-2.5 py-0.5 text-[11px] font-medium shadow-sm backdrop-blur-md",
+                            badgeVariantClasses[data.badge.variant] || badgeVariantClasses.default
+                        )}>{data.badge.text}</Badge>
+                {/if}
+            {:else if data.badge}
                 <Badge
+                    variant="outline"
                     class={cn(
-                        "border-white/10 px-2 py-0.5 text-[10px] shadow-sm backdrop-blur-md",
+                        "px-2.5 py-0.5 text-[11px] font-medium shadow-sm backdrop-blur-md",
                         badgeVariantClasses[data.badge.variant] || badgeVariantClasses.default
                     )}>{data.badge.text}</Badge>
             {/if}
         {/snippet}
         {#snippet footer()}
-            {#if requestEligible && resolved && resolved !== "pending" && requestMediaType}
-                {#if statusEntry === null || statusEntry.status === "loading"}
-                    <span
-                        class="inline-flex h-6 w-20 animate-pulse rounded-full bg-white/10 backdrop-blur-md"
-                        aria-hidden="true"></span>
-                {:else if statusEntry.status === "not_found"}
-                    <div data-card-footer-action>
-                        <ItemRequest
-                            size="sm"
-                            variant="secondary"
-                            class="border-primary/50 text-primary hover:bg-primary/10 hover:text-primary hover:border-primary h-6 rounded-full border bg-black/40 px-3 text-[10px] font-semibold shadow-sm backdrop-blur-md"
-                            title={data.title}
-                            ids={[]}
-                            mediaType={requestMediaType}
-                            externalId={resolved.id}
-                            onSuccess={(itemId) => {
-                                // Captured by value: by the time this async
-                                // callback runs, the reactive `resolved`
-                                // binding could have moved on to a different
-                                // value, which is why TS won't narrow it
-                                // in-place here the way it does above.
-                                const requestedId = resolved;
-                                if (itemId != null && requestedId && requestedId !== "pending") {
-                                    markLibraryStatusRequested(
-                                        requestedId.indexer,
-                                        requestedId.id,
-                                        itemId
-                                    );
-                                }
-                            }}>
-                            Request
-                        </ItemRequest>
-                    </div>
-                {:else}
-                    <StatusBadge state={statusEntry.state} size="sm" class="border-white/10 border" />
-                {/if}
+            {#if requestEligible && resolved && resolved !== "pending" && requestMediaType && statusEntry?.status === "not_found"}
+                <div data-card-footer-action>
+                    <ItemRequest
+                        size="sm"
+                        variant="secondary"
+                        class="border-primary/50 text-primary hover:bg-primary/10 hover:text-primary hover:border-primary h-6 rounded-full border bg-black/40 px-3 text-[10px] font-semibold shadow-sm backdrop-blur-md"
+                        title={data.title}
+                        ids={[]}
+                        mediaType={requestMediaType}
+                        externalId={resolved.id}
+                        onSuccess={(itemId) => {
+                            // Captured by value: by the time this async
+                            // callback runs, the reactive `resolved`
+                            // binding could have moved on to a different
+                            // value, which is why TS won't narrow it
+                            // in-place here the way it does above.
+                            const requestedId = resolved;
+                            if (itemId != null && requestedId && requestedId !== "pending") {
+                                markLibraryStatusRequested(
+                                    requestedId.indexer,
+                                    requestedId.id,
+                                    itemId
+                                );
+                            }
+                        }}>
+                        Request
+                    </ItemRequest>
+                </div>
             {/if}
         {/snippet}
     </PortraitCard>
