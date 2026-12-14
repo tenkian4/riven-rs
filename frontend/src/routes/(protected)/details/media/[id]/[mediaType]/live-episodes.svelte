@@ -297,7 +297,7 @@
         class="h-full transition-transform duration-300 group-hover:scale-[1.01] group-hover:shadow-lg">
         {#snippet topRight()}
             {#if rivenEpisode?.state}
-                <StatusBadge state={rivenEpisode.state} />
+                <StatusBadge state={rivenEpisode.state} expandOnHover />
             {/if}
         {/snippet}
         {#snippet meta()}

@@ -88,8 +88,7 @@
 
     <!-- Top Right Slot -->
     {#if topRight}
-        <div
-            class="absolute top-2.5 right-2.5 z-20 transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5">
+        <div class="absolute top-2.5 right-2.5 z-20">
             {@render topRight()}
         </div>
     {/if}

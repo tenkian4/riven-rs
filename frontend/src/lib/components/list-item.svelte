@@ -201,10 +201,10 @@
             {#if requestEligible && resolved && resolved !== "pending" && requestMediaType}
                 {#if statusEntry === null || statusEntry.status === "loading"}
                     <span
-                        class="bg-background/60 border-border/50 inline-flex h-5 w-18 animate-pulse rounded-full border backdrop-blur-md"
+                        class="bg-background/60 border-border/50 inline-flex size-4 animate-pulse rounded-full border backdrop-blur-md"
                         aria-hidden="true"></span>
                 {:else if statusEntry.status !== "not_found"}
-                    <StatusBadge state={statusEntry.state} size="sm" />
+                    <StatusBadge state={statusEntry.state} expandOnHover />
                 {:else if data.badge}
                     <Badge
                         variant="outline"
