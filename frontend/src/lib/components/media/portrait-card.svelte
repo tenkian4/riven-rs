@@ -36,7 +36,7 @@
 
 <div
     class={cn(
-        "group bg-card ring-border hover:ring-primary/30 relative aspect-2/3 w-full overflow-hidden rounded-xl shadow-sm ring-1 transition-all duration-500 hover:shadow-2xl hover:shadow-black/50",
+        "group bg-card relative aspect-2/3 w-full overflow-hidden rounded-xl shadow-lg shadow-black/50 transition-all duration-500 hover:shadow-2xl hover:shadow-black/60",
         isActive && "ring-primary ring-offset-background ring-2 ring-offset-2",
         isSelected && "ring-primary ring-2",
         className
@@ -113,4 +113,15 @@
             {/if}
         </div>
     {/if}
+
+    <!-- Subtle inset glass rim inside rounded edges so outer borders never clip -->
+    <div
+        aria-hidden="true"
+        class={cn(
+            "pointer-events-none absolute inset-0 z-30 rounded-xl ring-1 ring-inset transition-colors duration-300",
+            isActive || isSelected
+                ? "ring-primary/60"
+                : "ring-foreground/10 group-hover:ring-primary/45"
+        )}>
+    </div>
 </div>

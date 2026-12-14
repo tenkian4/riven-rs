@@ -13,7 +13,7 @@
             slidesToScroll: "auto"
         }}
         class="mt-0">
-        <Carousel.Content class="-ml-3">
+        <Carousel.Content class="-ml-3" viewportClass="py-3 -my-3 px-2 -mx-2">
             {#each data as item, i (item.id)}
                 <Carousel.Item
                     class="animate-in fade-in slide-in-from-bottom-8 fill-mode-backwards max-w-max pl-3 duration-700"

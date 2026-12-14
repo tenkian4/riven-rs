@@ -784,7 +784,7 @@
         in:fly|global={{ y: 20, duration: 400, delay, easing: cubicOut }}>
         {@render sectionHeading(title)}
         <Carousel.Root opts={{ dragFree: true, slidesToScroll: "auto" }}>
-            <Carousel.Content class="-ml-3">
+            <Carousel.Content class="-ml-3" viewportClass="py-3 -my-3 px-2 -mx-2">
                 {#each items as item (`${item.mediaType}-${item.id}`)}
                     <Carousel.Item class="basis-auto pl-3">
                         <ListItem
@@ -1437,7 +1437,7 @@
                         in:fly|global={{ y: 20, duration: 400, delay: 550, easing: cubicOut }}>
                         {@render sectionHeading("Cast")}
                         <Carousel.Root opts={{ dragFree: true, slidesToScroll: "auto" }}>
-                            <Carousel.Content class="-ml-3">
+                            <Carousel.Content class="-ml-3" viewportClass="py-3 -my-3 px-2 -mx-2">
                                 {#each data.mediaDetails.details.cast as member, i (i)}
                                     <Carousel.Item class="basis-auto pl-3">
                                         <a

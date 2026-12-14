@@ -48,7 +48,7 @@
 
 <div
     class={cn(
-        "group bg-card ring-border hover:ring-primary/30 relative flex h-full w-full transform-gpu flex-col overflow-hidden rounded-xl shadow-sm ring-1 transition-all duration-500 ease-in-out hover:scale-[1.01] hover:shadow-2xl hover:shadow-black/50",
+        "group bg-card relative flex h-full w-full transform-gpu flex-col overflow-hidden rounded-xl shadow-lg shadow-black/50 transition-all duration-500 ease-in-out hover:scale-[1.01] hover:shadow-2xl hover:shadow-black/60",
         className
     )}>
     <div class="relative aspect-video w-full grow overflow-hidden">
@@ -143,5 +143,11 @@
                 {/if}
             </div>
         </div>
+    </div>
+
+    <!-- Subtle inset glass rim inside rounded edges so outer borders never clip -->
+    <div
+        aria-hidden="true"
+        class="ring-foreground/10 group-hover:ring-primary/45 pointer-events-none absolute inset-0 z-30 rounded-xl ring-1 ring-inset transition-colors duration-300">
     </div>
 </div>

@@ -48,7 +48,7 @@
 </script>
 
 <Carousel.Root opts={{ dragFree: true, slidesToScroll: "auto" }}>
-    <Carousel.Content class="-ml-2 py-2 pl-2">
+    <Carousel.Content class="-ml-2 pl-2" viewportClass="py-2 -my-2 px-2 -mx-2">
         {#each seasons as season (season.id)}
             {const rivenSeason = $derived(stateBySeasonNumber.get(season.number ?? 0))}
             {const episodeCount = $derived(episodeCountBySeasonNumber?.get(season.number ?? 0))}

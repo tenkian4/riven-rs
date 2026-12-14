@@ -7,16 +7,19 @@
 	let {
 		ref = $bindable(null),
 		class: className,
+		viewportClass = "",
 		children,
 		...restProps
-	}: WithElementRef<HTMLAttributes<HTMLDivElement>> = $props();
+	}: WithElementRef<HTMLAttributes<HTMLDivElement>> & {
+		viewportClass?: string;
+	} = $props();
 
 	const emblaCtx = getEmblaContext("<Carousel.Content/>");
 </script>
 
 <div
 	data-slot="carousel-content"
-	class="overflow-hidden"
+	class={cn("overflow-hidden", viewportClass)}
 	use:emblaCarouselSvelte={{
 		options: {
 			container: "[data-embla-container]",
