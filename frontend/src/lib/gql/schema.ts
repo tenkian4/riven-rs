@@ -807,6 +807,11 @@ export type MediaItemListRow = {
   createdAt: Scalars['DateTime']['output'];
   episodeNumber?: Maybe<Scalars['Int']['output']>;
   failedAttempts: Scalars['Int']['output'];
+  /**
+   * Total downloaded media bytes belonging to this item (for shows/seasons,
+   * summed across descendant episodes); `None` when nothing is downloaded.
+   */
+  fileSizeBytes?: Maybe<Scalars['Int']['output']>;
   fullTitle?: Maybe<Scalars['String']['output']>;
   genres?: Maybe<Scalars['JSON']['output']>;
   id: Scalars['Int']['output'];
@@ -1521,7 +1526,8 @@ export type QueryRoot = {
   itemIds: Array<Scalars['Int']['output']>;
   /**
    * `sort` is one of `date_desc` (default), `date_asc`, `title_asc`,
-   * `title_desc` or `downloaded_desc` — the last orders by each item's
+   * `title_desc`, `released_desc`, `released_asc`, `size_desc`,
+   * `size_asc`, or `downloaded_desc` — the last orders by each item's
    * newest download and leaves out items with nothing downloaded.
    */
   items: ItemsPage;

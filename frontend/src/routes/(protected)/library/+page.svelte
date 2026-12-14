@@ -7,6 +7,8 @@
     import ListItem from "#lib/components/list-item.svelte";
     import PortraitCardSkeleton from "#lib/components/media/portrait-card-skeleton.svelte";
     import ArrowUpDown from "@lucide/svelte/icons/arrow-up-down";
+    import ArrowUp from "@lucide/svelte/icons/arrow-up";
+    import ArrowDown from "@lucide/svelte/icons/arrow-down";
     import Search from "@lucide/svelte/icons/search";
     import { Button } from "#lib/components/ui/button/index.js";
     import { Badge } from "#lib/components/ui/badge/index.js";
@@ -47,10 +49,13 @@
     } from "./items";
     import { getGridColumns, getLimitOptions } from "#lib/utils/library-pagination.js";
     import {
+        formatLibraryAddedDate,
         formatLibraryReleaseDate,
         formatLibraryRowSubtitle,
-        formatLibraryTypeLabel
+        formatLibraryTypeLabel,
+        toggleLibraryColumnSort
     } from "#lib/utils/library-list.js";
+    import { formatBytes } from "#lib/helpers.js";
 
     let { data }: PageProps = $props();
     let liveItems = $state.raw<LibraryItem[]>([]);
@@ -63,6 +68,10 @@
     const sortOptions = [
         { value: "date_desc", label: "Newest Added" },
         { value: "date_asc", label: "Oldest Added" },
+        { value: "released_desc", label: "Newest Released" },
+        { value: "released_asc", label: "Oldest Released" },
+        { value: "size_desc", label: "Largest Size" },
+        { value: "size_asc", label: "Smallest Size" },
         { value: "title_asc", label: "Title (A–Z)" },
         { value: "title_desc", label: "Title (Z–A)" }
     ] as const;
@@ -130,6 +139,12 @@
             mediaType: item.mediaType
         });
         return params.length ? `${base}?${params.join("&")}` : base;
+    }
+
+    async function setSortAndSearch(nextSort: string) {
+        formData.sort = nextSort;
+        await tick();
+        search();
     }
 
     function openBlacklist(itemId: number, title: string) {
@@ -550,6 +565,37 @@
             </form>
         </header>
 
+        {#snippet sortHeader(
+            label: string,
+            ascKey: string,
+            descKey: string,
+            defaultOrder: "asc" | "desc" = "desc",
+            alignRight = false
+        )}
+            {@const isAsc = formData.sort === ascKey}
+            {@const isDesc = formData.sort === descKey}
+            <button
+                type="button"
+                onclick={() =>
+                    void setSortAndSearch(
+                        toggleLibraryColumnSort(formData.sort, ascKey, descKey, defaultOrder)
+                    )}
+                class={cn(
+                    "hover:text-foreground inline-flex items-center gap-1 transition-colors",
+                    alignRight && "ml-auto",
+                    (isAsc || isDesc) && "text-primary font-semibold"
+                )}>
+                <span>{label}</span>
+                {#if isAsc}
+                    <ArrowUp class="size-3.5 shrink-0" />
+                {:else if isDesc}
+                    <ArrowDown class="size-3.5 shrink-0" />
+                {:else}
+                    <ArrowUpDown class="size-3 shrink-0 opacity-50" />
+                {/if}
+            </button>
+        {/snippet}
+
         {#snippet itemActionsMenu(item: LibraryItem)}
             {@const href = itemHref(item)}
             {@const showScrape =
@@ -674,9 +720,30 @@
                                             onCheckedChange={togglePage} />
                                     </Table.Head>
                                 {/if}
-                                <Table.Head>Title</Table.Head>
+                                <Table.Head>
+                                    {@render sortHeader("Title", "title_asc", "title_desc", "asc")}
+                                </Table.Head>
                                 <Table.Head class="whitespace-nowrap">Type</Table.Head>
-                                <Table.Head class="whitespace-nowrap">Released</Table.Head>
+                                <Table.Head class="whitespace-nowrap">
+                                    {@render sortHeader(
+                                        "Released",
+                                        "released_asc",
+                                        "released_desc",
+                                        "desc"
+                                    )}
+                                </Table.Head>
+                                <Table.Head class="whitespace-nowrap">
+                                    {@render sortHeader("Added", "date_asc", "date_desc", "desc")}
+                                </Table.Head>
+                                <Table.Head class="text-right whitespace-nowrap">
+                                    {@render sortHeader(
+                                        "Size",
+                                        "size_asc",
+                                        "size_desc",
+                                        "desc",
+                                        true
+                                    )}
+                                </Table.Head>
                                 <Table.Head>Status</Table.Head>
                                 <Table.Head class="hidden lg:table-cell">Added by</Table.Head>
                                 <Table.Head class="px-2 text-right md:px-4">Actions</Table.Head>
@@ -756,6 +823,17 @@
                                         class="text-muted-foreground font-mono text-xs whitespace-nowrap">
                                         {formatLibraryReleaseDate(item.airedAt, item.year)}
                                     </Table.Cell>
+                                    <Table.Cell
+                                        class="text-muted-foreground font-mono text-xs whitespace-nowrap"
+                                        title={item.createdAt}>
+                                        {formatLibraryAddedDate(item.createdAt)}
+                                    </Table.Cell>
+                                    <Table.Cell
+                                        class="text-muted-foreground text-right font-mono text-xs whitespace-nowrap">
+                                        {item.fileSizeBytes != null
+                                            ? formatBytes(item.fileSizeBytes)
+                                            : "—"}
+                                    </Table.Cell>
                                     <Table.Cell>
                                         <StatusBadge state={item.state} />
                                     </Table.Cell>
@@ -829,6 +907,16 @@
                                     </div>
                                     <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
                                         <StatusBadge state={item.state} />
+                                        {#if item.fileSizeBytes != null}
+                                            <span class="text-muted-foreground font-mono text-xs">
+                                                {formatBytes(item.fileSizeBytes)}
+                                            </span>
+                                        {/if}
+                                        <span
+                                            class="text-muted-foreground font-mono text-xs"
+                                            title={item.createdAt}>
+                                            Added {formatLibraryAddedDate(item.createdAt)}
+                                        </span>
                                         {#if item.addedBy}
                                             <span class="text-muted-foreground text-xs">
                                                 by {item.addedBy}

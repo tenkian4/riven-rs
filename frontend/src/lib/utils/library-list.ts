@@ -61,3 +61,28 @@ export function formatLibraryReleaseDate(
 	if (year && year !== "N/A") return String(year);
 	return "—";
 }
+
+/** Formatted date-added (`YYYY-MM-DD`) cell value for the library list view. */
+export function formatLibraryAddedDate(
+	createdAt: string | null | undefined,
+): string {
+	if (!createdAt?.trim()) return "—";
+	const parsed = new Date(createdAt.trim());
+	if (Number.isNaN(parsed.getTime())) return "—";
+	const year = parsed.getFullYear();
+	const month = String(parsed.getMonth() + 1).padStart(2, "0");
+	const day = String(parsed.getDate()).padStart(2, "0");
+	return `${year}-${month}-${day}`;
+}
+
+/** Toggle a sortable column between its ascending and descending sort keys. */
+export function toggleLibraryColumnSort(
+	currentSort: string,
+	ascKey: string,
+	descKey: string,
+	defaultOrder: "asc" | "desc" = "desc",
+): string {
+	if (currentSort === descKey) return ascKey;
+	if (currentSort === ascKey) return descKey;
+	return defaultOrder === "asc" ? ascKey : descKey;
+}

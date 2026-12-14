@@ -45,6 +45,9 @@ pub struct MediaItemListRow {
     /// As stored; read it through the `showPosterPath` GraphQL field.
     #[graphql(skip)]
     pub show_poster_path: Option<String>,
+    /// Total downloaded media bytes belonging to this item (for shows/seasons,
+    /// summed across descendant episodes); `None` when nothing is downloaded.
+    pub file_size_bytes: Option<i64>,
 }
 
 #[async_graphql::ComplexObject]

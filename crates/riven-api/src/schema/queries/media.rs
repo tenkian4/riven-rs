@@ -157,7 +157,8 @@ impl MediaQuery {
     }
 
     /// `sort` is one of `date_desc` (default), `date_asc`, `title_asc`,
-    /// `title_desc` or `downloaded_desc` — the last orders by each item's
+    /// `title_desc`, `released_desc`, `released_asc`, `size_desc`,
+    /// `size_asc`, or `downloaded_desc` — the last orders by each item's
     /// newest download and leaves out items with nothing downloaded.
     async fn items(
         &self,

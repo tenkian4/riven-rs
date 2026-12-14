@@ -633,6 +633,53 @@ fn downloads_join(downloaded_only: bool) -> String {
     }
 }
 
+/// Rollup of downloaded media bytes per item: a file counts for its own item
+/// (movie or episode), its parent (season), and its grandparent (show), so
+/// sorting by `size_desc` / `size_asc` ranks movies and full shows on the same
+/// total-bytes-on-disk footing. Uses `UNION ALL` instead of `LATERAL VALUES` so
+/// Postgres estimates rows accurately and picks a hash join.
+const ITEM_SIZES_CTE: &str = "WITH item_sizes AS ( \
+     SELECT item_id, NULLIF(SUM(file_size), 0)::bigint AS total_bytes \
+     FROM ( \
+         SELECT fe.media_item_id AS item_id, fe.file_size \
+         FROM filesystem_entries fe \
+         WHERE fe.entry_type = 'media' \
+         UNION ALL \
+         SELECT fe_item.parent_id AS item_id, fe.file_size \
+         FROM filesystem_entries fe \
+         JOIN media_items fe_item ON fe_item.id = fe.media_item_id \
+         WHERE fe.entry_type = 'media' AND fe_item.parent_id IS NOT NULL \
+         UNION ALL \
+         SELECT fe_parent.parent_id AS item_id, fe.file_size \
+         FROM filesystem_entries fe \
+         JOIN media_items fe_item ON fe_item.id = fe.media_item_id \
+         JOIN media_items fe_parent ON fe_parent.id = fe_item.parent_id \
+         WHERE fe.entry_type = 'media' AND fe_parent.parent_id IS NOT NULL \
+     ) agg \
+     GROUP BY item_id \
+ ) ";
+
+fn item_sort_order(sort: Option<&str>) -> &'static str {
+    match sort {
+        Some("date_asc") => "ORDER BY media_items.created_at ASC NULLS LAST, media_items.id ASC",
+        Some("title_asc") => {
+            "ORDER BY LOWER(media_items.title) ASC, media_items.title ASC, media_items.id ASC"
+        }
+        Some("title_desc") => {
+            "ORDER BY LOWER(media_items.title) DESC, media_items.title DESC, media_items.id DESC"
+        }
+        Some("released_asc") => "ORDER BY media_items.aired_at ASC NULLS LAST, media_items.id ASC",
+        Some("released_desc") => {
+            "ORDER BY media_items.aired_at DESC NULLS LAST, media_items.id DESC"
+        }
+        Some("size_asc") => "ORDER BY item_sizes.total_bytes ASC NULLS LAST, media_items.id ASC",
+        Some("size_desc") => "ORDER BY item_sizes.total_bytes DESC NULLS LAST, media_items.id DESC",
+        // Tie-broken on id so paging is stable when one batch lands together.
+        Some(SORT_DOWNLOADED_DESC) => "ORDER BY downloads.downloaded_at DESC, media_items.id DESC",
+        _ => "ORDER BY media_items.created_at DESC NULLS LAST, media_items.id DESC",
+    }
+}
+
 pub async fn list_items_paginated(
     page: i64,
     limit: i64,
@@ -650,19 +697,13 @@ pub async fn list_items_paginated(
     let (filters, values) = item_filters(types.as_deref(), search.as_deref(), states.as_deref());
 
     let downloads = downloads_join(sort.as_deref() == Some(SORT_DOWNLOADED_DESC));
-    let order = match sort.as_deref() {
-        Some("date_asc") => "ORDER BY media_items.created_at ASC NULLS LAST",
-        Some("title_asc") => "ORDER BY media_items.title ASC",
-        Some("title_desc") => "ORDER BY media_items.title DESC",
-        // Tie-broken on id so paging is stable when one batch lands together.
-        Some(SORT_DOWNLOADED_DESC) => "ORDER BY downloads.downloaded_at DESC, media_items.id DESC",
-        _ => "ORDER BY media_items.created_at DESC NULLS LAST",
-    };
+    let order = item_sort_order(sort.as_deref());
     // `limit`/`offset` are clamped integers (not user text); inlining them is safe.
     // Enum columns on `media_items.*` are re-aliased as ::text so the nested
     // MediaItem projection decodes under FromQueryResult.
     let sql = format!(
-        "SELECT media_items.*, \
+        "{ITEM_SIZES_CTE}\
+         SELECT media_items.*, \
                 media_items.content_rating::text AS content_rating, \
                 media_items.state::text          AS state, \
                 media_items.item_type::text      AS item_type, \
@@ -671,8 +712,10 @@ pub async fn list_items_paginated(
                 resolved_show.title AS show_title, \
                 resolved_show.tmdb_id AS show_tmdb_id, \
                 resolved_show.tvdb_id AS show_tvdb_id, \
-                resolved_show.poster_path AS show_poster_path \
+                resolved_show.poster_path AS show_poster_path, \
+                item_sizes.total_bytes AS file_size_bytes \
          FROM media_items \
+         LEFT JOIN item_sizes ON item_sizes.item_id = media_items.id \
          LEFT JOIN media_items parent_season \
            ON media_items.item_type = 'episode' \
           AND parent_season.id = media_items.parent_id \
@@ -748,5 +791,32 @@ pub async fn count_items_filtered(
     match row {
         Some(row) => Ok(row.try_get::<i64>("", "count")?),
         None => Ok(0),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::item_sort_order;
+
+    #[test]
+    fn item_sort_order_maps_all_library_sorts() {
+        assert!(
+            item_sort_order(Some("size_desc")).contains("item_sizes.total_bytes DESC NULLS LAST")
+        );
+        assert!(
+            item_sort_order(Some("size_asc")).contains("item_sizes.total_bytes ASC NULLS LAST")
+        );
+        assert!(
+            item_sort_order(Some("released_desc")).contains("media_items.aired_at DESC NULLS LAST")
+        );
+        assert!(
+            item_sort_order(Some("released_asc")).contains("media_items.aired_at ASC NULLS LAST")
+        );
+        assert!(
+            item_sort_order(Some("date_asc")).contains("media_items.created_at ASC NULLS LAST")
+        );
+        assert!(item_sort_order(Some("title_asc")).contains("LOWER(media_items.title) ASC"));
+        assert!(item_sort_order(Some("title_desc")).contains("LOWER(media_items.title) DESC"));
+        assert!(item_sort_order(None).contains("media_items.created_at DESC NULLS LAST"));
     }
 }

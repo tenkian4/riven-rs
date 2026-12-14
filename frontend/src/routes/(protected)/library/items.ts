@@ -15,6 +15,8 @@ export interface GqlMediaItem {
 	parentId?: number | null;
 	posterPath?: string | null;
 	airedAt?: string | null;
+	createdAt: string;
+	fileSizeBytes?: number | null;
 	addedBy?: string | null;
 	network?: string | null;
 	seasonNumber?: number | null;
@@ -54,6 +56,8 @@ export const ITEMS_QUERY = `
                 parentId
                 posterPath
                 airedAt
+                createdAt
+                fileSizeBytes
                 addedBy
                 network
                 seasonNumber
@@ -79,7 +83,16 @@ export const ITEM_IDS_QUERY = `
     }
 `;
 
-const SORTS = ["title_asc", "title_desc", "date_asc", "date_desc"];
+const SORTS = [
+	"title_asc",
+	"title_desc",
+	"date_asc",
+	"date_desc",
+	"released_asc",
+	"released_desc",
+	"size_asc",
+	"size_desc",
+];
 
 export type LibrarySearch = {
 	page: number;
@@ -165,6 +178,8 @@ export function transformItems(items: GqlMediaItem[]) {
 			rawType,
 			year: getYearFromISO(item.airedAt) ?? "N/A",
 			airedAt: item.airedAt ?? null,
+			createdAt: item.createdAt,
+			fileSizeBytes: item.fileSizeBytes ?? null,
 			addedBy: item.addedBy ?? null,
 			network: item.network ?? null,
 			seasonNumber: item.seasonNumber ?? null,
