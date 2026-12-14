@@ -437,6 +437,24 @@ export type ExternalId = {
   source: Scalars['String']['output'];
 };
 
+/** Live health probe result for a single `filesystem_entries` media row. */
+export type FileHealthResult = {
+  detail: Scalars['String']['output'];
+  entryId: Scalars['Int']['output'];
+  filename: Scalars['String']['output'];
+  httpStatus?: Maybe<Scalars['Int']['output']>;
+  itemLabel?: Maybe<Scalars['String']['output']>;
+  kind: ItemHealthKind;
+  mediaItemId: Scalars['Int']['output'];
+  missingPct?: Maybe<Scalars['Float']['output']>;
+  missingSegments?: Maybe<Scalars['Int']['output']>;
+  provider?: Maybe<Scalars['String']['output']>;
+  sampledSegments?: Maybe<Scalars['Int']['output']>;
+  status: ItemHealthStatus;
+  streamRefreshed: Scalars['Boolean']['output'];
+  totalSegments?: Maybe<Scalars['Int']['output']>;
+};
+
 export type FileSystemEntry = {
   createdAt: Scalars['DateTime']['output'];
   downloadUrl?: Maybe<Scalars['String']['output']>;
@@ -520,6 +538,38 @@ export type InstanceStatus = {
   readyToComplete: Scalars['Boolean']['output'];
   setupCompleted: Scalars['Boolean']['output'];
 };
+
+export type ItemHealthKind =
+  | 'DEBRID'
+  | 'UNKNOWN'
+  | 'USENET';
+
+/**
+ * Live health check summary across all media files for a movie, episode,
+ * season, or show.
+ */
+export type ItemHealthReport = {
+  checkedFiles: Scalars['Int']['output'];
+  files: Array<FileHealthResult>;
+  healthyCount: Scalars['Int']['output'];
+  mediaItemId: Scalars['Int']['output'];
+  overallStatus: ItemHealthStatus;
+  refreshedCount: Scalars['Int']['output'];
+  totalFiles: Scalars['Int']['output'];
+  truncated: Scalars['Boolean']['output'];
+  unhealthyCount: Scalars['Int']['output'];
+  unknownCount: Scalars['Int']['output'];
+};
+
+export type ItemHealthStatus =
+  /** Confirmed playable: NNTP segments/header passed or debrid URL responded cleanly. */
+  | 'HEALTHY'
+  /** Cached debrid link expired or was absent, was freshly generated, and verified playable. */
+  | 'REFRESHED'
+  /** Confirmed broken: missing NNTP data, non-media header, uningested NZB, or dead debrid link. */
+  | 'UNHEALTHY'
+  /** Could not verify right now (provider unreachable, rate-limited, or missing source URL). */
+  | 'UNKNOWN';
 
 export type ItemRequest = {
   completedAt?: Maybe<Scalars['DateTime']['output']>;
@@ -974,6 +1024,13 @@ export type MutationRoot = {
    * wrong language, etc.
    */
   blacklistFilesystemEntry: Scalars['Boolean']['output'];
+  /**
+   * Force-check the live health of all media files attached to an item (or
+   * its child episodes for a season/show): runs NNTP availability + video
+   * header probes for Usenet files, and HTTP range + StremThru refresh checks
+   * for Debrid files.
+   */
+  checkItemHealth: ItemHealthReport;
   /** Mark the instance-wide first-run setup flow as completed. */
   completeInitialSetup: Scalars['Boolean']['output'];
   /** Delete a custom ranking profile by ID. Built-in profiles cannot be deleted. */
@@ -1160,6 +1217,11 @@ export type MutationRoot = {
 
 export type MutationRootBlacklistFilesystemEntryArgs = {
   id: Scalars['Int']['input'];
+};
+
+
+export type MutationRootCheckItemHealthArgs = {
+  mediaItemId: Scalars['Int']['input'];
 };
 
 

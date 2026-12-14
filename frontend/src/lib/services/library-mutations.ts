@@ -45,3 +45,15 @@ export async function setItemsPaused(
 ): Promise<number> {
 	return paused ? pauseItems(ids) : unpauseItems(ids);
 }
+
+/**
+ * Permanently blacklist the release backing a single `filesystem_entries` row,
+ * delete the tracked entry, and clear retry backoff so a replacement is searched.
+ */
+export async function blacklistFilesystemEntry(id: number): Promise<boolean> {
+	const result = await gqlClient<{ blacklistFilesystemEntry: boolean }>(
+		`mutation BlacklistFilesystemEntry($id: Int!) { blacklistFilesystemEntry(id: $id) }`,
+		{ id },
+	);
+	return result.blacklistFilesystemEntry;
+}

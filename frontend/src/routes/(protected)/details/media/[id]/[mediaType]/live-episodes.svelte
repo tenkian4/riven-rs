@@ -28,6 +28,7 @@
     import PanelRight from "@lucide/svelte/icons/panel-right";
     import Ellipsis from "@lucide/svelte/icons/ellipsis";
     import Stethoscope from "@lucide/svelte/icons/stethoscope";
+    import HeartPulse from "@lucide/svelte/icons/heart-pulse";
     import Ban from "@lucide/svelte/icons/ban";
     import Download from "@lucide/svelte/icons/download";
     import Trash2 from "@lucide/svelte/icons/trash-2";
@@ -40,6 +41,8 @@
     import ListChecks from "@lucide/svelte/icons/list-checks";
     import BlacklistLink from "#lib/components/media/riven/blacklist-link.svelte";
     import Diagnosis from "#lib/components/media/riven/diagnosis.svelte";
+    import HealthCheck from "#lib/components/media/riven/health-check.svelte";
+    import { itemMayHaveFiles } from "#lib/utils/item-health.js";
     import * as Table from "#lib/components/ui/table/index.js";
     import ChevronLeft from "@lucide/svelte/icons/chevron-left";
     import ChevronRight from "@lucide/svelte/icons/chevron-right";
@@ -109,6 +112,11 @@
         title: string;
     } | null>(null);
     let diagnosisOpen = $state(false);
+    let healthCheckTarget = $state<{
+        itemId: number;
+        title: string;
+    } | null>(null);
+    let healthCheckOpen = $state(false);
 
     function handleRowClick(e: MouseEvent, episode: EpisodeSummary[][number]) {
         const target = e.target as HTMLElement | null;
@@ -401,7 +409,16 @@
             itemState={rivenEpisode?.state}
             title={episodeLabel}
             label="Diagnosis"
-            class="h-8 px-3 text-xs" />
+            class="h-8 px-3 text-xs"
+            onChanged={onItemActionSuccess} />
+        <HealthCheck
+            itemId={rivenEpisode?.id}
+            itemState={rivenEpisode?.state}
+            fileCount={rivenEpisode?.filesystemEntries?.length}
+            title={episodeLabel}
+            label="Check Health"
+            class="h-8 px-3 text-xs"
+            onChanged={onItemActionSuccess} />
         <BlacklistLink
             itemId={rivenEpisode?.id}
             title={episodeLabel}
@@ -717,6 +734,10 @@
         rivenEpisode?.id != null &&
         canRetry &&
         rivenEpisode.state?.toLowerCase() !== "completed"}
+    {@const showHealthCheck =
+        rivenEpisode?.id != null &&
+        canScrape &&
+        itemMayHaveFiles(rivenEpisode.state)}
     {@const showBlacklist = rivenEpisode?.id != null && canDelete}
     <DropdownMenu.Root>
         <DropdownMenu.Trigger>
@@ -758,6 +779,19 @@
                     }}>
                     <Stethoscope class="mr-2 h-4 w-4" />
                     Diagnosis
+                </DropdownMenu.Item>
+            {/if}
+            {#if showHealthCheck && rivenEpisode?.id != null}
+                <DropdownMenu.Item
+                    onclick={() => {
+                        healthCheckTarget = {
+                            itemId: rivenEpisode.id,
+                            title: episodeLabel
+                        };
+                        healthCheckOpen = true;
+                    }}>
+                    <HeartPulse class="mr-2 h-4 w-4" />
+                    Check Health
                 </DropdownMenu.Item>
             {/if}
             {#if showBlacklist && rivenEpisode?.id != null}
@@ -1088,7 +1122,18 @@
         bind:open={diagnosisOpen}
         itemId={diagnosisTarget.itemId}
         itemState={diagnosisTarget.itemState}
-        title={diagnosisTarget.title} />
+        title={diagnosisTarget.title}
+        onChanged={onItemActionSuccess} />
+{/if}
+
+{#if healthCheckTarget}
+    <HealthCheck
+        hideTrigger
+        alwaysShow
+        bind:open={healthCheckOpen}
+        itemId={healthCheckTarget.itemId}
+        title={healthCheckTarget.title}
+        onChanged={onItemActionSuccess} />
 {/if}
 
 <SelectionBar

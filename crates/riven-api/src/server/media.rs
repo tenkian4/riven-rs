@@ -18,6 +18,9 @@ use riven_usenet::UsenetStreamer;
 use riven_vfs::prefetch::{FileKey, Prefetcher};
 use riven_vfs::source::{ByteSource, UsenetSource};
 
+use crate::item_health::is_expired_stream_status;
+use crate::usenet_health::usenet_target;
+
 use super::ApiState;
 use super::auth::{authorize_request, check_stremio_token, has_valid_api_key};
 
@@ -53,16 +56,6 @@ fn copy_response_headers(from: &reqwest::header::HeaderMap, to: &mut HeaderMap) 
             to.insert(name.clone(), cloned);
         }
     }
-}
-
-fn is_expired_stream_status(status: reqwest::StatusCode) -> bool {
-    matches!(
-        status,
-        reqwest::StatusCode::UNAUTHORIZED
-            | reqwest::StatusCode::FORBIDDEN
-            | reqwest::StatusCode::NOT_FOUND
-            | reqwest::StatusCode::GONE
-    )
 }
 
 fn parse_requested_range(
@@ -262,31 +255,6 @@ pub(super) struct MediaQuery {
     download: Option<String>,
     api_key: Option<String>,
     token: Option<String>,
-}
-
-/// Resolve the in-process usenet target `(info_hash, file_index)` for an entry,
-/// preferring the explicit columns and falling back to parsing a `usenet://`
-/// stream URL (mirrors the VFS open path).
-fn usenet_target(entry: &riven_db::entities::FileSystemEntry) -> Option<(String, usize)> {
-    if let (Some(info_hash), Some(idx)) =
-        (entry.usenet_info_hash.as_deref(), entry.usenet_file_index)
-    {
-        return Some((info_hash.to_string(), usize::try_from(idx).unwrap_or(0)));
-    }
-    let candidate = entry
-        .stream_url
-        .as_deref()
-        .or(entry.download_url.as_deref())?;
-    parse_usenet_url(candidate)
-}
-
-fn parse_usenet_url(url: &str) -> Option<(String, usize)> {
-    let rest = url.strip_prefix("usenet://")?;
-    let (hash, idx) = rest.split_once('/')?;
-    if hash.is_empty() {
-        return None;
-    }
-    Some((hash.to_string(), idx.parse().ok()?))
 }
 
 /// Build a `Content-Disposition: attachment` header that names the saved file
@@ -875,6 +843,7 @@ mod tests {
 
     #[test]
     fn parses_usenet_stream_url() {
+        use crate::usenet_health::parse_usenet_url;
         assert_eq!(
             parse_usenet_url("usenet://abc123/4"),
             Some(("abc123".to_string(), 4))

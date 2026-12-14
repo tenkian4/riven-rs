@@ -38,6 +38,11 @@ impl StremioAddonToken {
     }
 }
 
+/// Shared HTTP streaming client injected into GraphQL resolvers that probe
+/// stored CDN/debrid URLs on demand (`checkItemHealth`).
+#[derive(Clone)]
+pub struct StreamHttpClient(pub reqwest::Client);
+
 /// This instance's own GraphQL/HTTP listen port, carried in the GraphQL
 /// context so a manual-NZB-URL resolver can tell a genuine
 /// `store_nzb_upload` loopback URL (same port this server is actually
@@ -60,6 +65,7 @@ pub fn build_schema(
     vfs_mount_manager: Arc<VfsMountManager>,
     stremio_addon_token: StremioAddonToken,
     gql_port: GqlPort,
+    stream_client: StreamHttpClient,
 ) -> AppSchema {
     let builder = Schema::build(
         QueryRoot::default(),
@@ -76,6 +82,7 @@ pub fn build_schema(
     .data(vfs_mount_manager)
     .data(stremio_addon_token)
     .data(gql_port)
+    .data(stream_client)
     .data(queries::logs::LogDirectory(log_directory));
     let builder = plugin_dashboard::register_with_schema(builder);
     builder
@@ -146,6 +153,7 @@ mod tests {
         ("downloadExplicitNzb", "ScrapeItems"),
         ("previewManualMagnet", "ScrapeItems"),
         ("previewManualNzb", "ScrapeItems"),
+        ("checkItemHealth", "ScrapeItems"),
         ("rescanUsenetHealth", "ScrapeItems"),
         // Deletes *and* re-scrapes, so it requires both.
         ("regrabUsenetTitle", "DeleteItems+ScrapeItems"),

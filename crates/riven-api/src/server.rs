@@ -136,6 +136,7 @@ pub async fn start_server(config: StartServerConfig) -> Result<()> {
             api_key.as_deref().unwrap_or_default(),
         )),
         crate::schema::GqlPort(port),
+        crate::schema::StreamHttpClient(stream_client.clone()),
     );
 
     start_event_controller(job_queue.clone());

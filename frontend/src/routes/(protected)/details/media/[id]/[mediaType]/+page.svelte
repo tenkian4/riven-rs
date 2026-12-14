@@ -23,6 +23,7 @@
     import Download from "@lucide/svelte/icons/download";
     import SlidersHorizontal from "@lucide/svelte/icons/sliders-horizontal";
     import Stethoscope from "@lucide/svelte/icons/stethoscope";
+    import HeartPulse from "@lucide/svelte/icons/heart-pulse";
     import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
     import Ban from "@lucide/svelte/icons/ban";
     import ChevronDown from "@lucide/svelte/icons/chevron-down";
@@ -35,6 +36,9 @@
     import ItemManualScrape from "#lib/components/media/riven/item-manual-scrape.svelte";
     import BlacklistLink from "#lib/components/media/riven/blacklist-link.svelte";
     import Diagnosis from "#lib/components/media/riven/diagnosis.svelte";
+    import HealthCheck from "#lib/components/media/riven/health-check.svelte";
+    import { itemMayHaveFiles } from "#lib/utils/item-health.js";
+    import { blacklistFilesystemEntry as blacklistFilesystemEntryMutation } from "#lib/services/library-mutations.js";
     import CollectionSheet from "#lib/components/media/collection-sheet.svelte";
     import StatusBadge from "#lib/components/media/status-badge.svelte";
     import LiveSeasons from "./live-seasons.svelte";
@@ -248,6 +252,18 @@
         }
     }
 
+    async function resetHydrationAndReload() {
+        selectedMovieVersionIdx = 0;
+        // Blacklisting usually moves the item off Completed, at which
+        // point completedDetailsSignature() returns "" and
+        // hydrateCompletedDetails never re-runs — so without resetting
+        // these, getMovieEntries() keeps reading the stale hydratedRiven
+        // snapshot that still has the just-deleted entry in it.
+        hydratedRiven = undefined;
+        hydration.lastCompletedKey = "";
+        await hydrateInitialState();
+    }
+
     async function blacklistFilesystemEntry(id: number, label: string) {
         if (
             !confirm(
@@ -256,20 +272,9 @@
         )
             return;
         try {
-            await gqlClient<{ blacklistFilesystemEntry: boolean }>(
-                `mutation BlacklistFilesystemEntry($id: Int!) { blacklistFilesystemEntry(id: $id) }`,
-                { id }
-            );
-            selectedMovieVersionIdx = 0;
-            // Blacklisting usually moves the item off Completed, at which
-            // point completedDetailsSignature() returns "" and
-            // hydrateCompletedDetails never re-runs — so without resetting
-            // these, getMovieEntries() keeps reading the stale hydratedRiven
-            // snapshot that still has the just-deleted entry in it.
-            hydratedRiven = undefined;
-            hydration.lastCompletedKey = "";
+            await blacklistFilesystemEntryMutation(id);
             toast.success(`"${label}" blacklisted — searching for a replacement`);
-            await hydrateInitialState();
+            await resetHydrationAndReload();
         } catch {
             toast.error("Failed to blacklist version");
         }
@@ -726,9 +731,11 @@
     let pauseActionOpen = $state(false);
     let deleteActionOpen = $state(false);
     let diagnosisOpen = $state(false);
+    let healthCheckOpen = $state(false);
 
     const canResetItem = $derived(can(page.data.permissions, "RESET_ITEMS"));
     const canRetryItem = $derived(can(page.data.permissions, "RETRY_ITEMS"));
+    const canScrapeItem = $derived(can(page.data.permissions, "SCRAPE_ITEMS"));
     const canPauseItem = $derived(can(page.data.permissions, "PAUSE_ITEMS"));
     const canDeleteItem = $derived(can(page.data.permissions, "DELETE_ITEMS"));
     const canManageItem = $derived(
@@ -742,6 +749,11 @@
     );
     const canDiagnoseItem = $derived(
         riven?.id != null && canRetryItem && riven.state?.toLowerCase() !== "completed"
+    );
+    const canCheckItemHealth = $derived(
+        riven?.id != null &&
+            canScrapeItem &&
+            itemMayHaveFiles(riven.state, riven.filesystemEntries?.length)
     );
     const itemBlacklistHref = $derived.by(() => {
         if (riven?.id == null) return "";
@@ -1096,6 +1108,13 @@
                                                 Diagnosis
                                             </DropdownMenu.Item>
                                         {/if}
+                                        {#if canCheckItemHealth}
+                                            <DropdownMenu.Item
+                                                onclick={() => (healthCheckOpen = true)}>
+                                                <HeartPulse class="mr-2 h-4 w-4" />
+                                                Check Health
+                                            </DropdownMenu.Item>
+                                        {/if}
                                         {#if canDeleteItem}
                                             <DropdownMenu.Item
                                                 onclick={() => goto(itemBlacklistHref)}>
@@ -1149,7 +1168,17 @@
                                     bind:open={diagnosisOpen}
                                     itemId={riven?.id}
                                     itemState={riven?.state}
-                                    title={data.mediaDetails?.details.title} />
+                                    title={data.mediaDetails?.details.title}
+                                    onChanged={resetHydrationAndReload} />
+                                <HealthCheck
+                                    hideTrigger
+                                    alwaysShow
+                                    bind:open={healthCheckOpen}
+                                    itemId={riven?.id}
+                                    itemState={riven?.state}
+                                    fileCount={riven?.filesystemEntries?.length}
+                                    title={data.mediaDetails?.details.title}
+                                    onChanged={resetHydrationAndReload} />
 
                                 <Dialog.Root
                                     bind:open={
@@ -1370,7 +1399,14 @@
                                     itemId={selectedRivenSeason?.id}
                                     itemState={selectedRivenSeason?.state}
                                     title={`${data.mediaDetails.details.title} · Season ${selectedSeason}`}
-                                    label="Diagnosis" />
+                                    label="Diagnosis"
+                                    onChanged={resetHydrationAndReload} />
+                                <HealthCheck
+                                    itemId={selectedRivenSeason?.id}
+                                    itemState={selectedRivenSeason?.state}
+                                    title={`${data.mediaDetails.details.title} · Season ${selectedSeason}`}
+                                    label="Check Health"
+                                    onChanged={resetHydrationAndReload} />
                                 <BlacklistLink
                                     itemId={selectedRivenSeason?.id}
                                     title={`${data.mediaDetails.details.title} · Season ${selectedSeason}`}

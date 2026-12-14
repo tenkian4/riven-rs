@@ -1,3 +1,4 @@
+mod item_health;
 mod item_request;
 mod library;
 mod settings;
@@ -24,6 +25,7 @@ pub struct MutationRoot(
     settings::SettingsMutations,
     library::LibraryMutations,
     streams::StreamsMutations,
+    item_health::ItemHealthMutations,
     usenet_health::UsenetHealthMutations,
     SeerrMutations,
 );

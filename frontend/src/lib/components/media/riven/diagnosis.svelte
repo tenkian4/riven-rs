@@ -7,6 +7,9 @@
     import { Button, type ButtonSize } from "#lib/components/ui/button/index.js";
     import * as Dialog from "#lib/components/ui/dialog/index.js";
     import Hint from "#lib/components/hint.svelte";
+    import HealthCheck from "#lib/components/media/riven/health-check.svelte";
+    import { itemMayHaveFiles } from "#lib/utils/item-health.js";
+    import HeartPulse from "@lucide/svelte/icons/heart-pulse";
     import Stethoscope from "@lucide/svelte/icons/stethoscope";
     import LoaderCircle from "@lucide/svelte/icons/loader-circle";
     import type { Diagnosis } from "#lib/gql/schema.js";
@@ -29,6 +32,8 @@
         class?: string;
         open?: boolean;
         hideTrigger?: boolean;
+        /** Optional callback invoked if a follow-up health check removes a broken file. */
+        onChanged?: () => void | Promise<void>;
     }
 
     let {
@@ -39,7 +44,8 @@
         size = "sm",
         class: className = "",
         open = $bindable(false),
-        hideTrigger = false
+        hideTrigger = false,
+        onChanged
     }: Props = $props();
 
     const QUERY = `
@@ -70,6 +76,13 @@
     let loading = $state(false);
     let error = $state<string | null>(null);
     let result = $state<Diagnosis | null>(null);
+    let healthCheckOpen = $state(false);
+
+    const canCheckHealth = $derived(
+        itemId != null &&
+            can(page.data.permissions, "SCRAPE_ITEMS") &&
+            (itemMayHaveFiles(itemState) || result?.headline === "Already downloaded")
+    );
 
     async function load() {
         loading = true;
@@ -213,7 +226,7 @@
                     </div>
                 {/if}
 
-                <div class="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+                <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
                     <a
                         class="text-primary underline"
                         href="{resolve('/(protected)/activity')}?{itemQuery}">What happened to it</a>
@@ -225,10 +238,33 @@
                             {result.blacklistedStreams === 1 ? "release" : "releases"}
                         </a>
                     {/if}
+                    {#if canCheckHealth}
+                        <Button
+                            size="sm"
+                            variant="outline"
+                            onclick={() => {
+                                open = false;
+                                healthCheckOpen = true;
+                            }}
+                            class="ml-auto h-7 gap-1.5 px-2.5 text-xs">
+                            <HeartPulse class="h-3.5 w-3.5" />
+                            Check file health
+                        </Button>
+                    {/if}
                 </div>
             {:else}
                 <p class="text-muted-foreground text-sm">This item no longer exists.</p>
             {/if}
         </Dialog.Content>
     </Dialog.Root>
+
+    {#if canCheckHealth}
+        <HealthCheck
+            hideTrigger
+            alwaysShow
+            bind:open={healthCheckOpen}
+            {itemId}
+            {title}
+            {onChanged} />
+    {/if}
 {/if}

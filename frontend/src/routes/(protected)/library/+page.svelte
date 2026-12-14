@@ -19,12 +19,15 @@
     import StatusBadge from "#lib/components/media/status-badge.svelte";
     import ItemManualScrape from "#lib/components/media/riven/item-manual-scrape.svelte";
     import Diagnosis from "#lib/components/media/riven/diagnosis.svelte";
+    import HealthCheck from "#lib/components/media/riven/health-check.svelte";
+    import { itemMayHaveFiles } from "#lib/utils/item-health.js";
     import ListChecks from "@lucide/svelte/icons/list-checks";
     import LayoutGrid from "@lucide/svelte/icons/layout-grid";
     import List from "@lucide/svelte/icons/list";
     import Ellipsis from "@lucide/svelte/icons/ellipsis";
     import ExternalLink from "@lucide/svelte/icons/external-link";
     import Stethoscope from "@lucide/svelte/icons/stethoscope";
+    import HeartPulse from "@lucide/svelte/icons/heart-pulse";
     import Ban from "@lucide/svelte/icons/ban";
     import Film from "@lucide/svelte/icons/film";
     import * as Select from "#lib/components/ui/select/index.js";
@@ -34,7 +37,7 @@
     import SelectionBar from "#lib/components/selection-bar.svelte";
     import * as Pagination from "#lib/components/ui/pagination/index.js";
     import { toast } from "svelte-sonner";
-    import { goto } from "$app/navigation";
+    import { goto, invalidateAll } from "$app/navigation";
     import { resolve } from "$app/paths";
     import PageShell from "#lib/components/page-shell.svelte";
     import { subscribeToRivenMediaEvents } from "#lib/services/riven-live-updates.js";
@@ -128,6 +131,11 @@
         title: string;
     } | null>(null);
     let diagnosisOpen = $state(false);
+    let healthCheckTarget = $state<{
+        itemId: number;
+        title: string;
+    } | null>(null);
+    let healthCheckOpen = $state(false);
 
     function itemHref(item: LibraryItem): string | null {
         if (!item.id || (item.mediaType !== "movie" && item.mediaType !== "tv")) return null;
@@ -603,8 +611,10 @@
                 item.id != null &&
                 (item.mediaType === "movie" || item.mediaType === "tv")}
             {@const showDiagnosis = canRetry && item.state.toLowerCase() !== "completed"}
+            {@const showHealthCheck =
+                canScrape && itemMayHaveFiles(item.state, item.fileSizeBytes)}
             {@const showBlacklist = canDelete}
-            {#if href || showScrape || showDiagnosis || showBlacklist}
+            {#if href || showScrape || showDiagnosis || showHealthCheck || showBlacklist}
                 <DropdownMenu.Root>
                     <DropdownMenu.Trigger>
                         {#snippet child({ props })}
@@ -647,6 +657,19 @@
                                 }}>
                                 <Stethoscope class="mr-2 h-4 w-4" />
                                 Diagnosis
+                            </DropdownMenu.Item>
+                        {/if}
+                        {#if showHealthCheck}
+                            <DropdownMenu.Item
+                                onclick={() => {
+                                    healthCheckTarget = {
+                                        itemId: item.rivenId,
+                                        title: item.title
+                                    };
+                                    healthCheckOpen = true;
+                                }}>
+                                <HeartPulse class="mr-2 h-4 w-4" />
+                                Check Health
                             </DropdownMenu.Item>
                         {/if}
                         {#if showBlacklist}
@@ -1038,7 +1061,18 @@
                 bind:open={diagnosisOpen}
                 itemId={diagnosisTarget.itemId}
                 itemState={diagnosisTarget.itemState}
-                title={diagnosisTarget.title} />
+                title={diagnosisTarget.title}
+                onChanged={() => void invalidateAll()} />
+        {/if}
+
+        {#if healthCheckTarget}
+            <HealthCheck
+                hideTrigger
+                alwaysShow
+                bind:open={healthCheckOpen}
+                itemId={healthCheckTarget.itemId}
+                title={healthCheckTarget.title}
+                onChanged={() => void invalidateAll()} />
         {/if}
     </div>
 </PageShell>

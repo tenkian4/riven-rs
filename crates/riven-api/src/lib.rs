@@ -1,3 +1,4 @@
+pub mod item_health;
 pub mod schema;
 pub mod symlink_sync;
 pub mod usenet_health;
