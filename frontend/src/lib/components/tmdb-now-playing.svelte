@@ -176,7 +176,7 @@
 </script>
 
 {#if Array.isArray(data) && data.length > 0}
-    <section class="border-border/50 relative overflow-hidden rounded-2xl border shadow-2xl">
+    <section class="relative overflow-hidden rounded-2xl">
         <Carousel.Root
             {setApi}
             opts={{ loop: true }}
