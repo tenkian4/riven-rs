@@ -9,10 +9,26 @@
     import ArrowUpDown from "@lucide/svelte/icons/arrow-up-down";
     import Search from "@lucide/svelte/icons/search";
     import { Button } from "#lib/components/ui/button/index.js";
+    import { Badge } from "#lib/components/ui/badge/index.js";
+    import { Checkbox } from "#lib/components/ui/checkbox/index.js";
+    import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
+    import * as Table from "#lib/components/ui/table/index.js";
+    import Hint from "#lib/components/hint.svelte";
+    import StatusBadge from "#lib/components/media/status-badge.svelte";
+    import ItemManualScrape from "#lib/components/media/riven/item-manual-scrape.svelte";
+    import Diagnosis from "#lib/components/media/riven/diagnosis.svelte";
     import ListChecks from "@lucide/svelte/icons/list-checks";
+    import LayoutGrid from "@lucide/svelte/icons/layout-grid";
+    import List from "@lucide/svelte/icons/list";
+    import Ellipsis from "@lucide/svelte/icons/ellipsis";
+    import ExternalLink from "@lucide/svelte/icons/external-link";
+    import Stethoscope from "@lucide/svelte/icons/stethoscope";
+    import Ban from "@lucide/svelte/icons/ban";
+    import Film from "@lucide/svelte/icons/film";
     import * as Select from "#lib/components/ui/select/index.js";
     import { ItemStore } from "#lib/stores/library-items.svelte.js";
     import { can } from "#lib/permissions.js";
+    import { cn } from "#lib/utils.js";
     import SelectionBar from "#lib/components/selection-bar.svelte";
     import * as Pagination from "#lib/components/ui/pagination/index.js";
     import { toast } from "svelte-sonner";
@@ -30,6 +46,11 @@
         type LibraryItem
     } from "./items";
     import { getGridColumns, getLimitOptions } from "#lib/utils/library-pagination.js";
+    import {
+        formatLibraryReleaseDate,
+        formatLibraryRowSubtitle,
+        formatLibraryTypeLabel
+    } from "#lib/utils/library-list.js";
 
     let { data }: PageProps = $props();
     let liveItems = $state.raw<LibraryItem[]>([]);
@@ -69,7 +90,76 @@
     const canRetry = $derived(can(page.data.permissions, "RETRY_ITEMS"));
     const canPause = $derived(can(page.data.permissions, "PAUSE_ITEMS"));
     const canDelete = $derived(can(page.data.permissions, "DELETE_ITEMS"));
+    const canScrape = $derived(can(page.data.permissions, "SCRAPE_ITEMS"));
     const canSelect = $derived(canReset || canRetry || canPause || canDelete);
+
+    type LibraryView = "grid" | "list";
+    const VIEW_KEY = "riven.library.view";
+    let view = $state<LibraryView>(loadView());
+
+    function loadView(): LibraryView {
+        if (typeof localStorage === "undefined") return "grid";
+        return localStorage.getItem(VIEW_KEY) === "list" ? "list" : "grid";
+    }
+
+    function setView(next: LibraryView) {
+        view = next;
+        try {
+            localStorage.setItem(VIEW_KEY, next);
+        } catch {
+            // Storage unavailable: the choice just won't persist.
+        }
+    }
+
+    let scrapeTarget = $state<LibraryItem | null>(null);
+    let scrapeOpen = $state(false);
+    let diagnosisTarget = $state<{
+        itemId: number;
+        itemState: string;
+        title: string;
+    } | null>(null);
+    let diagnosisOpen = $state(false);
+
+    function itemHref(item: LibraryItem): string | null {
+        if (!item.id || (item.mediaType !== "movie" && item.mediaType !== "tv")) return null;
+        const params: string[] = [];
+        if (item.indexer === "tvdb") params.push("indexer=tvdb");
+        if (item.detailsQuery) params.push(item.detailsQuery);
+        const base = resolve("/(protected)/details/media/[id]/[mediaType]", {
+            id: String(item.id),
+            mediaType: item.mediaType
+        });
+        return params.length ? `${base}?${params.join("&")}` : base;
+    }
+
+    function openBlacklist(itemId: number, title: string) {
+        const params = new URLSearchParams({ item: String(itemId), title });
+        void goto(`${resolve("/(protected)/blacklist")}?${params}`);
+    }
+
+    function handleRowClick(e: MouseEvent, item: LibraryItem) {
+        const target = e.target as HTMLElement | null;
+        if (target?.closest('button, a, [role="checkbox"], [role="menuitem"]')) return;
+        if (canSelect && item.rivenId != null) {
+            itemsStore.toggle(item.rivenId);
+        } else {
+            const href = itemHref(item);
+            if (href) void goto(href);
+        }
+    }
+
+    function handleRowKeydown(e: KeyboardEvent, item: LibraryItem) {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        const target = e.target as HTMLElement | null;
+        if (target?.closest('button, a, [role="checkbox"], [role="menuitem"]')) return;
+        e.preventDefault();
+        if (canSelect && item.rivenId != null) {
+            itemsStore.toggle(item.rivenId);
+        } else {
+            const href = itemHref(item);
+            if (href) void goto(href);
+        }
+    }
 
     // Ids of the items on this page, and whether every one is selected.
     const pageIds = $derived(
@@ -407,12 +497,50 @@
                             {#each limitOptions as option (option.value)}
                                 <Select.Item
                                     value={String(option.value)}
-                                    label="{option.value} / page ({option.rows} {option.rows === 1
-                                        ? 'row'
-                                        : 'rows'})" />
+                                    label={view === "grid"
+                                        ? `${option.value} / page (${option.rows} ${
+                                              option.rows === 1 ? "row" : "rows"
+                                          })`
+                                        : `${option.value} / page`} />
                             {/each}
                         </Select.Content>
                     </Select.Root>
+                </div>
+
+                <div class="bg-border mx-1 hidden h-6 w-px md:block"></div>
+
+                <!-- Grid / List View Switcher -->
+                <div class="bg-muted/40 inline-flex rounded-md border p-0.5">
+                    <Hint label="Grid view — posters">
+                        <button
+                            type="button"
+                            aria-pressed={view === "grid"}
+                            aria-label="Grid view"
+                            onclick={() => setView("grid")}
+                            class={cn(
+                                "rounded px-2 py-1.5 transition-colors",
+                                view === "grid"
+                                    ? "bg-background text-foreground shadow-sm"
+                                    : "text-muted-foreground hover:text-foreground"
+                            )}>
+                            <LayoutGrid class="h-4 w-4" />
+                        </button>
+                    </Hint>
+                    <Hint label="List view — table with details">
+                        <button
+                            type="button"
+                            aria-pressed={view === "list"}
+                            aria-label="List view"
+                            onclick={() => setView("list")}
+                            class={cn(
+                                "rounded px-2 py-1.5 transition-colors",
+                                view === "list"
+                                    ? "bg-background text-foreground shadow-sm"
+                                    : "text-muted-foreground hover:text-foreground"
+                            )}>
+                            <List class="h-4 w-4" />
+                        </button>
+                    </Hint>
                 </div>
 
                 <!-- Hidden inputs for pagination -->
@@ -422,33 +550,297 @@
             </form>
         </header>
 
-        <!-- Content Grid -->
+        {#snippet itemActionsMenu(item: LibraryItem)}
+            {@const href = itemHref(item)}
+            {@const showScrape =
+                canScrape &&
+                item.id != null &&
+                (item.mediaType === "movie" || item.mediaType === "tv")}
+            {@const showDiagnosis = canRetry && item.state.toLowerCase() !== "completed"}
+            {@const showBlacklist = canDelete}
+            {#if href || showScrape || showDiagnosis || showBlacklist}
+                <DropdownMenu.Root>
+                    <DropdownMenu.Trigger>
+                        {#snippet child({ props })}
+                            <Button
+                                {...props}
+                                variant="ghost"
+                                size="icon-sm"
+                                aria-label="Actions for {item.title}"
+                                class="text-muted-foreground hover:text-foreground h-8 w-8">
+                                <Ellipsis class="h-4 w-4" />
+                            </Button>
+                        {/snippet}
+                    </DropdownMenu.Trigger>
+                    <DropdownMenu.Content align="end" class="w-44">
+                        {#if href}
+                            <DropdownMenu.Item onclick={() => void goto(href)}>
+                                <ExternalLink class="mr-2 h-4 w-4" />
+                                Open Details
+                            </DropdownMenu.Item>
+                        {/if}
+                        {#if showScrape}
+                            <DropdownMenu.Item
+                                onclick={() => {
+                                    scrapeTarget = item;
+                                    scrapeOpen = true;
+                                }}>
+                                <Search class="mr-2 h-4 w-4" />
+                                Manual Scrape
+                            </DropdownMenu.Item>
+                        {/if}
+                        {#if showDiagnosis}
+                            <DropdownMenu.Item
+                                onclick={() => {
+                                    diagnosisTarget = {
+                                        itemId: item.rivenId,
+                                        itemState: item.state,
+                                        title: item.title
+                                    };
+                                    diagnosisOpen = true;
+                                }}>
+                                <Stethoscope class="mr-2 h-4 w-4" />
+                                Diagnosis
+                            </DropdownMenu.Item>
+                        {/if}
+                        {#if showBlacklist}
+                            <DropdownMenu.Item
+                                onclick={() => openBlacklist(item.rivenId, item.title)}>
+                                <Ban class="mr-2 h-4 w-4" />
+                                Blacklist
+                            </DropdownMenu.Item>
+                        {/if}
+                    </DropdownMenu.Content>
+                </DropdownMenu.Root>
+            {/if}
+        {/snippet}
+
+        <!-- Content Grid / List -->
         {#if loading && liveItems.length === 0}
-            <div
-                class="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 md:gap-6 lg:grid-cols-5 xl:grid-cols-7 2xl:grid-cols-9">
-                {#each { length: gridColumns * 2 }, i}
-                    <div class="aspect-2/3 w-full">
-                        <PortraitCardSkeleton />
-                    </div>
-                {/each}
-            </div>
+            {#if view === "list"}
+                <div class="divide-y rounded-lg border">
+                    {#each { length: 8 }, _i}
+                        <div class="flex items-center gap-4 px-4 py-3">
+                            <div class="bg-muted h-11 w-7.5 shrink-0 animate-pulse rounded"></div>
+                            <div class="flex-1 space-y-2">
+                                <div class="bg-muted h-4 w-48 animate-pulse rounded"></div>
+                                <div class="bg-muted h-3 w-32 animate-pulse rounded"></div>
+                            </div>
+                            <div class="bg-muted hidden h-5 w-20 animate-pulse rounded-full md:block">
+                            </div>
+                        </div>
+                    {/each}
+                </div>
+            {:else}
+                <div
+                    class="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 md:gap-6 lg:grid-cols-5 xl:grid-cols-7 2xl:grid-cols-9">
+                    {#each { length: gridColumns * 2 }, i}
+                        <div class="aspect-2/3 w-full">
+                            <PortraitCardSkeleton />
+                        </div>
+                    {/each}
+                </div>
+            {/if}
         {:else if liveTotalItems > 0}
-            <div
-                class="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 md:gap-6 lg:grid-cols-5 xl:grid-cols-7 2xl:grid-cols-9">
-                {#each liveItems as item, i (item.rivenId)}
-                    <div
-                        class="animate-in fade-in slide-in-from-bottom-4 fill-mode-backwards duration-700"
-                        style="animation-delay: {i * 30}ms">
-                        <ListItem
-                            data={item}
-                            indexer={item.indexer}
-                            type={item.type}
-                            isSelectable={canSelect}
-                            selectStore={itemsStore}
-                            class="aspect-2/3 w-full" />
-                    </div>
-                {/each}
-            </div>
+            {#if view === "grid"}
+                <div
+                    class="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 md:gap-6 lg:grid-cols-5 xl:grid-cols-7 2xl:grid-cols-9">
+                    {#each liveItems as item, i (item.rivenId)}
+                        <div
+                            class="animate-in fade-in slide-in-from-bottom-4 fill-mode-backwards duration-700"
+                            style="animation-delay: {i * 30}ms">
+                            <ListItem
+                                data={item}
+                                indexer={item.indexer}
+                                type={item.type}
+                                isSelectable={canSelect}
+                                selectStore={itemsStore}
+                                class="aspect-2/3 w-full" />
+                        </div>
+                    {/each}
+                </div>
+            {:else}
+                <!-- Desktop table view (matches Episode List View pattern) -->
+                <div class="hidden overflow-x-auto rounded-lg border md:block">
+                    <Table.Root>
+                        <Table.Header>
+                            <Table.Row>
+                                {#if canSelect}
+                                    <Table.Head class="w-8 px-2">
+                                        <Checkbox
+                                            aria-label="Select every item on this page"
+                                            checked={pageSelected}
+                                            disabled={pageIds.length === 0}
+                                            onCheckedChange={togglePage} />
+                                    </Table.Head>
+                                {/if}
+                                <Table.Head>Title</Table.Head>
+                                <Table.Head class="whitespace-nowrap">Type</Table.Head>
+                                <Table.Head class="whitespace-nowrap">Released</Table.Head>
+                                <Table.Head>Status</Table.Head>
+                                <Table.Head class="hidden lg:table-cell">Added by</Table.Head>
+                                <Table.Head class="px-2 text-right md:px-4">Actions</Table.Head>
+                            </Table.Row>
+                        </Table.Header>
+                        <Table.Body>
+                            {#each liveItems as item (item.rivenId)}
+                                {@const href = itemHref(item)}
+                                {@const subtitle = formatLibraryRowSubtitle({
+                                    rawType: item.rawType,
+                                    indexer: item.indexer,
+                                    externalId: item.id,
+                                    year: item.year,
+                                    airedAt: item.airedAt,
+                                    network: item.network,
+                                    seasonNumber: item.seasonNumber,
+                                    episodeNumber: item.episodeNumber,
+                                    showTitle: item.showTitle
+                                })}
+                                <Table.Row
+                                    data-state={itemsStore.has(item.rivenId)
+                                        ? "selected"
+                                        : undefined}
+                                    onclick={(e) => handleRowClick(e, item)}
+                                    onkeydown={(e) => handleRowKeydown(e, item)}
+                                    class="data-[state=selected]:bg-primary/10 cursor-pointer transition-colors select-none">
+                                    {#if canSelect}
+                                        <Table.Cell class="w-8 px-2">
+                                            <Checkbox
+                                                aria-label="Select {item.title}"
+                                                checked={itemsStore.has(item.rivenId)}
+                                                onCheckedChange={() =>
+                                                    itemsStore.toggle(item.rivenId)} />
+                                        </Table.Cell>
+                                    {/if}
+                                    <Table.Cell class="max-w-96 min-w-56">
+                                        <div class="flex items-center gap-3">
+                                            {#if item.posterPath}
+                                                <img
+                                                    src={item.posterPath}
+                                                    alt={item.title}
+                                                    loading="lazy"
+                                                    class="border-border/60 bg-muted h-11 w-7.5 shrink-0 rounded border object-cover" />
+                                            {:else}
+                                                <div
+                                                    class="border-border/60 bg-muted text-muted-foreground flex h-11 w-7.5 shrink-0 items-center justify-center rounded border">
+                                                    <Film class="h-3.5 w-3.5" />
+                                                </div>
+                                            {/if}
+                                            <div class="min-w-0">
+                                                {#if href}
+                                                    <a
+                                                        {href}
+                                                        class="text-foreground hover:text-primary block truncate font-medium hover:underline">
+                                                        {item.title}
+                                                    </a>
+                                                {:else}
+                                                    <span class="block truncate font-medium">
+                                                        {item.title}
+                                                    </span>
+                                                {/if}
+                                                {#if subtitle}
+                                                    <span
+                                                        class="text-muted-foreground block truncate font-mono text-xs">
+                                                        {subtitle}
+                                                    </span>
+                                                {/if}
+                                            </div>
+                                        </div>
+                                    </Table.Cell>
+                                    <Table.Cell class="whitespace-nowrap">
+                                        <Badge variant="secondary" class="font-mono text-xs">
+                                            {formatLibraryTypeLabel(item.rawType)}
+                                        </Badge>
+                                    </Table.Cell>
+                                    <Table.Cell
+                                        class="text-muted-foreground font-mono text-xs whitespace-nowrap">
+                                        {formatLibraryReleaseDate(item.airedAt, item.year)}
+                                    </Table.Cell>
+                                    <Table.Cell>
+                                        <StatusBadge state={item.state} />
+                                    </Table.Cell>
+                                    <Table.Cell class="text-muted-foreground hidden text-xs lg:table-cell">
+                                        {item.addedBy ?? "—"}
+                                    </Table.Cell>
+                                    <Table.Cell class="px-2 text-right md:px-4">
+                                        {@render itemActionsMenu(item)}
+                                    </Table.Cell>
+                                </Table.Row>
+                            {/each}
+                        </Table.Body>
+                    </Table.Root>
+                </div>
+
+                <!-- Mobile stacked card list (zero horizontal scroll) -->
+                <ul class="divide-y rounded-lg border md:hidden">
+                    {#each liveItems as item (item.rivenId)}
+                        {@const href = itemHref(item)}
+                        <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+                        <li
+                            data-state={itemsStore.has(item.rivenId) ? "selected" : undefined}
+                            onclick={(e) => handleRowClick(e, item)}
+                            onkeydown={(e) => handleRowKeydown(e, item)}
+                            class="data-[state=selected]:bg-primary/10 cursor-pointer p-3 transition-colors select-none">
+                            <div class="flex items-start gap-3">
+                                {#if canSelect}
+                                    <Checkbox
+                                        class="mt-0.5"
+                                        aria-label="Select {item.title}"
+                                        checked={itemsStore.has(item.rivenId)}
+                                        onCheckedChange={() => itemsStore.toggle(item.rivenId)} />
+                                {/if}
+                                {#if item.posterPath}
+                                    <img
+                                        src={item.posterPath}
+                                        alt={item.title}
+                                        loading="lazy"
+                                        class="border-border/60 bg-muted h-12 w-8 shrink-0 rounded border object-cover" />
+                                {:else}
+                                    <div
+                                        class="border-border/60 bg-muted text-muted-foreground flex h-12 w-8 shrink-0 items-center justify-center rounded border">
+                                        <Film class="h-3.5 w-3.5" />
+                                    </div>
+                                {/if}
+                                <div class="flex min-w-0 flex-1 flex-col gap-2">
+                                    <div class="flex w-full min-w-0 items-start gap-2 text-left">
+                                        <div class="min-w-0 flex-1">
+                                            {#if href}
+                                                <a
+                                                    {href}
+                                                    class="text-foreground hover:text-primary block text-sm font-medium break-words hover:underline">
+                                                    {item.title}
+                                                </a>
+                                            {:else}
+                                                <span class="block text-sm font-medium break-words">
+                                                    {item.title}
+                                                </span>
+                                            {/if}
+                                            <span
+                                                class="text-muted-foreground mt-0.5 block font-mono text-xs">
+                                                {formatLibraryTypeLabel(item.rawType)} · {formatLibraryReleaseDate(
+                                                    item.airedAt,
+                                                    item.year
+                                                )}
+                                            </span>
+                                        </div>
+                                        <div class="shrink-0">
+                                            {@render itemActionsMenu(item)}
+                                        </div>
+                                    </div>
+                                    <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                        <StatusBadge state={item.state} />
+                                        {#if item.addedBy}
+                                            <span class="text-muted-foreground text-xs">
+                                                by {item.addedBy}
+                                            </span>
+                                        {/if}
+                                    </div>
+                                </div>
+                            </div>
+                        </li>
+                    {/each}
+                </ul>
+            {/if}
 
             <!-- Pagination -->
             <div class="flex justify-center pt-8">
@@ -535,6 +927,31 @@
                 {/if}
             {/snippet}
         </SelectionBar>
+
+        {#if scrapeTarget && scrapeTarget.id != null && (scrapeTarget.mediaType === "movie" || scrapeTarget.mediaType === "tv")}
+            <ItemManualScrape
+                hideTrigger
+                bind:open={scrapeOpen}
+                title={scrapeTarget.title}
+                itemId={String(
+                    scrapeTarget.rawType === "season" || scrapeTarget.rawType === "episode"
+                        ? (scrapeTarget.showId ?? scrapeTarget.rivenId)
+                        : scrapeTarget.rivenId
+                )}
+                externalId={String(scrapeTarget.id)}
+                mediaType={scrapeTarget.mediaType}
+                seasonNumber={scrapeTarget.seasonNumber}
+                episodeNumber={scrapeTarget.episodeNumber} />
+        {/if}
+
+        {#if diagnosisTarget}
+            <Diagnosis
+                hideTrigger
+                bind:open={diagnosisOpen}
+                itemId={diagnosisTarget.itemId}
+                itemState={diagnosisTarget.itemState}
+                title={diagnosisTarget.title} />
+        {/if}
     </div>
 </PageShell>
 

@@ -9,11 +9,14 @@ export interface GqlMediaItem {
 	id: number;
 	itemType: string;
 	title: string;
+	state: string;
 	tmdbId?: string | null;
 	tvdbId?: string | null;
 	parentId?: number | null;
 	posterPath?: string | null;
 	airedAt?: string | null;
+	addedBy?: string | null;
+	network?: string | null;
 	seasonNumber?: number | null;
 	episodeNumber?: number | null;
 	showId?: number | null;
@@ -45,11 +48,14 @@ export const ITEMS_QUERY = `
                 id
                 itemType
                 title
+                state
                 tmdbId
                 tvdbId
                 parentId
                 posterPath
                 airedAt
+                addedBy
+                network
                 seasonNumber
                 episodeNumber
                 showId
@@ -153,9 +159,18 @@ export function transformItems(items: GqlMediaItem[]) {
 		return {
 			id,
 			title: item.title,
+			state: item.state,
 			posterPath,
 			mediaType: mediaPageType,
+			rawType,
 			year: getYearFromISO(item.airedAt) ?? "N/A",
+			airedAt: item.airedAt ?? null,
+			addedBy: item.addedBy ?? null,
+			network: item.network ?? null,
+			seasonNumber: item.seasonNumber ?? null,
+			episodeNumber: item.episodeNumber ?? null,
+			showId: item.showId ?? null,
+			showTitle: item.showTitle ?? null,
 			indexer,
 			type: mediaPageType,
 			detailsQuery: detailParams.toString(),
