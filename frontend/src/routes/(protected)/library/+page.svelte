@@ -618,7 +618,7 @@
                             </Button>
                         {/snippet}
                     </DropdownMenu.Trigger>
-                    <DropdownMenu.Content align="end" class="w-44">
+                    <DropdownMenu.Content align="end" class="w-48">
                         {#if href}
                             <DropdownMenu.Item onclick={() => void goto(href)}>
                                 <ExternalLink class="mr-2 h-4 w-4" />
@@ -653,7 +653,7 @@
                             <DropdownMenu.Item
                                 onclick={() => openBlacklist(item.rivenId, item.title)}>
                                 <Ban class="mr-2 h-4 w-4" />
-                                Blacklist
+                                Manage Blacklist
                             </DropdownMenu.Item>
                         {/if}
                     </DropdownMenu.Content>

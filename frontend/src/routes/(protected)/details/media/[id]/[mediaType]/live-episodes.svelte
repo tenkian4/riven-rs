@@ -405,7 +405,7 @@
         <BlacklistLink
             itemId={rivenEpisode?.id}
             title={episodeLabel}
-            label="Blacklist"
+            label="Manage Blacklist"
             class="h-8 px-3 text-xs" />
     </div>
 {/snippet}
@@ -731,7 +731,7 @@
                 </Button>
             {/snippet}
         </DropdownMenu.Trigger>
-        <DropdownMenu.Content align="end" class="w-44">
+        <DropdownMenu.Content align="end" class="w-48">
             <DropdownMenu.Item onclick={() => setEpisodeOpen(episode.number, true)}>
                 <PanelRight class="mr-2 h-4 w-4" />
                 Details
@@ -763,7 +763,7 @@
             {#if showBlacklist && rivenEpisode?.id != null}
                 <DropdownMenu.Item onclick={() => openBlacklist(rivenEpisode.id, episodeLabel)}>
                     <Ban class="mr-2 h-4 w-4" />
-                    Blacklist
+                    Manage Blacklist
                 </DropdownMenu.Item>
             {/if}
         </DropdownMenu.Content>

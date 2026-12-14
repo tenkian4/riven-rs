@@ -1088,7 +1088,7 @@
                                             </Button>
                                         {/snippet}
                                     </DropdownMenu.Trigger>
-                                    <DropdownMenu.Content align="start" class="w-44">
+                                    <DropdownMenu.Content align="start" class="w-48">
                                         {#if canDiagnoseItem}
                                             <DropdownMenu.Item
                                                 onclick={() => (diagnosisOpen = true)}>
@@ -1100,7 +1100,7 @@
                                             <DropdownMenu.Item
                                                 onclick={() => goto(itemBlacklistHref)}>
                                                 <Ban class="mr-2 h-4 w-4" />
-                                                Blacklist
+                                                Manage Blacklist
                                             </DropdownMenu.Item>
                                         {/if}
                                         <DropdownMenu.Item
