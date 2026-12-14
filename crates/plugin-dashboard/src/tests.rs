@@ -50,3 +50,12 @@ fn playback_session_sort_order_is_stable() {
         ]
     );
 }
+
+#[tokio::test]
+async fn subscriber_names_is_empty_without_media_server_plugins() {
+    let registry = PluginRegistry::default();
+    let providers = registry
+        .subscriber_names(EventType::MediaServerDeepLinkRequested)
+        .await;
+    assert!(providers.is_empty());
+}

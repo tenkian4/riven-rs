@@ -9,17 +9,14 @@
     import { Button } from "#lib/components/ui/button/index.js";
     import { Skeleton } from "#lib/components/ui/skeleton/index.js";
     import { getRatings } from "#lib/stores/ratings.js";
-    import { ChevronLeft, ChevronRight, Star, LoaderCircle, Pause, Play } from "@lucide/svelte";
+    import { ChevronLeft, ChevronRight, Star, Pause, Play } from "@lucide/svelte";
     import ItemRequest from "#lib/components/media/riven/item-request.svelte";
+    import PlayExternalButton from "#lib/components/media/riven/play-external-button.svelte";
     import {
         getLibraryStatus,
         getResolvedLibraryId,
         markLibraryStatusRequested
     } from "#lib/stores/library-status.svelte.js";
-    import { toast } from "svelte-sonner";
-    import { createScopedLogger } from "#lib/logger.js";
-
-    const logger = createScopedLogger("tmdb-now-playing");
 
     interface Props {
         data?: TmdbListItem[];
@@ -176,28 +173,6 @@
             statusEntries[item.id] = getLibraryStatus("tmdb", String(item.id), mediaType);
         }
     });
-
-    let deepLinkLoadingId = $state<number | null>(null);
-
-    async function playNow(tmdbItemId: number, mediaItemId: number) {
-        deepLinkLoadingId = tmdbItemId;
-        try {
-            const result = await gqlClient<{ mediaServerDeepLink: string | null }>(
-                `query MediaServerDeepLink($id: Int!) { mediaServerDeepLink(mediaItemId: $id) }`,
-                { id: mediaItemId }
-            );
-            if (result.mediaServerDeepLink) {
-                window.open(result.mediaServerDeepLink, "_blank", "noopener,noreferrer");
-            } else {
-                toast.error("Couldn't find this in your media server yet.");
-            }
-        } catch (e) {
-            logger.error("Failed to resolve media server deep link", e);
-            toast.error("Couldn't open in your media server.");
-        } finally {
-            deepLinkLoadingId = null;
-        }
-    }
 </script>
 
 {#if Array.isArray(data) && data.length > 0}
@@ -377,18 +352,10 @@
                                             {@const itemStatus = statusEntries[item.id]}
                                             {@const resolved = resolvedEntries[item.id]}
                                             {#if itemStatus?.status === "found" && (itemStatus.state === "Completed" || itemStatus.state === "Ongoing" || itemStatus.state === "PartiallyCompleted")}
-                                                <Button
-                                                    variant="default"
+                                                <PlayExternalButton
+                                                    mediaItemId={itemStatus.id}
                                                     size="lg"
-                                                    disabled={deepLinkLoadingId === item.id}
-                                                    onclick={() => playNow(item.id, itemStatus.id)}
-                                                    class="bg-primary text-primary-foreground hover:bg-primary/90 flex h-10 items-center justify-center rounded-md px-8 text-sm font-bold shadow-sm transition-all hover:scale-[1.02] md:h-12 md:text-base">
-                                                    {#if deepLinkLoadingId === item.id}
-                                                        <LoaderCircle
-                                                            class="mr-2 h-4 w-4 animate-spin" />
-                                                    {/if}
-                                                    Play Now
-                                                </Button>
+                                                    class="bg-primary text-primary-foreground hover:bg-primary/90 flex h-10 items-center justify-center rounded-md px-8 text-sm font-bold shadow-sm transition-all hover:scale-[1.02] md:h-12 md:text-base" />
                                             {:else if itemStatus?.status === "not_found" && resolved && resolved !== "pending"}
                                                 <ItemRequest
                                                     title={displayTitle}

@@ -1560,6 +1560,11 @@ export type QueryRoot = {
    */
   mediaServerDeepLink?: Maybe<Scalars['String']['output']>;
   /**
+   * Configured, valid media-server plugins able to answer `mediaServerDeepLink`
+   * (e.g. `["plex"]`, `["jellyfin"]`, `["emby"]`). Empty when none is configured.
+   */
+  mediaServerProviders: Array<Scalars['String']['output']>;
+  /**
    * Everything the movie detail page renders, in one shape shared with
    * `showDetails`.
    */

@@ -1643,6 +1643,11 @@ type QueryRoot {
 	"""
 	activePlaybackSessions: [ActivePlaybackSession!]!
 	"""
+	Configured, valid media-server plugins able to answer `mediaServerDeepLink`
+	(e.g. `["plex"]`, `["jellyfin"]`, `["emby"]`). Empty when none is configured.
+	"""
+	mediaServerProviders: [String!]!
+	"""
 	The media server's own page for a completed item, for a "Play Now"
 	button — resolved live, on demand, rather than stored: nothing in
 	riven tracks a media server's internal item id today, and doing that

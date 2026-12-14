@@ -1,7 +1,7 @@
 use async_graphql::{Context, Object, Result as GqlResult, SchemaBuilder, SimpleObject};
 use async_trait::async_trait;
 use riven_core::auth::{Capability, require};
-use riven_core::events::{HookResponse, RivenEvent};
+use riven_core::events::{EventType, HookResponse, RivenEvent};
 use riven_core::plugin::{Plugin, PluginRegistry};
 use riven_core::types::{ActivePlaybackSession, DebridUserInfo};
 use riven_db::repo;
@@ -196,6 +196,15 @@ impl DashboardQuery {
         let registry = ctx.data::<Arc<PluginRegistry>>()?;
         let cache = ctx.data::<Arc<PlaybackSessionsCache>>()?;
         Ok(cache.get_or_refresh(registry).await)
+    }
+
+    /// Configured, valid media-server plugins able to answer `mediaServerDeepLink`
+    /// (e.g. `["plex"]`, `["jellyfin"]`, `["emby"]`). Empty when none is configured.
+    async fn media_server_providers(&self, ctx: &Context<'_>) -> GqlResult<Vec<String>> {
+        let registry = ctx.data::<Arc<PluginRegistry>>()?;
+        Ok(registry
+            .subscriber_names(EventType::MediaServerDeepLinkRequested)
+            .await)
     }
 
     /// The media server's own page for a completed item, for a "Play Now"
