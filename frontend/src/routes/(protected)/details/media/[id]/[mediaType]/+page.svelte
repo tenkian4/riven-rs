@@ -24,6 +24,7 @@
     import LoaderCircle from "@lucide/svelte/icons/loader-circle";
     import SlidersHorizontal from "@lucide/svelte/icons/sliders-horizontal";
     import Stethoscope from "@lucide/svelte/icons/stethoscope";
+    import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
     import Ban from "@lucide/svelte/icons/ban";
     import ChevronDown from "@lucide/svelte/icons/chevron-down";
     import { cn } from "#lib/utils.js";
@@ -81,6 +82,12 @@
 
     let showTrailerOverride = $state(false);
     const showTrailer = $derived(showTrailerOverride && data.mediaDetails?.details?.trailer);
+    const ambientImage = $derived(
+        data.mediaDetails?.details.backdropPath || data.mediaDetails?.details.posterPath
+    );
+    const hasHeroBanner = $derived(
+        Boolean(data.mediaDetails?.details.backdropPath || data.mediaDetails?.details.trailer)
+    );
 
     // Per-item state: writable deriveds, so they reset whenever the page data
     // changes (another item, or a reload) and can be overridden locally until then.
@@ -337,7 +344,7 @@
     let ratingsLoading = $state(false);
 
     $effect(() => {
-        if (!ratingsId || !mediaType) {
+        if (!ratingsId || !mediaType || data.metadataUnavailable) {
             ratingsLoading = false;
             ratingsData = null;
             return;
@@ -802,18 +809,21 @@
 {/snippet}
 
 <svelte:head>
-    <title>{data.mediaDetails?.details.title} ({data.mediaDetails?.details.year}) - Riven</title>
+    <title
+        >{data.mediaDetails?.details.title}{data.mediaDetails?.details.year
+            ? ` (${data.mediaDetails.details.year})`
+            : ""} - Riven</title>
 </svelte:head>
 
 {#key data.mediaDetails?.details.id}
     <div class="relative flex min-h-screen flex-col overflow-x-hidden">
-        {#if data.mediaDetails?.details.backdropPath}
+        {#if ambientImage}
             <div class="fixed top-0 left-0 z-0 h-screen w-full">
                 <img
                     alt=""
                     in:fade={{ duration: 1000, easing: cubicOut }}
                     class="h-full w-full object-cover opacity-30 blur-3xl transition-opacity duration-1000"
-                    src={data.mediaDetails?.details.backdropPath}
+                    src={ambientImage}
                     loading="lazy" />
                 <div class="bg-background/80 absolute inset-0 mix-blend-multiply"></div>
                 <div
@@ -827,7 +837,7 @@
 
         <div class="z-10 mx-auto flex h-full w-full max-w-600 flex-col">
             <!-- Hero Banner - extends behind search bar -->
-            {#if data.mediaDetails?.details.backdropPath || data.mediaDetails?.details.trailer}
+            {#if hasHeroBanner}
                 <div class="px-2 md:px-4">
                     <div
                         class={cn(
@@ -887,8 +897,28 @@
                 </div>
             {/if}
 
-            <!-- Rest of content with padding -->
-            <div class="px-8 pb-24 md:px-20 lg:px-24">
+            <!-- Rest of content with padding (clear the fixed desktop search header when no hero banner renders) -->
+            <div
+                class={cn(
+                    "px-8 pb-24 md:px-20 lg:px-24",
+                    !hasHeroBanner && "pt-6 md:pt-24"
+                )}>
+                {#if data.metadataUnavailable}
+                    <div
+                        class="border-border bg-card/80 text-foreground mb-6 flex items-start gap-3 rounded-xl border p-4 backdrop-blur-sm">
+                        <TriangleAlert class="text-primary mt-0.5 h-5 w-5 shrink-0" />
+                        <div class="flex flex-col gap-1 text-sm">
+                            <p class="font-medium">Upstream metadata unavailable</p>
+                            <p class="text-muted-foreground">
+                                This title could not be loaded from {data.mediaDetails?.type === "movie"
+                                    ? "TMDB"
+                                    : "TVDB"} (it may have been removed or replaced upstream). Showing
+                                saved library details — you can still inspect or delete this item
+                                below.
+                            </p>
+                        </div>
+                    </div>
+                {/if}
                 <div class="grid grid-cols-1 gap-4 lg:grid-cols-[auto_1fr] lg:gap-6">
                     <!-- Poster Column -->
                     <div
@@ -979,7 +1009,7 @@
                                     </Button>
                                 {/if}
 
-                                {#if data.mediaDetails?.type === "tv"}
+                                {#if data.mediaDetails?.type === "tv" && !data.metadataUnavailable}
                                     <ItemRequest
                                         size="default"
                                         variant="secondary"
@@ -1044,7 +1074,7 @@
                                                     {/if}
                                                 </DropdownMenu.Item>
                                             {/if}
-                                            {#if rivenId && canRetryItem}
+                                            {#if rivenId && canRetryItem && !data.metadataUnavailable}
                                                 <DropdownMenu.Item
                                                     disabled={refreshingMetadata}
                                                     onclick={refreshMetadata}>
@@ -1143,7 +1173,10 @@
                                     hideTrigger
                                     bind:open={deleteActionOpen}
                                     title={data.mediaDetails?.details.title}
-                                    ids={rivenId ? [rivenId.toString()] : []} />
+                                    ids={rivenId ? [rivenId.toString()] : []}
+                                    onSuccess={data.metadataUnavailable
+                                        ? () => goto(resolve("/(protected)/library"))
+                                        : undefined} />
                                 <Diagnosis
                                     hideTrigger
                                     bind:open={diagnosisOpen}
@@ -1253,11 +1286,13 @@
                         {/if}
 
                         <!-- Description -->
-                        <p
-                            class="text-muted-foreground max-w-4xl text-base leading-relaxed"
-                            in:fly|global={{ y: 20, duration: 400, delay: 350, easing: cubicOut }}>
-                            {data.mediaDetails?.details.overview}
-                        </p>
+                        {#if data.mediaDetails?.details.overview}
+                            <p
+                                class="text-muted-foreground max-w-4xl text-base leading-relaxed"
+                                in:fly|global={{ y: 20, duration: 400, delay: 350, easing: cubicOut }}>
+                                {data.mediaDetails.details.overview}
+                            </p>
+                        {/if}
                     </div>
                 </div>
 

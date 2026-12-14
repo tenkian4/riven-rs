@@ -284,3 +284,27 @@ export const MEDIA_ITEM_STATE_BY_TVDB_QUERY = `query($tvdbId: String!) {
         ${MEDIA_ITEM_STATE_FIELDS}
     }
 }`;
+
+const RIVEN_DETAILS_FALLBACK_FIELDS = `
+    id title fullTitle state imdbId tmdbId tvdbId posterPath
+    airedAt year genres runtime language country contentRating
+    showStatus addedBy
+    seasons {
+        id title seasonNumber state isRequested
+        episodes {
+            id title episodeNumber absoluteNumber runtime airedAt state
+        }
+    }
+`;
+
+export const RIVEN_DETAILS_FALLBACK_BY_TMDB_QUERY = `query($tmdbId: String!) {
+    mediaItemFullByTmdb(tmdbId: $tmdbId) {
+        ${RIVEN_DETAILS_FALLBACK_FIELDS}
+    }
+}`;
+
+export const RIVEN_DETAILS_FALLBACK_BY_TVDB_QUERY = `query($tvdbId: String!) {
+    mediaItemFullByTvdb(tvdbId: $tvdbId) {
+        ${RIVEN_DETAILS_FALLBACK_FIELDS}
+    }
+}`;

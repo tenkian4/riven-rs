@@ -40,7 +40,7 @@
         variant?: ButtonVariant;
         size?: ButtonSize;
         class?: string;
-        /** Called after a successful reset/retry. */
+        /** Called after a successful action. For `delete`, overrides the default `refreshAll()`. */
         onSuccess?: () => void | Promise<void>;
         /** Programmatic open state (used when triggered from a dropdown menu). */
         open?: boolean;
@@ -119,8 +119,12 @@
                 }
                 case "delete": {
                     await removeItems(validIds);
-                    refreshAll();
                     toast.success("Media item deleted successfully!");
+                    if (onSuccess) {
+                        await onSuccess();
+                    } else {
+                        refreshAll();
+                    }
                     return;
                 }
                 case "pause": {
