@@ -44,6 +44,10 @@
     import LiveSeasons from "./live-seasons.svelte";
     import LiveEpisodes from "./live-episodes.svelte";
     import { ItemStore } from "#lib/stores/library-items.svelte.js";
+    import {
+        markLibraryStatusRequested,
+        syncLibraryStatus
+    } from "#lib/stores/library-status.svelte.js";
     import { toast } from "svelte-sonner";
     import X from "@lucide/svelte/icons/x";
     import { gqlClient, gqlSubscribeClient } from "#lib/graphql-client.js";
@@ -280,7 +284,24 @@
         }
     }
 
-    async function handleRequestSuccess() {
+    const libraryStatusIdentity = $derived.by(() => {
+        if (data.mediaDetails?.type === "movie" && data.mediaDetails.details?.id != null) {
+            return { indexer: "tmdb" as const, id: String(data.mediaDetails.details.id) };
+        }
+        if (data.mediaDetails?.type === "tv" && data.resolvedTvdbId != null) {
+            return { indexer: "tvdb" as const, id: String(data.resolvedTvdbId) };
+        }
+        return null;
+    });
+
+    async function handleRequestSuccess(itemId?: number) {
+        if (libraryStatusIdentity) {
+            markLibraryStatusRequested(
+                libraryStatusIdentity.indexer,
+                libraryStatusIdentity.id,
+                itemId ?? riven?.id
+            );
+        }
         if (rivenPending) {
             return;
         }
@@ -726,6 +747,16 @@
             }
         );
     });
+
+    $effect(() => {
+        if (!libraryStatusIdentity || rivenPending) return;
+        syncLibraryStatus(
+            libraryStatusIdentity.indexer,
+            libraryStatusIdentity.id,
+            riven?.id != null ? { id: riven.id, state: riven.state } : null
+        );
+    });
+
     let resetActionOpen = $state(false);
     let retryActionOpen = $state(false);
     let pauseActionOpen = $state(false);

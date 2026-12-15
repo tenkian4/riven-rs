@@ -375,7 +375,21 @@ export function watchLibraryStatus(
 	mediaType: MediaKind,
 ): () => void {
 	const key = resolutionCacheKey(source, externalId, mediaType);
+	const wasWatched = watchers.has(key);
 	watchers.set(key, (watchers.get(key) ?? 0) + 1);
+
+	// Revalidate previously cached entries when a card re-mounts after
+	// navigating back from another route (when `watchers` had dropped to 0
+	// and missed Riven events or updates made on the details page).
+	if (!wasWatched) {
+		const resolved = resolvedIdState[key];
+		if (resolved && resolved !== "pending") {
+			const cached = cache[keyFor(resolved.indexer, resolved.id)];
+			if (cached && cached.status !== "loading") {
+				void queueFetch(resolved.indexer, resolved.id);
+			}
+		}
+	}
 
 	if (!unsubscribeFromEvents) {
 		// `subscribeToRivenMediaEvents` debounces and shares one set of streams
@@ -402,6 +416,24 @@ export function watchLibraryStatus(
 }
 
 /**
+ * Synchronize a known library status entry from another view (e.g. details page
+ * hydration or deletion) into the shared card cache.
+ */
+export function syncLibraryStatus(
+	indexer: Indexer,
+	externalId: string,
+	item: { id: number; state: string } | null,
+) {
+	const key = keyFor(indexer, externalId);
+	const next: LibraryStatusEntry = item
+		? { status: "found", id: item.id, state: item.state }
+		: { status: "not_found" };
+	if (!sameEntry(cache[key], next)) {
+		cache[key] = next;
+	}
+}
+
+/**
  * Optimistically flip a card from "Request" to a status pill right after a
  * successful request mutation, instead of waiting on a fresh network round
  * trip to notice the newly-created item. Callers pass the *resolved*
@@ -411,11 +443,12 @@ export function watchLibraryStatus(
 export function markLibraryStatusRequested(
 	indexer: Indexer,
 	externalId: string,
-	itemId: number,
+	itemId?: number,
 ) {
 	cache[keyFor(indexer, externalId)] = {
 		status: "found",
-		id: itemId,
+		id: itemId ?? 0,
 		state: "Indexed",
 	};
+	void queueFetch(indexer, externalId);
 }

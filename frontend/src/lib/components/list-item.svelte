@@ -240,7 +240,7 @@
                             // value, which is why TS won't narrow it
                             // in-place here the way it does above.
                             const requestedId = resolved;
-                            if (itemId != null && requestedId && requestedId !== "pending") {
+                            if (requestedId && requestedId !== "pending") {
                                 markLibraryStatusRequested(
                                     requestedId.indexer,
                                     requestedId.id,
