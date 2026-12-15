@@ -25,7 +25,7 @@ pub(crate) mod par2;
 pub(crate) mod rar;
 pub(crate) mod yenc;
 
-pub use nntp::{DEFAULT_DOWNLOAD_WORKERS, NntpConfig};
+pub use nntp::{DEFAULT_DOWNLOAD_WORKERS, NntpConfig, RequestPriority};
 pub use nzb::{NzbDocument, NzbFile, parse_nzb_document, peek_release_title};
 pub use pool::SegmentPool;
 pub use streamer::{

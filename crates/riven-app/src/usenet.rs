@@ -97,6 +97,9 @@ fn spawn_meta_compaction(streamer: riven_usenet::UsenetStreamer) {
         let mut reclaimed = 0i64;
         loop {
             tick.tick().await;
+            if riven_usenet::state::global_active_streams().has_active() {
+                continue;
+            }
             match streamer.compact_outdated_meta(BATCH).await {
                 Ok((0, _)) => {
                     if total > 0 {

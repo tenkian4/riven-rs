@@ -3,9 +3,8 @@
 
 use anyhow::Result;
 use riven_core::entities::usenet_file_health;
-use sea_orm::ActiveValue::Set;
 use sea_orm::ExprTrait;
-use sea_orm::sea_query::{Expr, OnConflict};
+use sea_orm::sea_query::Expr;
 use sea_orm::{
     ColumnTrait, DbBackend, EntityTrait, FromQueryResult, QueryFilter, QuerySelect, Statement,
 };
@@ -24,11 +23,13 @@ pub struct UsenetFileToCheck {
     pub path: String,
 }
 
-/// Distinct usenet files ordered least-recently-checked first (never-checked
-/// lead). The scanner pulls a small batch each tick.
+/// Distinct usenet files ordered by age-tiered check priority:
+/// - never checked first (`checked_at IS NULL`)
+/// - inconclusive (`status = 'unknown'` or `error_segments > 0`) after 30 minutes
+/// - files < 7 days old every 6 hours (highest DMCA / incomplete propagation risk)
+/// - files 7–30 days old every 24 hours
+/// - older files (> 30 days) every 30 days
 pub async fn usenet_files_due_for_check(limit: i64) -> Result<Vec<UsenetFileToCheck>> {
-    // DISTINCT ON + a LEFT JOIN into a derived table with NULLS-FIRST ordering
-    // has no clean builder form; keep the raw statement. No enum columns here.
     Ok(
         UsenetFileToCheck::find_by_statement(Statement::from_sql_and_values(
             DbBackend::Postgres,
@@ -39,7 +40,8 @@ pub async fn usenet_files_due_for_check(limit: i64) -> Result<Vec<UsenetFileToCh
                    usenet_info_hash AS info_hash,
                    usenet_file_index AS file_index,
                    media_item_id,
-                   path
+                   path,
+                   created_at
             FROM filesystem_entries
             WHERE usenet_info_hash IS NOT NULL
               AND usenet_file_index IS NOT NULL
@@ -47,7 +49,24 @@ pub async fn usenet_files_due_for_check(limit: i64) -> Result<Vec<UsenetFileToCh
         ) u
         LEFT JOIN usenet_file_health h
                ON h.info_hash = u.info_hash AND h.file_index = u.file_index
-        ORDER BY h.checked_at ASC NULLS FIRST
+        WHERE h.checked_at IS NULL
+           OR h.checked_at + (
+                CASE
+                    WHEN h.status = 'unknown' OR h.error_segments > 0 THEN INTERVAL '30 minutes'
+                    WHEN u.created_at > NOW() - INTERVAL '7 days' THEN INTERVAL '6 hours'
+                    WHEN u.created_at > NOW() - INTERVAL '30 days' THEN INTERVAL '24 hours'
+                    ELSE INTERVAL '30 days'
+                END
+           ) <= NOW()
+        ORDER BY COALESCE(
+            h.checked_at + CASE
+                WHEN h.status = 'unknown' OR h.error_segments > 0 THEN INTERVAL '30 minutes'
+                WHEN u.created_at > NOW() - INTERVAL '7 days' THEN INTERVAL '6 hours'
+                WHEN u.created_at > NOW() - INTERVAL '30 days' THEN INTERVAL '24 hours'
+                ELSE INTERVAL '30 days'
+            END,
+            '-infinity'::timestamptz
+        ) ASC
         LIMIT $1
         "#,
             [limit.into()],
@@ -70,40 +89,57 @@ pub struct UsenetHealthUpdate<'a> {
 }
 
 /// Insert or update the health record for one usenet file. Stamps `checked_at`.
+/// When a check is inconclusive (`unknown`), preserve an existing non-`unknown`
+/// verdict so transient provider errors do not clobber healthy status.
 pub async fn upsert_usenet_file_health(u: UsenetHealthUpdate<'_>) -> Result<()> {
-    let now = chrono::Utc::now().fixed_offset();
-    usenet_file_health::Entity::insert(usenet_file_health::ActiveModel {
-        info_hash: Set(u.info_hash.to_owned()),
-        file_index: Set(u.file_index),
-        media_item_id: Set(u.media_item_id),
-        status: Set(u.status.to_owned()),
-        total_segments: Set(u.total_segments),
-        sampled_segments: Set(u.sampled_segments),
-        missing_segments: Set(u.missing_segments),
-        error_segments: Set(u.error_segments),
-        checked_at: Set(Some(now)),
-        updated_at: Set(now),
-        ..Default::default()
-    })
-    .on_conflict(
-        OnConflict::columns([
-            usenet_file_health::Column::InfoHash,
-            usenet_file_health::Column::FileIndex,
-        ])
-        .update_columns([
-            usenet_file_health::Column::MediaItemId,
-            usenet_file_health::Column::Status,
-            usenet_file_health::Column::TotalSegments,
-            usenet_file_health::Column::SampledSegments,
-            usenet_file_health::Column::MissingSegments,
-            usenet_file_health::Column::ErrorSegments,
-            usenet_file_health::Column::CheckedAt,
-            usenet_file_health::Column::UpdatedAt,
-        ])
-        .to_owned(),
-    )
-    .exec(orm())
-    .await?;
+    let stmt = Statement::from_sql_and_values(
+        DbBackend::Postgres,
+        r#"
+        INSERT INTO usenet_file_health (
+            info_hash, file_index, media_item_id, status,
+            total_segments, sampled_segments, missing_segments, error_segments,
+            checked_at, updated_at
+        )
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW(), NOW())
+        ON CONFLICT (info_hash, file_index) DO UPDATE SET
+            media_item_id = EXCLUDED.media_item_id,
+            status = CASE
+                WHEN EXCLUDED.status = 'unknown' AND usenet_file_health.status <> 'unknown'
+                THEN usenet_file_health.status
+                ELSE EXCLUDED.status
+            END,
+            total_segments = CASE
+                WHEN EXCLUDED.status = 'unknown' AND usenet_file_health.status <> 'unknown'
+                THEN usenet_file_health.total_segments
+                ELSE EXCLUDED.total_segments
+            END,
+            sampled_segments = CASE
+                WHEN EXCLUDED.status = 'unknown' AND usenet_file_health.status <> 'unknown'
+                THEN usenet_file_health.sampled_segments
+                ELSE EXCLUDED.sampled_segments
+            END,
+            missing_segments = CASE
+                WHEN EXCLUDED.status = 'unknown' AND usenet_file_health.status <> 'unknown'
+                THEN usenet_file_health.missing_segments
+                ELSE EXCLUDED.missing_segments
+            END,
+            error_segments = EXCLUDED.error_segments,
+            checked_at = NOW(),
+            updated_at = NOW()
+        "#,
+        [
+            u.info_hash.to_owned().into(),
+            u.file_index.into(),
+            u.media_item_id.into(),
+            u.status.to_owned().into(),
+            u.total_segments.into(),
+            u.sampled_segments.into(),
+            u.missing_segments.into(),
+            u.error_segments.into(),
+        ],
+    );
+    use sea_orm::ConnectionTrait;
+    orm().execute_raw(stmt).await?;
     Ok(())
 }
 

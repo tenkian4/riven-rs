@@ -1,6 +1,6 @@
 use bytes::Bytes;
 
-use crate::nntp::NntpError;
+use crate::nntp::{NntpError, RequestPriority};
 use crate::segments::SegmentList;
 
 use super::salvage::ReadSalvage;
@@ -172,25 +172,29 @@ impl UsenetStreamer {
 
     /// Fetch one article through the shared segment path.
     pub(super) async fn fetch_article(&self, message_id: &str) -> Result<Bytes, StreamerError> {
-        Ok(self.pool.fetch_segment(message_id).await?)
+        Ok(self
+            .pool
+            .fetch_segment_with_priority(message_id, RequestPriority::Normal)
+            .await?)
     }
 
     /// [`fetch_article`](Self::fetch_article), but on a **permanently dead**
     /// article return `hole_len` zero bytes instead of an error, so playback
     /// continues past it. See [`super::salvage`] for the rules.
     ///
-    /// The permanence check is the pool's missing set rather than the error
-    /// itself. `fetch_sequential` returns whatever the last provider said, so
-    /// an `ArticleNotFound` can come back when an earlier provider merely
-    /// errored — the missing set is written only when every provider agreed,
-    /// which is the condition that makes a hole the right answer.
+    /// Uses [`RequestPriority::Playback`] so streaming reads preempt ingest and
+    /// background health scans on the NNTP pool.
     pub(super) async fn fetch_article_or_hole(
         &self,
         message_id: &str,
         hole_len: u64,
         salvage: &mut ReadSalvage,
     ) -> Result<Bytes, StreamerError> {
-        match self.pool.fetch_segment(message_id).await {
+        match self
+            .pool
+            .fetch_segment_with_priority(message_id, RequestPriority::Playback)
+            .await
+        {
             Ok(bytes) => Ok(bytes),
             Err(NntpError::ArticleNotFound(status)) => {
                 if !self.pool.missing().contains(message_id) || !salvage.claim(hole_len) {
@@ -208,17 +212,16 @@ impl UsenetStreamer {
     }
 
     /// Start every article a range spans, without waiting for any of them.
-    ///
-    /// This is streamnzb's `ReadAheadSegment`: warm the shared segment cache so
-    /// the walk that follows either hits it or joins a fetch already on the
-    /// wire, instead of paying each article's round trip end to end. The pool's
-    /// single-flight keys on message-id, so overlapping ranges coalesce and a
-    /// warm start is never a duplicate fetch.
     pub(super) fn warm_articles<'a>(&self, message_ids: impl Iterator<Item = &'a str>) {
         for message_id in message_ids {
             let pool = self.pool.clone();
             let message_id = message_id.to_string();
-            tokio::spawn(async move { drop(pool.fetch_segment(&message_id).await) });
+            tokio::spawn(async move {
+                drop(
+                    pool.fetch_segment_with_priority(&message_id, RequestPriority::Playback)
+                        .await,
+                );
+            });
         }
     }
 }

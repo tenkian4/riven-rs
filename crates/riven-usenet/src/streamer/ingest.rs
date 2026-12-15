@@ -510,7 +510,8 @@ impl UsenetStreamer {
         // remaining Stat for that set. `buffer_unordered` (not `buffered`)
         // so a failure anywhere in the batch is seen as soon as it resolves,
         // not held back behind an earlier still-in-flight volume.
-        let mut header_bytes: Vec<Option<Vec<u8>>> = (0..parts.len()).map(|_| None).collect();
+        let mut header_bytes: Vec<Option<(Vec<u8>, Option<u64>)>> =
+            (0..parts.len()).map(|_| None).collect();
         {
             let mut fetches = stream::iter(parts.iter().cloned().enumerate())
                 .map(move |(vol_idx, part)| {
@@ -544,17 +545,20 @@ impl UsenetStreamer {
         if header_bytes.iter().any(Option::is_none) {
             return Ok(None);
         }
-        let header_bytes: Vec<Vec<u8>> = header_bytes.into_iter().flatten().collect();
+        let header_bytes: Vec<(Vec<u8>, Option<u64>)> =
+            header_bytes.into_iter().flatten().collect();
 
         let mut volume_entries: Vec<Vec<RarVolumeFileEntry>> = Vec::with_capacity(parts.len());
         let mut archive_format: Option<rar::RarFormat> = None;
 
-        for (vol_idx, (part, header)) in parts.iter_mut().zip(header_bytes).enumerate() {
-            if let Some(first_seg) = part.segments.first()
-                && let Some(size) = self.pool.decoded_size(first_seg.message_id)
-            {
-                part.decoded_seg_size = Some(size);
-            }
+        for (vol_idx, (part, (header, first_seg_len))) in
+            parts.iter_mut().zip(header_bytes).enumerate()
+        {
+            part.decoded_seg_size = first_seg_len.or_else(|| {
+                part.segments
+                    .first()
+                    .and_then(|first_seg| self.pool.decoded_size(first_seg.message_id))
+            });
             let parsed = match rar::parse_volume_header(&header) {
                 Ok(h) => h,
                 Err(error) => {
@@ -837,16 +841,20 @@ impl UsenetStreamer {
         &self,
         part: &NzbRarPart,
         wanted: u64,
-    ) -> Result<Vec<u8>, StreamerError> {
+    ) -> Result<(Vec<u8>, Option<u64>), StreamerError> {
         let mut buf: Vec<u8> = Vec::with_capacity(wanted as usize + 4096);
-        for seg in &part.segments {
+        let mut first_seg_len: Option<u64> = None;
+        for (idx, seg) in part.segments.iter().enumerate() {
             let decoded = self.fetch_article(seg.message_id).await?;
+            if idx == 0 {
+                first_seg_len = Some(decoded.len() as u64);
+            }
             buf.extend_from_slice(&decoded);
             if (buf.len() as u64) >= wanted {
                 break;
             }
         }
-        Ok(buf)
+        Ok((buf, first_seg_len))
     }
 
     /// Fetch and parse this NZB's PAR2 index — the smallest `.par2` file,

@@ -8,7 +8,7 @@ use redis::AsyncCommands;
 use riven_core::settings::PluginSettings;
 use riven_usenet::segments::SegmentList;
 use riven_usenet::streamer::{NzbMeta, NzbMetaSource};
-use riven_usenet::{SegmentPool, UsenetStreamer};
+use riven_usenet::{RequestPriority, SegmentPool, UsenetStreamer};
 use sea_orm::{DbBackend, FromQueryResult, Statement};
 use serde::{Deserialize, Serialize};
 
@@ -82,6 +82,7 @@ struct PassSummary {
 struct HealthCheckRow {
     id: i64,
     info_hash: String,
+    file_index: Option<i32>,
     media_item_id: i64,
     /// Library path of the entry — the only human-readable identity available
     /// here, and what every log line below is named by.
@@ -95,7 +96,8 @@ async fn run_once(
 ) -> Result<PassSummary> {
     let rows = HealthCheckRow::find_by_statement(Statement::from_sql_and_values(
         DbBackend::Postgres,
-        "SELECT fe.id, COALESCE(s.info_hash, '') AS info_hash, fe.media_item_id, fe.path \
+        "SELECT fe.id, COALESCE(fe.usenet_info_hash, s.info_hash, '') AS info_hash, \
+                fe.usenet_file_index AS file_index, fe.media_item_id, fe.path \
          FROM filesystem_entries fe \
          LEFT JOIN streams s ON s.id = fe.stream_id \
          WHERE fe.plugin = $1 AND fe.entry_type::text = 'media' \
@@ -112,6 +114,7 @@ async fn run_once(
     for HealthCheckRow {
         id: entry_id,
         info_hash,
+        file_index,
         media_item_id,
         path,
     } in rows
@@ -147,7 +150,7 @@ async fn run_once(
             }
         };
 
-        let segments = sample_segments(&meta);
+        let segments = sample_segments(&meta, file_index);
         if segments.is_empty() {
             set_state(&mut redis, &key, &prior, PER_ENTRY_INTERVAL).await;
             continue;
@@ -250,11 +253,14 @@ async fn set_state(
 /// by altmount's strategic sample: the head catches DMCA takedowns that
 /// start at the release's first segment, the tail catches truncated
 /// uploads, and the middle catches generic retention loss.
-fn sample_segments(meta: &NzbMeta) -> SegmentList {
-    let Some(first) = meta.files.first() else {
+fn sample_segments(meta: &NzbMeta, file_index: Option<i32>) -> SegmentList {
+    let idx = file_index
+        .and_then(|i| usize::try_from(i).ok())
+        .unwrap_or(0);
+    let Some(target) = meta.files.get(idx).or_else(|| meta.files.first()) else {
         return SegmentList::default();
     };
-    let all: SegmentList = match &first.source {
+    let all: SegmentList = match &target.source {
         NzbMetaSource::Direct { segments, .. } => segments.clone(),
         NzbMetaSource::Rar { parts, .. } => parts.iter().flat_map(|p| p.segments.iter()).collect(),
     };
@@ -288,7 +294,10 @@ async fn stat_sample(pool: &SegmentPool, segments: &SegmentList) -> (usize, usiz
     let mut total = 0usize;
     for seg in segments {
         total += 1;
-        match pool.stat_segment(seg.message_id).await {
+        match pool
+            .stat_segment_with_priority(seg.message_id, RequestPriority::Background)
+            .await
+        {
             Ok(true) => alive += 1,
             Ok(false) => {}
             Err(error) => {

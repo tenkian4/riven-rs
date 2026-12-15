@@ -20,9 +20,9 @@ const DEFAULT_CAPACITY: usize = 50_000;
 /// marked an article dead for the lifetime of the process, and the only way
 /// back was a restart.
 ///
-/// Ten minutes is comet's `MISSING_TTL`, and the cost of being wrong in this
-/// direction is one STAT per article per ten minutes.
-const MISSING_TTL: Duration = Duration::from_secs(10 * 60);
+/// Thirty minutes keeps repeated seeks/pauses across a stream from re-querying
+/// dead segments while still recovering after transient backend issues.
+const MISSING_TTL: Duration = Duration::from_secs(30 * 60);
 
 pub struct MissingCache {
     inner: Mutex<LruCache<String, Instant>>,
@@ -102,12 +102,12 @@ mod tests {
     #[tokio::test(start_paused = true)]
     async fn a_missing_id_is_probed_again_once_its_ttl_expires() {
         let cache = MissingCache::with_capacity(8);
-        assert_eq!(MISSING_TTL, Duration::from_secs(600));
+        assert_eq!(MISSING_TTL, Duration::from_secs(1800));
         cache.insert("blip@test");
         assert!(cache.contains("blip@test"));
         assert_eq!(cache.len(), 1);
 
-        tokio::time::advance(Duration::from_secs(599)).await;
+        tokio::time::advance(Duration::from_secs(1799)).await;
         assert!(cache.contains("blip@test"), "still inside the TTL");
 
         tokio::time::advance(Duration::from_secs(2)).await;

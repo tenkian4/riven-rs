@@ -11,6 +11,7 @@ use std::time::Duration;
 use futures::StreamExt;
 use futures::stream;
 
+use crate::nntp::RequestPriority;
 use crate::pool::SegmentPool;
 
 /// Commands written to one connection before its replies are read.
@@ -52,6 +53,25 @@ pub async fn sweep_all(
     stop_on_first_miss: bool,
     label: &str,
 ) -> SweepCounts {
+    sweep_all_with_priority(
+        pool,
+        message_ids,
+        concurrency,
+        stop_on_first_miss,
+        label,
+        RequestPriority::Normal,
+    )
+    .await
+}
+
+pub async fn sweep_all_with_priority(
+    pool: &SegmentPool,
+    message_ids: Vec<String>,
+    concurrency: usize,
+    stop_on_first_miss: bool,
+    label: &str,
+    priority: RequestPriority,
+) -> SweepCounts {
     let total = message_ids.len();
     if total == 0 {
         return SweepCounts::default();
@@ -72,7 +92,7 @@ pub async fn sweep_all(
     let sweep = async {
         let mut probes = stream::iter(batches)
             .map(|batch| async move {
-                let result = pool.stat_batch(&batch).await;
+                let result = pool.stat_batch_with_priority(&batch, priority).await;
                 (batch.len(), result)
             })
             .buffer_unordered(concurrent_batches);

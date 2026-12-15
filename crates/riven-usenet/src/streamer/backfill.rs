@@ -5,6 +5,8 @@
 
 use std::sync::Arc;
 
+use crate::nntp::RequestPriority;
+
 use super::meta::{NzbMeta, NzbMetaSource};
 use super::store;
 use super::{StreamerError, UsenetStreamer};
@@ -76,7 +78,11 @@ impl UsenetStreamer {
             let ids: Vec<String> = batch.iter().map(|(_, _, mid, _)| mid.clone()).collect();
             let probed = self
                 .pool
-                .fetch_batch(&ids, BACKFILL_FALLBACK_CONCURRENCY)
+                .fetch_batch_with_priority(
+                    &ids,
+                    BACKFILL_FALLBACK_CONCURRENCY,
+                    RequestPriority::Background,
+                )
                 .await;
 
             for ((si, pi, _, name), result) in batch.iter().zip(probed) {

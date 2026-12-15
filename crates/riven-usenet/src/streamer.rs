@@ -18,7 +18,7 @@ use sea_orm::DatabaseConnection;
 
 use riven_core::cache::CacheStats;
 
-use crate::nntp::NntpConfig;
+use crate::nntp::{NntpConfig, RequestPriority};
 use crate::pool::SegmentPool;
 use crate::segments::SegmentList;
 use crate::state::StreamerState;
@@ -482,8 +482,15 @@ impl UsenetStreamer {
         }
 
         let concurrency = self.pool.total_connections().min(n);
-        let counts =
-            validation::sweep_all(&self.pool, sample, concurrency, false, &file.filename).await;
+        let counts = validation::sweep_all_with_priority(
+            &self.pool,
+            sample,
+            concurrency,
+            false,
+            &file.filename,
+            RequestPriority::Background,
+        )
+        .await;
 
         Ok(AvailabilityScan {
             total_segments: total,
@@ -535,7 +542,15 @@ impl UsenetStreamer {
             missing,
             errors,
             checked,
-        } = validation::sweep_all(&self.pool, message_ids, concurrency, false, meta.label()).await;
+        } = validation::sweep_all_with_priority(
+            &self.pool,
+            message_ids,
+            concurrency,
+            false,
+            meta.label(),
+            RequestPriority::Background,
+        )
+        .await;
 
         let checked_f = checked.max(1) as f64;
         if (missing as f64 / checked_f) * 100.0 > acceptable_missing_pct {

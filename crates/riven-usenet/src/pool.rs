@@ -14,7 +14,9 @@ use riven_core::cache::{ByteLru, SEGMENT, SEGMENT_SIZES};
 use tokio::sync::oneshot;
 use tokio::time::Instant;
 
-use crate::nntp::{ClientPool, NntpError, NntpProvider, ProviderHealth, ProviderTraffic};
+use crate::nntp::{
+    ClientPool, NntpError, NntpProvider, ProviderHealth, ProviderTraffic, RequestPriority,
+};
 use crate::state::{FetchEntry, InFlight};
 use crate::yenc;
 
@@ -138,9 +140,19 @@ impl SegmentPool {
         order
     }
 
-    /// Fetch and decode a segment. Coalesces concurrent callers for the same
-    /// message-id onto one wire fetch.
+    /// Fetch and decode a segment at normal priority. Coalesces concurrent callers
+    /// for the same message-id onto one wire fetch.
     pub async fn fetch_segment(self: &Arc<Self>, message_id: &str) -> Result<Bytes, NntpError> {
+        self.fetch_segment_with_priority(message_id, RequestPriority::Normal)
+            .await
+    }
+
+    /// Fetch and decode a segment with an explicit [`RequestPriority`] lane.
+    pub async fn fetch_segment_with_priority(
+        self: &Arc<Self>,
+        message_id: &str,
+        priority: RequestPriority,
+    ) -> Result<Bytes, NntpError> {
         loop {
             if let Some(hit) = self.cache.get(message_id) {
                 return Ok(hit);
@@ -158,7 +170,7 @@ impl SegmentPool {
                     let pool = self.clone();
                     let (result_tx, result_rx) = oneshot::channel();
                     tokio::spawn(async move {
-                        let result = pool.fetch_from_providers(&key).await;
+                        let result = pool.fetch_from_providers(&key, priority).await;
                         pool.inflight.finish(&key, &slot);
                         drop(result_tx.send(result));
                     });
@@ -188,7 +200,58 @@ impl SegmentPool {
     /// provider says `430` the id is permanently missing. The losing fetch is
     /// dropped mid-read, which leaves its connection poisoned, so the pool
     /// discards that socket rather than reusing it.
-    async fn fetch_from_providers(&self, message_id: &Arc<str>) -> Result<Bytes, NntpError> {
+    async fn fetch_from_providers(
+        &self,
+        message_id: &Arc<str>,
+        priority: RequestPriority,
+    ) -> Result<Bytes, NntpError> {
+        let (result, attempted, mut all_not_found) =
+            self.fetch_from_providers_once(message_id, priority).await;
+        if let Ok(bytes) = result {
+            return Ok(bytes);
+        }
+
+        // Transient 430 recheck on playback reads: before committing an article
+        // into the permanent-missing cache, confirm with a fast STAT sweep in
+        // case a backend temporarily misreported 430 during spool rotation.
+        if attempted
+            && all_not_found
+            && priority == RequestPriority::Playback
+            && let Ok(true) = self
+                .stat_segment_across_providers(message_id, RequestPriority::Playback)
+                .await
+        {
+            tracing::debug!(
+                message_id = %message_id,
+                "transient 430 recheck found article via STAT; retrying BODY fetch"
+            );
+            let (retry_res, retry_attempted, retry_all_not_found) =
+                self.fetch_from_providers_once(message_id, priority).await;
+            if let Ok(bytes) = retry_res {
+                return Ok(bytes);
+            }
+            all_not_found = retry_attempted && retry_all_not_found;
+            self.metrics.record_failed();
+            if all_not_found {
+                tracing::warn!(message_id = %message_id, "article missing on every provider");
+                self.missing.insert(message_id);
+            }
+            return retry_res;
+        }
+
+        self.metrics.record_failed();
+        if attempted && all_not_found {
+            tracing::warn!(message_id = %message_id, "article missing on every provider");
+            self.missing.insert(message_id);
+        }
+        result
+    }
+
+    async fn fetch_from_providers_once(
+        &self,
+        message_id: &Arc<str>,
+        priority: RequestPriority,
+    ) -> (Result<Bytes, NntpError>, bool, bool) {
         const MAX_PARALLEL: usize = 2;
 
         let order = self.attempt_order();
@@ -205,7 +268,7 @@ impl SegmentPool {
             let provider = Arc::clone(provider);
             async move {
                 let started = Instant::now();
-                let result = self.fetch_from(&provider, message_id).await;
+                let result = self.fetch_from(&provider, message_id, priority).await;
                 (provider, started.elapsed(), result)
             }
         };
@@ -248,7 +311,7 @@ impl SegmentPool {
                                 "won a hedged fetch; dropping the slower one"
                             );
                         }
-                        return Ok(bytes);
+                        return (Ok(bytes), attempted, false);
                     }
                     Err(NntpError::ArticleNotFound(status)) => {
                         provider.record_not_found();
@@ -293,20 +356,20 @@ impl SegmentPool {
             }
         }
 
-        self.metrics.record_failed();
-        if attempted && all_not_found {
-            tracing::warn!(message_id = %message_id, "article missing on every provider");
-            self.missing.insert(message_id);
-        }
-        Err(last_err.unwrap_or(NntpError::Protocol("no providers configured")))
+        (
+            Err(last_err.unwrap_or(NntpError::Protocol("no providers configured"))),
+            attempted,
+            all_not_found,
+        )
     }
 
     async fn fetch_from(
         &self,
         provider: &Arc<ClientPool>,
         message_id: &Arc<str>,
+        priority: RequestPriority,
     ) -> Result<Bytes, NntpError> {
-        let mut lease = provider.acquire().await?;
+        let mut lease = provider.acquire_with_priority(priority).await?;
         let body = lease.body(message_id, provider.article_budget()).await?;
         drop(lease);
         self.decode_and_cache(message_id, body).await
@@ -357,21 +420,23 @@ impl SegmentPool {
         message_ids: &[String],
         fallback_concurrency: usize,
     ) -> Vec<Result<Bytes, NntpError>> {
-        self.prime_batch(message_ids).await;
+        self.fetch_batch_with_priority(message_ids, fallback_concurrency, RequestPriority::Normal)
+            .await
+    }
 
-        // Everything primed is a cache hit that never reaches the wire. What
-        // priming missed goes through the per-article path, which is where
-        // failover, single-flight and the permanent-missing rule live — so
-        // pipelining stays a pure optimisation and cannot change an outcome.
-        // Each future owns its id and its own handle on the pool. Borrowing
-        // them across `buffer_unordered` instead leaves the returned futures
-        // with anonymous lifetimes that defeat `Send` inference at the
-        // VFS `ByteSource` impl above this.
+    pub async fn fetch_batch_with_priority(
+        self: &Arc<Self>,
+        message_ids: &[String],
+        fallback_concurrency: usize,
+        priority: RequestPriority,
+    ) -> Vec<Result<Bytes, NntpError>> {
+        self.prime_batch(message_ids, priority).await;
+
         let owned: Vec<(usize, String)> = message_ids.iter().cloned().enumerate().collect();
         let mut results: Vec<(usize, Result<Bytes, NntpError>)> = futures::stream::iter(owned)
             .map(|(index, id)| {
                 let pool = Arc::clone(self);
-                async move { (index, pool.fetch_segment(&id).await) }
+                async move { (index, pool.fetch_segment_with_priority(&id, priority).await) }
             })
             .buffer_unordered(fallback_concurrency.max(1))
             .collect()
@@ -380,31 +445,7 @@ impl SegmentPool {
         results.into_iter().map(|(_, result)| result).collect()
     }
 
-    /// Best-effort: pipeline every id not already staged over one connection
-    /// from the healthiest provider and stage whatever comes back.
-    ///
-    /// Every failure path here is a silent `return` on purpose. This only ever
-    /// saves the caller a round trip; [`fetch_batch`](Self::fetch_batch)
-    /// re-checks every id afterwards, so a provider that mishandles pipelined
-    /// `BODY` costs one wasted attempt and nothing else.
-    ///
-    /// Two things it deliberately does not do. It does not feed the provider's
-    /// latency EWMA — a batch's duration is `n` articles' worth and would make
-    /// [`ClientPool::article_budget`] nonsense — nor its failure counters,
-    /// which the per-article retry underneath records properly. And it does not
-    /// consult the single-flight table, so an id already in flight elsewhere
-    /// may be fetched twice; that is wasted bytes on a background path, not a
-    /// wrong answer, and checking would need a lock this path has no other
-    /// reason to take.
-    async fn prime_batch(self: &Arc<Self>, message_ids: &[String]) {
-        // `contains`, not `get`: this is a scheduling probe over candidates, and
-        // `get` both counts a lookup and promotes what it finds. Counting here
-        // booked a second miss for every id that then missed again in
-        // `fetch_segment`, which is why the segment cache reported a 33.9 % hit
-        // rate under playback against exactly half as many wire fetches as
-        // misses — the real figure was 50.7 %. Promoting is wrong for the same
-        // reason: a look-ahead candidate no reader has asked for should not
-        // outrank a segment one did.
+    async fn prime_batch(self: &Arc<Self>, message_ids: &[String], priority: RequestPriority) {
         let wanted: Vec<String> = message_ids
             .iter()
             .filter(|id| !self.cache.contains(id.as_str()) && !self.missing.contains(id))
@@ -417,16 +458,8 @@ impl SegmentPool {
             return;
         };
 
-        // Chunked here rather than trusted to callers, because the cost of an
-        // unbounded batch is paid in memory, not time: `body_many` holds every
-        // reply it has read until the batch finishes, so an `n`-article batch
-        // is `n` article buffers resident at once. One caller
-        // (`fetch_par2_blob`) passes a whole file's segment list, which made
-        // that unbounded. Peak is now PIPELINE_DEPTH buffers whatever the
-        // caller asks for, and the round-trip saving is barely touched — a
-        // chunk of 4 still eliminates three quarters of the round trips.
         for chunk in wanted.chunks(PIPELINE_DEPTH) {
-            if !self.prime_chunk(provider, chunk).await {
+            if !self.prime_chunk(provider, chunk, priority).await {
                 return;
             }
         }
@@ -434,15 +467,17 @@ impl SegmentPool {
 
     /// One pipelined chunk. `false` means stop — the connection failed, and the
     /// remaining chunks would only repeat the failure.
-    async fn prime_chunk(self: &Arc<Self>, provider: &Arc<ClientPool>, chunk: &[String]) -> bool {
-        // One article's budget per article in the chunk: the replies arrive
-        // back to back, so the chunk is allowed the sum of what its members
-        // would each have been allowed alone.
+    async fn prime_chunk(
+        self: &Arc<Self>,
+        provider: &Arc<ClientPool>,
+        chunk: &[String],
+        priority: RequestPriority,
+    ) -> bool {
         let budget = provider
             .article_budget()
             .saturating_mul(u32::try_from(chunk.len()).unwrap_or(u32::MAX));
 
-        let Ok(mut lease) = provider.acquire().await else {
+        let Ok(mut lease) = provider.acquire_with_priority(priority).await else {
             return false;
         };
         let bodies = match lease.body_many(chunk, budget).await {
@@ -460,9 +495,6 @@ impl SegmentPool {
         drop(lease);
 
         for (id, body) in chunk.iter().zip(bodies) {
-            // A `430` here says only that *this* provider lacks the article.
-            // Whether every provider agrees — the thing that makes an id
-            // permanently missing — is not this path's call to make.
             let Ok(body) = body else { continue };
             drop(self.decode_and_cache(&Arc::from(id.as_str()), body).await);
         }
@@ -470,22 +502,29 @@ impl SegmentPool {
     }
 
     /// STAT a batch over **one** connection from the healthiest provider, with
-    /// every command written before any reply is read. A sweep of `n` articles
-    /// then costs one connection and one round trip instead of `n` of each.
-    ///
-    /// Ids that provider reports missing are re-checked across every provider,
-    /// since "missing" is only true when they all agree.
+    /// every command written before any reply is read.
     pub async fn stat_batch(&self, message_ids: &[String]) -> Result<Vec<bool>, NntpError> {
+        self.stat_batch_with_priority(message_ids, RequestPriority::Normal)
+            .await
+    }
+
+    pub async fn stat_batch_with_priority(
+        &self,
+        message_ids: &[String],
+        priority: RequestPriority,
+    ) -> Result<Vec<bool>, NntpError> {
         let Some(provider) = self.attempt_order().into_iter().next() else {
             return Err(NntpError::Protocol("no providers configured"));
         };
         let mut present = {
-            let mut lease = provider.acquire().await?;
+            let mut lease = provider.acquire_with_priority(priority).await?;
             lease.stat_many(message_ids).await?
         };
         for (index, found) in present.iter_mut().enumerate() {
             if !*found {
-                *found = self.stat_segment(&message_ids[index]).await?;
+                *found = self
+                    .stat_segment_with_priority(&message_ids[index], priority)
+                    .await?;
             }
         }
         Ok(present)
@@ -494,13 +533,31 @@ impl SegmentPool {
     /// `STAT` a message-id, trying providers in order. `Ok(false)` only once
     /// every provider agrees the article is gone.
     pub async fn stat_segment(&self, message_id: &str) -> Result<bool, NntpError> {
+        self.stat_segment_with_priority(message_id, RequestPriority::Normal)
+            .await
+    }
+
+    pub async fn stat_segment_with_priority(
+        &self,
+        message_id: &str,
+        priority: RequestPriority,
+    ) -> Result<bool, NntpError> {
         if self.missing.contains(message_id) {
             return Ok(false);
         }
+        self.stat_segment_across_providers(message_id, priority)
+            .await
+    }
+
+    async fn stat_segment_across_providers(
+        &self,
+        message_id: &str,
+        priority: RequestPriority,
+    ) -> Result<bool, NntpError> {
         let mut last_err: Option<NntpError> = None;
         let mut all_reported = true;
         for provider in self.attempt_order() {
-            let mut lease = match provider.acquire().await {
+            let mut lease = match provider.acquire_with_priority(priority).await {
                 Ok(lease) => lease,
                 Err(error) => {
                     all_reported = false;
@@ -1039,5 +1096,139 @@ mod tests {
             }
         });
         (addr, handle)
+    }
+
+    async fn spawn_corrupt_crc_server() -> (std::net::SocketAddr, tokio::task::JoinHandle<()>) {
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+        use tokio::net::TcpListener;
+
+        let mut bad = crate::yenc::tests::encode_single(FAKE_SEGMENT_PAYLOAD, "bad.bin");
+        let last = bad.len() - 3;
+        bad[last] = if bad[last] == b'0' { b'1' } else { b'0' };
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let handle = tokio::spawn(async move {
+            loop {
+                let Ok((socket, _)) = listener.accept().await else {
+                    return;
+                };
+                let bad = bad.clone();
+                tokio::spawn(async move {
+                    let (read_half, mut write_half) = socket.into_split();
+                    if write_half.write_all(b"200 fake\r\n").await.is_err() {
+                        return;
+                    }
+                    let mut lines = BufReader::new(read_half).lines();
+                    while let Ok(Some(line)) = lines.next_line().await {
+                        let reply: Vec<u8> = if line.starts_with("QUIT") {
+                            return;
+                        } else if line.starts_with("BODY") {
+                            let mut out = b"222 0 <bad@test>\r\n".to_vec();
+                            out.extend_from_slice(&bad);
+                            out.extend_from_slice(b"\r\n.\r\n");
+                            out
+                        } else {
+                            b"223 0 ok\r\n".to_vec()
+                        };
+                        if write_half.write_all(&reply).await.is_err() {
+                            return;
+                        }
+                    }
+                });
+            }
+        });
+        (addr, handle)
+    }
+
+    /// Serves 430 on the first BODY, then succeeds on STAT and subsequent BODY.
+    async fn spawn_transient_430_server() -> (std::net::SocketAddr, tokio::task::JoinHandle<()>) {
+        use std::sync::atomic::AtomicUsize;
+        use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+        use tokio::net::TcpListener;
+
+        let article = crate::yenc::tests::encode_single(FAKE_SEGMENT_PAYLOAD, "flaky.bin");
+        let body_calls = Arc::new(AtomicUsize::new(0));
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let handle = tokio::spawn(async move {
+            loop {
+                let Ok((socket, _)) = listener.accept().await else {
+                    return;
+                };
+                let article = article.clone();
+                let body_calls = Arc::clone(&body_calls);
+                tokio::spawn(async move {
+                    let (read_half, mut write_half) = socket.into_split();
+                    if write_half.write_all(b"200 fake\r\n").await.is_err() {
+                        return;
+                    }
+                    let mut lines = BufReader::new(read_half).lines();
+                    while let Ok(Some(line)) = lines.next_line().await {
+                        let reply: Vec<u8> = if line.starts_with("QUIT") {
+                            return;
+                        } else if line.starts_with("BODY") {
+                            if body_calls.fetch_add(1, Ordering::SeqCst) == 0 {
+                                b"430 transient spool miss\r\n".to_vec()
+                            } else {
+                                let mut out = b"222 0 <flaky@test>\r\n".to_vec();
+                                out.extend_from_slice(&article);
+                                out.extend_from_slice(b"\r\n.\r\n");
+                                out
+                            }
+                        } else if line.starts_with("STAT") {
+                            b"223 0 ok\r\n".to_vec()
+                        } else {
+                            b"111 20260101000000\r\n".to_vec()
+                        };
+                        if write_half.write_all(&reply).await.is_err() {
+                            return;
+                        }
+                    }
+                });
+            }
+        });
+        (addr, handle)
+    }
+
+    #[tokio::test]
+    async fn corrupt_yenc_pcrc32_fails_over_to_clean_provider() {
+        let (bad_addr, _bad) = spawn_corrupt_crc_server().await;
+        let (good_addr, _good) = spawn_fake_nntp_server().await;
+        let pool = SegmentPool::new(vec![provider(bad_addr, 2, 0), provider(good_addr, 2, 1)]);
+
+        let bytes = pool
+            .fetch_segment_with_priority("seg@test", RequestPriority::Playback)
+            .await
+            .unwrap();
+        assert_eq!(bytes.as_ref(), FAKE_SEGMENT_PAYLOAD);
+        assert_eq!(pool.providers()[0].consecutive_failure(), 1);
+    }
+
+    #[tokio::test]
+    async fn all_corrupt_yenc_pcrc32_returns_error_instead_of_poisoning_cache() {
+        let (bad_addr, _bad) = spawn_corrupt_crc_server().await;
+        let pool = SegmentPool::new(vec![provider(bad_addr, 2, 0)]);
+
+        let err = pool.fetch_segment("bad@test").await.unwrap_err();
+        assert!(matches!(err, NntpError::Protocol(_)));
+        assert!(!pool.cache().contains("bad@test"));
+        assert!(!pool.missing().contains("bad@test"));
+    }
+
+    #[tokio::test]
+    async fn transient_430_recheck_recovers_for_playback() {
+        let (addr, _server) = spawn_transient_430_server().await;
+        let pool = SegmentPool::new(vec![provider(addr, 2, 0)]);
+
+        let bytes = pool
+            .fetch_segment_with_priority("flaky@test", RequestPriority::Playback)
+            .await
+            .unwrap();
+        assert_eq!(bytes.as_ref(), FAKE_SEGMENT_PAYLOAD);
+        assert!(
+            !pool.missing().contains("flaky@test"),
+            "recovered transient miss must not be cached as missing"
+        );
     }
 }

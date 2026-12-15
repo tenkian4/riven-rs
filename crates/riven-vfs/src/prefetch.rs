@@ -479,14 +479,23 @@ impl Actor {
                 self.serve_pending();
                 self.dispatch();
             }
-            // One unreadable unit fails the reads waiting on it and nothing
-            // else. Sibling fills stay in flight and keep their bytes, the way
-            // streamnzb leaves a shared segment download alone when one reader
-            // gives up on it.
+            // One unreadable unit fails only the reads waiting on that unit's
+            // byte range and leaves unrelated concurrent reads intact.
             Err(error) => {
                 let message = error.to_string();
+                let kind = error.kind();
+                let fill_end = fill.start.saturating_add(self.config.unit).min(self.size);
+                let mut kept = Vec::with_capacity(self.pending.len());
                 for request in self.pending.drain(..) {
-                    request.respond(Err(io::Error::new(error.kind(), message.clone())));
+                    if request.start < fill_end && request.end() > fill.start {
+                        request.respond(Err(io::Error::new(kind, message.clone())));
+                    } else {
+                        kept.push(request);
+                    }
+                }
+                self.pending = kept;
+                if !self.pending.is_empty() {
+                    self.dispatch();
                 }
             }
         }
@@ -1346,5 +1355,60 @@ mod tests {
         let prefetcher = reader(source);
         assert_eq!(prefetcher.read(950, 100).await.unwrap().len(), 50);
         assert!(prefetcher.read(1_000, 100).await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_failed_unit_only_fails_overlapping_reads() {
+        struct FailUnitOneSource {
+            gate: Arc<tokio::sync::Notify>,
+            unit_0_started: Arc<tokio::sync::Notify>,
+        }
+
+        #[async_trait::async_trait]
+        impl ByteSource for FailUnitOneSource {
+            async fn read_range(&self, start: u64, end: u64) -> io::Result<Bytes> {
+                if start < 100 {
+                    self.unit_0_started.notify_one();
+                    self.gate.notified().await;
+                    let len = (end - start + 1) as usize;
+                    return Ok(Bytes::from(vec![b'a'; len]));
+                }
+                Err(io::Error::other("simulated unit 1 failure"))
+            }
+
+            async fn layout(&self) -> Option<SourceLayout> {
+                Some(SourceLayout { chunk_size: 100 })
+            }
+
+            fn size(&self) -> u64 {
+                1_000
+            }
+        }
+
+        let gate = Arc::new(tokio::sync::Notify::new());
+        let unit_0_started = Arc::new(tokio::sync::Notify::new());
+        let source = Arc::new(FailUnitOneSource {
+            gate: gate.clone(),
+            unit_0_started: unit_0_started.clone(),
+        });
+        let prefetcher = Arc::new(Prefetcher::new(source, next_file(), &Handle::current()));
+
+        let r0 = tokio::spawn({
+            let p = prefetcher.clone();
+            async move { p.read(0, 50).await }
+        });
+        unit_0_started.notified().await;
+
+        let r1 = tokio::spawn({
+            let p = prefetcher.clone();
+            async move { p.read(100, 50).await }
+        });
+
+        let err = r1.await.unwrap().unwrap_err();
+        assert_eq!(err.to_string(), "simulated unit 1 failure");
+
+        gate.notify_waiters();
+        let data0 = r0.await.unwrap().unwrap();
+        assert_eq!(data0.len(), 50);
     }
 }

@@ -17,7 +17,9 @@ mod client;
 mod pool;
 
 pub use client::{NntpClient, Traffic};
-pub use pool::{ClientPool, DEFAULT_ARTICLE_TIMEOUT, Lease, ProviderHealth, ProviderTraffic};
+pub use pool::{
+    ClientPool, DEFAULT_ARTICLE_TIMEOUT, Lease, ProviderHealth, ProviderTraffic, RequestPriority,
+};
 
 #[derive(Clone)]
 pub struct NntpServerConfig {

@@ -4,8 +4,8 @@
 //! Each byte `b` is encoded as `(b + 42) mod 256`, with the special bytes
 //! `\0`, `\n`, `\r`, `=` escaped: emit `=` followed by `(b + 42 + 64) mod 256`.
 //! Lines are CRLF-terminated. Headers are `=ybegin`, `=ypart` (multipart),
-//! `=yend`. We only need to decode the payload; CRC validation is
-//! best-effort (logged on mismatch but not fatal).
+//! `=yend`. We only need to decode the payload; CRC validation rejects corrupt
+//! segments so the segment pool can fail over to a healthy provider.
 //!
 //! The hot loop uses `memchr3` to find the next `=`, `\r`, or `\n` and
 //! bulk-decodes the run of plain bytes between them by subtracting 42 in a
@@ -37,6 +37,8 @@ pub enum YencError {
     Truncated,
     #[error("article decoded to {decoded} bytes but =yend declares {declared}")]
     SizeMismatch { declared: u64, decoded: u64 },
+    #[error("yEnc crc32 mismatch (declared {declared:08x}, computed {computed:08x})")]
+    CrcMismatch { declared: u32, computed: u32 },
 }
 
 /// Decode a yEnc-encoded NNTP article body. Input is the raw body bytes
@@ -51,7 +53,8 @@ pub enum YencError {
 pub fn decode(body: &[u8]) -> Result<Bytes, YencError> {
     let begin_idx = find_line_starting_with(body, b"=ybegin").ok_or(YencError::MissingBegin)?;
     let mut payload_start = line_end(body, begin_idx);
-    if body[payload_start..].starts_with(b"=ypart") {
+    let has_ypart = body[payload_start..].starts_with(b"=ypart");
+    if has_ypart {
         payload_start = line_end(body, payload_start);
     }
 
@@ -64,7 +67,8 @@ pub fn decode(body: &[u8]) -> Result<Bytes, YencError> {
             .ok_or(YencError::Truncated)?
     };
     let yend_line = &body[yend_idx..line_end(body, yend_idx)];
-    let declared_pcrc32 = declared_pcrc32(yend_line);
+    let declared_pcrc32 = declared_pcrc32(yend_line)
+        .or_else(|| (!has_ypart).then(|| declared_crc32(yend_line)).flatten());
 
     let payload = &body[payload_start..yend_idx];
     // Decoding only ever shrinks, so the encoded length is an upper bound the
@@ -92,6 +96,7 @@ pub fn decode(body: &[u8]) -> Result<Bytes, YencError> {
         && declared != computed
     {
         tracing::warn!(declared, computed, "yEnc pcrc32 mismatch");
+        return Err(YencError::CrcMismatch { declared, computed });
     }
 
     Ok(Bytes::from(out))
@@ -157,6 +162,11 @@ fn line_end(body: &[u8], start: usize) -> usize {
 /// The `pcrc32=` value of a `=yend` line, if it declares one.
 fn declared_pcrc32(line: &[u8]) -> Option<u32> {
     yend_field(line, "pcrc32=").and_then(|v| u32::from_str_radix(v, 16).ok())
+}
+
+/// The `crc32=` value of a `=yend` line (single-part posts).
+fn declared_crc32(line: &[u8]) -> Option<u32> {
+    yend_field(line, "crc32=").and_then(|v| u32::from_str_radix(v, 16).ok())
 }
 
 /// The `size=` value of a `=yend` line: the part's decoded length.
@@ -289,5 +299,19 @@ pub(crate) mod tests {
             Some(0xabcd)
         );
         assert_eq!(declared_pcrc32(b"=yend size=11\r\n"), None);
+    }
+
+    #[test]
+    fn crc_mismatch_returns_error_for_failover() {
+        let mut encoded = encode_single(b"clean payload", "corrupt.bin");
+        let idx = encoded.windows(7).position(|w| w == b"pcrc32=").unwrap();
+        // Flip the final hex char so declared pcrc32 disagrees with decoded payload.
+        let last = encoded.len() - 3;
+        encoded[last] = if encoded[last] == b'0' { b'1' } else { b'0' };
+        assert!(idx < last);
+        assert!(matches!(
+            decode(&encoded),
+            Err(YencError::CrcMismatch { .. })
+        ));
     }
 }

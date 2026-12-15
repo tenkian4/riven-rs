@@ -10,7 +10,7 @@ use std::sync::{Arc, Weak};
 use std::time::Duration;
 
 use parking_lot::Mutex;
-use tokio::sync::{OwnedSemaphorePermit, Semaphore};
+use tokio::sync::Notify;
 use tokio::time::Instant;
 
 use super::client::{NntpClient, Traffic};
@@ -75,11 +75,187 @@ const HEDGE_DEFAULT: Duration = Duration::from_secs(1);
 /// estimate moves an eighth of the way to each new observation.
 const LATENCY_EWMA_SHIFT: u32 = 3;
 
+/// Priority lane for borrowing NNTP connections.
+///
+/// Playback reads preempt normal ingest and background health/backfill work and
+/// keep reserved connection headroom while active streams are present.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
+pub enum RequestPriority {
+    Playback = 0,
+    #[default]
+    Normal = 1,
+    Background = 2,
+}
+
+#[derive(Default)]
+struct SlotsState {
+    in_use: usize,
+    playback_active: usize,
+    waiters: [usize; 3],
+}
+
+impl SlotsState {
+    fn effective_cap(
+        &self,
+        priority: RequestPriority,
+        capacity: usize,
+        streams_active: bool,
+    ) -> usize {
+        if !streams_active || capacity <= 1 {
+            return capacity;
+        }
+        match priority {
+            RequestPriority::Playback => capacity,
+            RequestPriority::Normal => {
+                let headroom = (capacity / 4).max(1).min(capacity - 1);
+                capacity - headroom
+            }
+            RequestPriority::Background => {
+                let headroom = (capacity / 2).max(1).min(capacity - 1);
+                capacity - headroom
+            }
+        }
+    }
+
+    fn can_acquire(
+        &self,
+        priority: RequestPriority,
+        capacity: usize,
+        streams_active: bool,
+    ) -> bool {
+        let higher_waiting = match priority {
+            RequestPriority::Playback => false,
+            RequestPriority::Normal => self.waiters[RequestPriority::Playback as usize] > 0,
+            RequestPriority::Background => {
+                self.waiters[RequestPriority::Playback as usize] > 0
+                    || self.waiters[RequestPriority::Normal as usize] > 0
+            }
+        };
+        !higher_waiting && self.in_use < self.effective_cap(priority, capacity, streams_active)
+    }
+}
+
+struct PrioritySlots {
+    capacity: usize,
+    state: Mutex<SlotsState>,
+    notify: Notify,
+}
+
+impl PrioritySlots {
+    fn new(capacity: usize) -> Arc<Self> {
+        Arc::new(Self {
+            capacity: capacity.max(1),
+            state: Mutex::new(SlotsState::default()),
+            notify: Notify::new(),
+        })
+    }
+
+    fn try_acquire(self: &Arc<Self>, priority: RequestPriority) -> Option<PriorityPermit> {
+        let mut guard = self.state.lock();
+        let streams_active =
+            guard.playback_active > 0 || crate::state::global_active_streams().has_active();
+        if !guard.can_acquire(priority, self.capacity, streams_active) {
+            return None;
+        }
+        guard.in_use += 1;
+        if priority == RequestPriority::Playback {
+            guard.playback_active += 1;
+        }
+        Some(PriorityPermit {
+            slots: Arc::clone(self),
+            priority,
+        })
+    }
+
+    async fn acquire(self: &Arc<Self>, priority: RequestPriority) -> PriorityPermit {
+        if let Some(permit) = self.try_acquire(priority) {
+            return permit;
+        }
+
+        struct WaiterGuard {
+            slots: Arc<PrioritySlots>,
+            priority: RequestPriority,
+            registered: bool,
+        }
+
+        impl Drop for WaiterGuard {
+            fn drop(&mut self) {
+                if !self.registered {
+                    return;
+                }
+                let idx = self.priority as usize;
+                let wake = {
+                    let mut guard = self.slots.state.lock();
+                    guard.waiters[idx] = guard.waiters[idx].saturating_sub(1);
+                    guard.waiters[idx] == 0
+                };
+                if wake {
+                    self.slots.notify.notify_waiters();
+                }
+            }
+        }
+
+        {
+            let mut guard = self.state.lock();
+            guard.waiters[priority as usize] += 1;
+        }
+        let mut waiter_guard = WaiterGuard {
+            slots: Arc::clone(self),
+            priority,
+            registered: true,
+        };
+
+        loop {
+            let mut notified = std::pin::pin!(self.notify.notified());
+            notified.as_mut().enable();
+            {
+                let mut guard = self.state.lock();
+                let streams_active =
+                    guard.playback_active > 0 || crate::state::global_active_streams().has_active();
+                if guard.can_acquire(priority, self.capacity, streams_active) {
+                    guard.waiters[priority as usize] =
+                        guard.waiters[priority as usize].saturating_sub(1);
+                    waiter_guard.registered = false;
+                    guard.in_use += 1;
+                    if priority == RequestPriority::Playback {
+                        guard.playback_active += 1;
+                    }
+                    drop(guard);
+                    self.notify.notify_waiters();
+                    return PriorityPermit {
+                        slots: Arc::clone(self),
+                        priority,
+                    };
+                }
+            }
+            notified.await;
+        }
+    }
+}
+
+struct PriorityPermit {
+    slots: Arc<PrioritySlots>,
+    priority: RequestPriority,
+}
+
+impl Drop for PriorityPermit {
+    fn drop(&mut self) {
+        {
+            let mut guard = self.slots.state.lock();
+            guard.in_use = guard.in_use.saturating_sub(1);
+            if self.priority == RequestPriority::Playback {
+                guard.playback_active = guard.playback_active.saturating_sub(1);
+            }
+        }
+        self.slots.notify.notify_waiters();
+    }
+}
+
 pub struct ClientPool {
     config: Arc<NntpServerConfig>,
     priority: i32,
     is_backup: bool,
-    slots: Arc<Semaphore>,
+    slots: Arc<PrioritySlots>,
     idle: Mutex<Vec<NntpClient>>,
     traffic: Arc<Traffic>,
     open: AtomicUsize,
@@ -179,7 +355,7 @@ impl ClientPool {
             config: Arc::new(provider.config),
             priority: provider.priority,
             is_backup: provider.is_backup,
-            slots: Arc::new(Semaphore::new(capacity)),
+            slots: PrioritySlots::new(capacity),
             idle: Mutex::new(Vec::new()),
             traffic: Arc::new(Traffic::default()),
             open: AtomicUsize::new(0),
@@ -302,17 +478,18 @@ impl ClientPool {
         }
     }
 
-    /// Borrow a connection: an idle one if there is one, a freshly dialed one
-    /// if the provider's limit leaves room, otherwise wait for whichever
-    /// happens first.
+    /// Borrow a connection at normal priority.
     pub async fn acquire(self: &Arc<Self>) -> Result<Lease, NntpError> {
+        self.acquire_with_priority(RequestPriority::Normal).await
+    }
+
+    /// Borrow a connection with explicit lane priority and active-stream headroom.
+    pub async fn acquire_with_priority(
+        self: &Arc<Self>,
+        req_priority: RequestPriority,
+    ) -> Result<Lease, NntpError> {
         let started = Instant::now();
-        let permit = self
-            .slots
-            .clone()
-            .acquire_owned()
-            .await
-            .map_err(|_closed| NntpError::Protocol("nntp pool closed"))?;
+        let permit = self.slots.acquire(req_priority).await;
         let waited = started.elapsed();
         if waited >= SLOW_ACQUIRE {
             tracing::debug!(
@@ -434,7 +611,7 @@ fn spawn_reaper(pool: Weak<ClientPool>) {
 pub struct Lease {
     client: Option<NntpClient>,
     pool: Arc<ClientPool>,
-    permit: Option<OwnedSemaphorePermit>,
+    permit: Option<PriorityPermit>,
 }
 
 impl std::ops::Deref for Lease {
@@ -761,5 +938,150 @@ mod tests {
             "p99 11.7s"
         );
         assert!(DEFAULT_ARTICLE_TIMEOUT * MAX_BUDGET_OVER_FLOOR < Duration::from_secs(175));
+    }
+
+    #[tokio::test]
+    async fn playback_preempts_background_and_enforces_headroom() {
+        let (addr, _server) = spawn_fake_nntp_server().await;
+        // 4 connections total: while Playback is active, Background may enter
+        // only while `in_use < 2` (reserving 2 slots for playback).
+        let pool = ClientPool::new(test_provider(addr, 4));
+
+        let p1 = pool
+            .acquire_with_priority(RequestPriority::Playback)
+            .await
+            .unwrap();
+        let b1 = pool
+            .acquire_with_priority(RequestPriority::Background)
+            .await
+            .unwrap();
+
+        // Next Background slot must block while `in_use == 2` leaves 2 slots reserved.
+        let blocked = tokio::time::timeout(
+            Duration::from_millis(60),
+            pool.acquire_with_priority(RequestPriority::Background),
+        )
+        .await;
+        assert!(
+            blocked.is_err(),
+            "background must respect playback headroom"
+        );
+
+        // Playback still acquires both remaining reserved slots immediately.
+        let p2 = pool
+            .acquire_with_priority(RequestPriority::Playback)
+            .await
+            .unwrap();
+        let p3 = pool
+            .acquire_with_priority(RequestPriority::Playback)
+            .await
+            .unwrap();
+        assert_eq!(pool.health().active_connections, 4);
+
+        drop((p1, p2, p3, b1));
+    }
+
+    #[tokio::test]
+    async fn cancelled_playback_waiter_wakes_lower_priority_waiters() {
+        let (addr, _server) = spawn_fake_nntp_server().await;
+        let pool = ClientPool::new(test_provider(addr, 1));
+        let held = pool
+            .acquire_with_priority(RequestPriority::Playback)
+            .await
+            .unwrap();
+
+        let p_wait_pool = pool.clone();
+        let p_wait = tokio::spawn(async move {
+            p_wait_pool
+                .acquire_with_priority(RequestPriority::Playback)
+                .await
+                .unwrap()
+        });
+        let bg_wait_pool = pool.clone();
+        let bg_wait = tokio::spawn(async move {
+            bg_wait_pool
+                .acquire_with_priority(RequestPriority::Background)
+                .await
+                .unwrap()
+        });
+
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        p_wait.abort();
+        drop(p_wait.await);
+        drop(held);
+
+        let bg = tokio::time::timeout(Duration::from_secs(1), bg_wait)
+            .await
+            .expect("background waiter must wake after playback waiter cancellation")
+            .unwrap();
+        drop(bg);
+    }
+
+    #[tokio::test]
+    async fn playback_keeps_low_latency_under_background_load() {
+        let (addr, _server) = spawn_fake_nntp_server().await;
+        // Baseline (unprioritized Normal contending with Normal flood on 4 conns):
+        let baseline_pool = ClientPool::new(test_provider(addr, 4));
+        let mut flood = Vec::new();
+        for _ in 0..16 {
+            let p = baseline_pool.clone();
+            flood.push(tokio::spawn(async move {
+                let mut lease = p.acquire().await.unwrap();
+                assert!(lease.stat("bg@test").await.unwrap());
+                tokio::time::sleep(Duration::from_millis(40)).await;
+            }));
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+        let t_base = Instant::now();
+        for _ in 0..4 {
+            let mut lease = baseline_pool.acquire().await.unwrap();
+            assert!(lease.stat("pb@test").await.unwrap());
+        }
+        let baseline_elapsed = t_base.elapsed();
+        for h in flood {
+            h.await.unwrap();
+        }
+
+        // Optimized (Playback lane + headroom contending with 16x40ms Background flood):
+        let pool = ClientPool::new(test_provider(addr, 4));
+        let bg_done = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let mut bg_handles = Vec::new();
+        for _ in 0..16 {
+            let p = pool.clone();
+            let done = bg_done.clone();
+            bg_handles.push(tokio::spawn(async move {
+                let mut lease = p
+                    .acquire_with_priority(RequestPriority::Background)
+                    .await
+                    .unwrap();
+                assert!(lease.stat("bg@test").await.unwrap());
+                tokio::time::sleep(Duration::from_millis(40)).await;
+                done.fetch_add(1, Ordering::Relaxed);
+            }));
+        }
+
+        tokio::time::sleep(Duration::from_millis(5)).await;
+        let t0 = Instant::now();
+        for _ in 0..4 {
+            let mut lease = pool
+                .acquire_with_priority(RequestPriority::Playback)
+                .await
+                .unwrap();
+            assert!(lease.stat("pb@test").await.unwrap());
+        }
+        let playback_elapsed = t0.elapsed();
+        let bg_completed_during = bg_done.load(Ordering::Relaxed);
+        eprintln!(
+            "CONTENTION BENCH (4 conns, 16x40ms flood) -> Unprioritized: {:?}, Playback Priority+Headroom: {:?} (bg done during: {})",
+            baseline_elapsed, playback_elapsed, bg_completed_during
+        );
+        assert!(
+            playback_elapsed < baseline_elapsed && playback_elapsed < Duration::from_millis(120),
+            "playback ({playback_elapsed:?}) must beat unprioritized contention ({baseline_elapsed:?})"
+        );
+
+        for h in bg_handles {
+            h.await.unwrap();
+        }
     }
 }

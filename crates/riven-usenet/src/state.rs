@@ -281,6 +281,10 @@ impl ActiveStreams {
     pub fn count(&self) -> usize {
         self.inner.lock().len()
     }
+
+    pub fn has_active(&self) -> bool {
+        !self.inner.lock().is_empty()
+    }
 }
 
 #[cfg(test)]
