@@ -59,15 +59,15 @@ anything outside the markers survives regeneration. -->
 | `RIVEN_SETTING__UNKNOWN_AIR_DATE_OFFSET_DAYS` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:49` |
 | `RIVEN_SETTING__VFS_DEBUG_LOGGING` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:100` |
 | `RIVEN_STATIC_DIR` | variable | `crates/riven-api/src/server.rs:164` |
-| `RIVEN_USENET_AUTO_REPAIR` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:187`<br>`crates/riven-app/src/usenet.rs:154`<br>`crates/riven-core/src/settings/app.rs:34` |
+| `RIVEN_USENET_AUTO_REPAIR` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:187`<br>`crates/riven-app/src/usenet.rs:157`<br>`crates/riven-core/src/settings/app.rs:34` |
 | `RIVEN_USENET_CACHE_BYTES` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:147`<br>`crates/riven-core/src/cache.rs:96`<br>`crates/riven-core/src/settings/app.rs:17` |
 | `RIVEN_USENET_DISABLE_META_COMPACTION` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:202`<br>`crates/riven-app/src/usenet.rs:87`<br>`crates/riven-core/src/settings/app.rs:45` |
-| `RIVEN_USENET_HEALTH_SCAN_BATCH` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:182`<br>`crates/riven-app/src/usenet.rs:151`<br>`crates/riven-core/src/settings/app.rs:33` |
-| `RIVEN_USENET_HEALTH_SCAN_INTERVAL_SECS` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:177`<br>`crates/riven-app/src/usenet.rs:148`<br>`crates/riven-core/src/settings/app.rs:31` |
+| `RIVEN_USENET_HEALTH_SCAN_BATCH` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:182`<br>`crates/riven-app/src/usenet.rs:154`<br>`crates/riven-core/src/settings/app.rs:33` |
+| `RIVEN_USENET_HEALTH_SCAN_INTERVAL_SECS` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:177`<br>`crates/riven-app/src/usenet.rs:151`<br>`crates/riven-core/src/settings/app.rs:31` |
 | `RIVEN_USENET_META_CACHE_BYTES` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:152`<br>`crates/riven-core/src/cache.rs:82`<br>`crates/riven-core/src/settings/app.rs:18` |
 | `RIVEN_USENET_NZB_CACHE_BYTES` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:157`<br>`crates/riven-core/src/cache.rs:84`<br>`crates/riven-core/src/settings/app.rs:19` |
-| `RIVEN_USENET_REPAIR_BASE_INTERVAL_SECS` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:192`<br>`crates/riven-app/src/usenet.rs:155`<br>`crates/riven-core/src/settings/app.rs:37` |
-| `RIVEN_USENET_REPAIR_MAX_COOLDOWN_SECS` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:197`<br>`crates/riven-app/src/usenet.rs:158`<br>`crates/riven-core/src/settings/app.rs:41` |
+| `RIVEN_USENET_REPAIR_BASE_INTERVAL_SECS` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:192`<br>`crates/riven-app/src/usenet.rs:158`<br>`crates/riven-core/src/settings/app.rs:37` |
+| `RIVEN_USENET_REPAIR_MAX_COOLDOWN_SECS` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:197`<br>`crates/riven-app/src/usenet.rs:161`<br>`crates/riven-core/src/settings/app.rs:41` |
 | `RIVEN_USENET_SEGMENT_SIZE_CACHE_BYTES` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:162`<br>`crates/riven-core/src/cache.rs:115`<br>`crates/riven-core/src/settings/app.rs:22` |
 
 ### `riven-app`
