@@ -24,6 +24,7 @@
     import SlidersHorizontal from "@lucide/svelte/icons/sliders-horizontal";
     import Stethoscope from "@lucide/svelte/icons/stethoscope";
     import HeartPulse from "@lucide/svelte/icons/heart-pulse";
+    import Clock from "@lucide/svelte/icons/clock";
     import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
     import Ban from "@lucide/svelte/icons/ban";
     import ChevronDown from "@lucide/svelte/icons/chevron-down";
@@ -37,6 +38,7 @@
     import BlacklistLink from "#lib/components/media/riven/blacklist-link.svelte";
     import Diagnosis from "#lib/components/media/riven/diagnosis.svelte";
     import HealthCheck from "#lib/components/media/riven/health-check.svelte";
+    import ItemTimeline from "#lib/components/media/riven/item-timeline.svelte";
     import { itemMayHaveFiles } from "#lib/utils/item-health.js";
     import { blacklistFilesystemEntry as blacklistFilesystemEntryMutation } from "#lib/services/library-mutations.js";
     import CollectionSheet from "#lib/components/media/collection-sheet.svelte";
@@ -763,6 +765,7 @@
     let deleteActionOpen = $state(false);
     let diagnosisOpen = $state(false);
     let healthCheckOpen = $state(false);
+    let timelineOpen = $state(false);
 
     const canResetItem = $derived(can(page.data.permissions, "RESET_ITEMS"));
     const canRetryItem = $derived(can(page.data.permissions, "RETRY_ITEMS"));
@@ -1146,6 +1149,11 @@
                                                 Check Health
                                             </DropdownMenu.Item>
                                         {/if}
+                                        <DropdownMenu.Item
+                                            onclick={() => (timelineOpen = true)}>
+                                            <Clock class="mr-2 h-4 w-4" />
+                                            Timeline
+                                        </DropdownMenu.Item>
                                         {#if canDeleteItem}
                                             <DropdownMenu.Item
                                                 onclick={() => goto(itemBlacklistHref)}>
@@ -1210,6 +1218,16 @@
                                     fileCount={riven?.filesystemEntries?.length}
                                     title={data.mediaDetails?.details.title}
                                     onChanged={resetHydrationAndReload} />
+                                <ItemTimeline
+                                    hideTrigger
+                                    bind:open={timelineOpen}
+                                    itemId={riven?.id}
+                                    indexer={libraryStatusIdentity?.indexer ??
+                                        (riven?.tmdbId ? "tmdb" : riven?.tvdbId ? "tvdb" : null)}
+                                    externalId={libraryStatusIdentity?.id ??
+                                        riven?.tmdbId ??
+                                        riven?.tvdbId}
+                                    title={data.mediaDetails?.details.title} />
 
                                 <Dialog.Root
                                     bind:open={

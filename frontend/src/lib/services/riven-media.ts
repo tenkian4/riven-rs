@@ -308,3 +308,35 @@ export const RIVEN_DETAILS_FALLBACK_BY_TVDB_QUERY = `query($tvdbId: String!) {
         ${RIVEN_DETAILS_FALLBACK_FIELDS}
     }
 }`;
+
+const RIVEN_TIMELINE_FILE_FIELDS = `
+    id entryType createdAt provider plugin originalFilename
+`;
+
+const RIVEN_TIMELINE_FIELDS = `
+    id createdAt updatedAt indexedAt scrapedAt scrapedTimes addedBy
+    filesystemEntries {
+        ${RIVEN_TIMELINE_FILE_FIELDS}
+    }
+    seasons {
+        seasonNumber scrapedAt
+        episodes {
+            episodeNumber scrapedAt
+            filesystemEntries {
+                ${RIVEN_TIMELINE_FILE_FIELDS}
+            }
+        }
+    }
+`;
+
+export const RIVEN_TIMELINE_BY_TMDB_QUERY = `query($tmdbId: String!) {
+    mediaItemFullByTmdb(tmdbId: $tmdbId) {
+        ${RIVEN_TIMELINE_FIELDS}
+    }
+}`;
+
+export const RIVEN_TIMELINE_BY_TVDB_QUERY = `query($tvdbId: String!) {
+    mediaItemFullByTvdb(tvdbId: $tvdbId) {
+        ${RIVEN_TIMELINE_FIELDS}
+    }
+}`;
