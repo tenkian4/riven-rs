@@ -51,7 +51,7 @@ test("buildItemTimeline merges permanent milestones with recent activity events 
 			filesystemEntries: [
 				{
 					id: 99,
-					entryType: "media",
+					entryType: "MEDIA",
 					createdAt: "2026-12-12T14:05:18Z",
 					provider: "RealDebrid",
 					originalFilename: "Movie.2026.2160p.mkv",
@@ -127,13 +127,13 @@ test("buildItemTimeline falls back cleanly for older items with pruned activity 
 							filesystemEntries: [
 								{
 									id: 10,
-									entryType: "media",
+									entryType: "MEDIA",
 									createdAt: "2026-01-01T10:05:00Z",
 									provider: "Easynews",
 								},
 								{
 									id: 11,
-									entryType: "subtitle",
+									entryType: "SUBTITLE",
 									createdAt: "2026-01-01T10:06:00Z",
 								},
 							],

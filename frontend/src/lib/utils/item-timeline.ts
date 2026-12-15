@@ -193,7 +193,7 @@ function collectMediaDownloads(item: TimelineItemSnapshot) {
 		episodeTag: string | null,
 	) => {
 		for (const entry of entries ?? []) {
-			if (entry.entryType && entry.entryType !== "media") continue;
+			if (entry.entryType && entry.entryType.toLowerCase() !== "media") continue;
 			const ms = parseMs(entry.createdAt);
 			if (ms == null || !entry.createdAt) continue;
 			files.push({
