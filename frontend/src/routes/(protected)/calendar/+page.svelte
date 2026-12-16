@@ -498,7 +498,7 @@
     </div>
 {/snippet}
 
-<PageShell width="standard" class="mt-0 gap-4 pt-6 md:mt-0 md:pt-20">
+<PageShell width="wide" class="mt-0 gap-4 pt-6 md:mt-0 md:px-8 md:pt-20 xl:px-10">
     <!-- Top Header & Monthly Summary -->
     <header class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div>
@@ -688,7 +688,7 @@
     </section>
 
     <!-- Main Calendar Workspace: Left Calendar View + Right Selected Day Panel -->
-    <div class="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_356px]">
+    <div class="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_360px] xl:grid-cols-[minmax(0,1fr)_384px] 2xl:grid-cols-[minmax(0,1fr)_420px]">
         <!-- LEFT: Month / Week / Agenda -->
         <section class="border-border/70 bg-card/45 min-w-0 overflow-hidden rounded-xl border">
             {#if viewMode === "month"}
@@ -709,7 +709,7 @@
                                 {@const isSelected = cell.dateKey === selectedDateKey}
                                 <div
                                     class={cn(
-                                        "relative min-h-[126px] p-2 transition-colors",
+                                        "relative min-h-[132px] p-2 transition-colors xl:min-h-[154px] xl:p-2.5 2xl:min-h-[172px]",
                                         cell.isCurrentMonth
                                             ? "bg-background/80 hover:bg-accent/25"
                                             : "bg-muted/20 text-muted-foreground/60 hover:bg-muted/30",
@@ -755,7 +755,7 @@
                                     </div>
 
                                     <div class="relative z-10 space-y-1">
-                                        {#each dayEvents.slice(0, 3) as ev (ev.id)}
+                                        {#each dayEvents.slice(0, 4) as ev (ev.id)}
                                             {@const style = pillStyle(ev)}
                                             {@const href = itemHref(ev)}
                                             {#if href}
@@ -763,7 +763,7 @@
                                                     {href}
                                                     title={`${ev.showTitle} · ${ev.subtitle} (${ev.lastState})`}
                                                     class={cn(
-                                                        "relative flex items-center overflow-hidden rounded border py-0.5 pr-1.5 pl-2 text-[11px] font-medium no-underline transition-colors",
+                                                        "relative flex items-center overflow-hidden rounded border py-1 pr-2 pl-2.5 text-[11px] font-medium no-underline transition-colors xl:text-xs",
                                                         style.box
                                                     )}>
                                                     <span
@@ -776,7 +776,7 @@
                                             {:else}
                                                 <div
                                                     class={cn(
-                                                        "relative flex items-center overflow-hidden rounded border py-0.5 pr-1.5 pl-2 text-[11px] font-medium",
+                                                        "relative flex items-center overflow-hidden rounded border py-1 pr-2 pl-2.5 text-[11px] font-medium xl:text-xs",
                                                         style.box
                                                     )}>
                                                     <span
@@ -789,12 +789,12 @@
                                             {/if}
                                         {/each}
 
-                                        {#if dayEvents.length > 3}
+                                        {#if dayEvents.length > 4}
                                             <button
                                                 type="button"
                                                 onclick={() => selectDay(cell)}
-                                                class="text-primary hover:underline w-full px-1 text-left text-[10px] font-semibold">
-                                                +{dayEvents.length - 3} more in panel →
+                                                class="text-primary hover:underline w-full px-1 text-left text-[10px] font-semibold xl:text-[11px]">
+                                                +{dayEvents.length - 4} more in panel →
                                             </button>
                                         {/if}
                                     </div>
@@ -810,7 +810,7 @@
                         {@const isSelected = cell.dateKey === selectedDateKey}
                         <div
                             class={cn(
-                                "bg-background/85 relative min-h-[160px] p-2.5 transition-colors md:min-h-[380px]",
+                                "bg-background/85 relative min-h-[160px] p-2.5 transition-colors md:min-h-[480px] xl:min-h-[560px]",
                                 cell.isToday && "bg-primary/5",
                                 isSelected && "ring-primary/80 ring-1 ring-inset"
                             )}>
@@ -898,7 +898,7 @@
                                         {dayEvents.length} {dayEvents.length === 1 ? "release" : "releases"}
                                     </span>
                                 </div>
-                                <div class="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+                                <div class="grid grid-cols-1 gap-2.5 md:grid-cols-2 2xl:grid-cols-3">
                                     {#each dayEvents as ev (ev.id)}
                                         {@render releaseCard(ev, false)}
                                     {/each}
@@ -948,7 +948,7 @@
                     {/if}
                 </div>
             {:else}
-                <div class="mt-3 max-h-[540px] space-y-2.5 overflow-y-auto pr-0.5">
+                <div class="mt-3 max-h-[540px] space-y-2.5 overflow-y-auto pr-0.5 lg:max-h-[calc(100vh-18rem)]">
                     {#each selectedDayEvents as ev (ev.id)}
                         {@render releaseCard(ev, true)}
                     {/each}
