@@ -87,10 +87,17 @@ pub struct DiagnosisFacts {
     pub manual_scrape_only: bool,
     pub failed_attempts: i32,
     pub aired_at: Option<NaiveDate>,
+    pub streaming_at: Option<NaiveDate>,
     pub indexed_at: Option<DateTime<Utc>>,
     pub scraped_at: Option<DateTime<Utc>>,
-    /// Downloaded media files the item has.
+    /// Downloaded media files directly attached to the item.
     pub files: i64,
+    /// Downloaded media files on child episodes (for shows and seasons).
+    pub child_files: i64,
+    /// Requested non-special episodes that have already aired with no file yet.
+    pub missing_aired_episodes: i64,
+    /// Earliest upcoming air date among child episodes (for shows and seasons).
+    pub next_episode_aired_at: Option<NaiveDate>,
     /// Releases attached to the item, how many of those are blacklisted for it,
     /// and how many remain usable.
     pub linked_streams: i64,
@@ -121,10 +128,86 @@ pub async fn diagnosis_facts(media_item_id: i64) -> Result<Option<DiagnosisFacts
                    m.manual_scrape_only,
                    m.failed_attempts,
                    m.aired_at,
+                   m.streaming_at,
                    m.indexed_at,
                    m.scraped_at,
                    (SELECT COUNT(*) FROM filesystem_entries f
                      WHERE f.media_item_id = m.id AND f.entry_type = 'media') AS files,
+                   CASE
+                       WHEN m.item_type = 'season' THEN (
+                           SELECT COUNT(*) FROM media_items ep
+                           JOIN filesystem_entries f
+                             ON f.media_item_id = ep.id AND f.entry_type = 'media'
+                           WHERE ep.parent_id = m.id AND ep.item_type = 'episode'
+                       )
+                       WHEN m.item_type = 'show' THEN (
+                           SELECT COUNT(*) FROM media_items sea
+                           JOIN media_items ep
+                             ON ep.parent_id = sea.id AND ep.item_type = 'episode'
+                           JOIN filesystem_entries f
+                             ON f.media_item_id = ep.id AND f.entry_type = 'media'
+                           WHERE sea.parent_id = m.id AND sea.item_type = 'season'
+                       )
+                       ELSE 0
+                   END AS child_files,
+                   CASE
+                       WHEN m.item_type = 'season' THEN (
+                           SELECT COUNT(*) FROM media_items ep
+                           WHERE ep.parent_id = m.id
+                             AND ep.item_type = 'episode'
+                             AND ep.is_requested = true
+                             AND ep.aired_at IS NOT NULL
+                             AND ep.aired_at <= CURRENT_DATE
+                             AND NOT EXISTS (
+                                 SELECT 1 FROM filesystem_entries f
+                                 WHERE f.media_item_id = ep.id AND f.entry_type = 'media'
+                             )
+                       )
+                       WHEN m.item_type = 'show' THEN (
+                           SELECT COUNT(*) FROM media_items sea
+                           JOIN media_items ep
+                             ON ep.parent_id = sea.id AND ep.item_type = 'episode'
+                           WHERE sea.parent_id = m.id
+                             AND sea.item_type = 'season'
+                             AND sea.season_number IS DISTINCT FROM 0
+                             AND ep.is_requested = true
+                             AND ep.aired_at IS NOT NULL
+                             AND ep.aired_at <= CURRENT_DATE
+                             AND NOT EXISTS (
+                                 SELECT 1 FROM filesystem_entries f
+                                 WHERE f.media_item_id = ep.id AND f.entry_type = 'media'
+                             )
+                       )
+                       ELSE 0
+                   END AS missing_aired_episodes,
+                   CASE
+                       WHEN m.item_type = 'season' THEN (
+                           SELECT MIN(ep.aired_at) FROM media_items ep
+                           WHERE ep.parent_id = m.id
+                             AND ep.item_type = 'episode'
+                             AND ep.aired_at > CURRENT_DATE
+                       )
+                       WHEN m.item_type = 'show' THEN COALESCE(
+                           (
+                               SELECT MIN(ep.aired_at) FROM media_items sea
+                               JOIN media_items ep
+                                 ON ep.parent_id = sea.id AND ep.item_type = 'episode'
+                               WHERE sea.parent_id = m.id
+                                 AND sea.item_type = 'season'
+                                 AND sea.season_number IS DISTINCT FROM 0
+                                 AND ep.aired_at > CURRENT_DATE
+                           ),
+                           (
+                               SELECT MIN(ep.aired_at) FROM media_items sea
+                               JOIN media_items ep
+                                 ON ep.parent_id = sea.id AND ep.item_type = 'episode'
+                               WHERE sea.parent_id = m.id
+                                 AND sea.item_type = 'season'
+                                 AND ep.aired_at > CURRENT_DATE
+                           )
+                       )
+                       ELSE NULL
+                   END AS next_episode_aired_at,
                    (SELECT COUNT(*) FROM media_item_streams s
                      WHERE s.media_item_id = m.id) AS linked_streams,
                    (SELECT COUNT(*) FROM media_item_blacklisted_streams b
@@ -198,14 +281,44 @@ fn plural(n: i64, one: &str, many: &str) -> String {
     format!("{n} {}", if n == 1 { one } else { many })
 }
 
+fn display_download_error(raw: &str) -> &str {
+    // Normalise legacy activity wording recorded before multi-source downloads
+    // so older items don't keep showing a torrent-specific reason in Diagnosis.
+    if raw == "no valid torrent found after trying cached candidates" {
+        "no usable release found after trying available candidates"
+    } else {
+        raw
+    }
+}
+
 /// What is most likely stopping this item from downloading. `max_attempts` is
 /// the configured limit of failed searches before Riven gives up (0 = none).
 pub fn diagnose(f: &DiagnosisFacts, today: NaiveDate, max_attempts: u32) -> Diagnosis {
+    diagnose_for(f, today, max_attempts, true)
+}
+
+/// Like [`diagnose`], with explicit streaming-date wait policy awareness.
+pub fn diagnose_for(
+    f: &DiagnosisFacts,
+    today: NaiveDate,
+    max_attempts: u32,
+    wait_for_streaming: bool,
+) -> Diagnosis {
     use Severity::{Info, Problem, Warning};
 
     if f.files > 0 {
         return Diagnosis::new(Info, "Already downloaded")
             .detail(format!("It has {}.", plural(f.files, "file", "files")));
+    }
+    if matches!(f.item_type.as_str(), "show" | "season")
+        && f.child_files > 0
+        && f.missing_aired_episodes == 0
+        && f.next_episode_aired_at.is_none()
+    {
+        return Diagnosis::new(Info, "Already downloaded").detail(format!(
+            "It has {}.",
+            plural(f.child_files, "episode file", "episode files")
+        ));
     }
     if !f.is_requested {
         return Diagnosis::new(Info, "Not requested")
@@ -219,10 +332,50 @@ pub fn diagnose(f: &DiagnosisFacts, today: NaiveDate, max_attempts: u32) -> Diag
     }
     if f.state == "unreleased" || f.aired_at.is_some_and(|d| d > today) {
         let mut d = Diagnosis::new(Info, "Not released yet");
-        if let Some(date) = f.aired_at {
+        if f.item_type == "movie" {
+            if wait_for_streaming && let Some(streaming) = f.streaming_at.filter(|&d| d > today) {
+                match f.aired_at.filter(|&a| a != streaming) {
+                    Some(aired) if aired > today => {
+                        d = d.detail(format!(
+                            "Theatrical release is {aired}, with streaming scheduled for {streaming}; Riven starts searching when streaming arrives."
+                        ));
+                    }
+                    _ => {
+                        d = d.detail(format!(
+                            "It releases on {streaming}; Riven starts searching then."
+                        ));
+                    }
+                }
+            } else if let Some(date) = f.aired_at {
+                d = d.detail(format!(
+                    "It releases on {date}; Riven starts searching then."
+                ));
+            } else {
+                d = d.detail(
+                    "Release date isn't announced yet; Riven will search once a release date is available.",
+                );
+            }
+        } else if let Some(date) = f.aired_at.or(f.next_episode_aired_at) {
             d = d.detail(format!("It airs on {date}; Riven starts searching then."));
+        } else {
+            d = d
+                .detail("Air date isn't announced yet; Riven will check periodically for updates.");
         }
         return d;
+    }
+    if wait_for_streaming
+        && f.item_type == "movie"
+        && let Some(streaming) = f.streaming_at.filter(|&d| d > today)
+    {
+        let mut d = Diagnosis::new(Info, "Waiting for streaming release").detail(format!(
+            "Its streaming release is scheduled for {streaming}; Riven holds automatic searching until then."
+        ));
+        if let Some(aired) = f.aired_at.filter(|&a| a <= today) {
+            d = d.detail(format!("Theatrical release was {aired}."));
+        }
+        return d.suggest(
+            "Run a manual scrape to check for releases earlier, or turn off streaming-date waiting in Settings.",
+        );
     }
     if f.indexed_at.is_none() && matches!(f.item_type.as_str(), "movie" | "show") {
         return Diagnosis::new(Info, "Waiting for its details")
@@ -237,6 +390,50 @@ pub fn diagnose(f: &DiagnosisFacts, today: NaiveDate, max_attempts: u32) -> Diag
     }
 
     let Some(asked) = f.scrapers_asked else {
+        // Shows and seasons are scraped at season/episode granularity rather
+        // than storing a single show-level scrape report, so derive status
+        // from child episode counts and upcoming air dates when available.
+        if matches!(f.item_type.as_str(), "show" | "season")
+            && f.scraped_at.is_none()
+            && f.linked_streams == 0
+        {
+            if f.missing_aired_episodes > 0 {
+                let mut d =
+                    Diagnosis::new(Warning, "Some aired episodes are missing").detail(format!(
+                        "{} yet.",
+                        plural(
+                            f.missing_aired_episodes,
+                            "aired episode has no file",
+                            "aired episodes have no file"
+                        )
+                    ));
+                if f.child_files > 0 {
+                    d = d.detail(format!(
+                        "{} already downloaded.",
+                        plural(f.child_files, "episode file is", "episode files are")
+                    ));
+                }
+                if let Some(next_date) = f.next_episode_aired_at {
+                    d = d.detail(format!("The next upcoming episode airs on {next_date}."));
+                }
+                return d
+                    .suggest("Open an episode's Diagnosis for episode-level details, or run a manual scrape.");
+            }
+            if let Some(next_date) = f.next_episode_aired_at {
+                let mut d = Diagnosis::new(Info, "Waiting for next episode");
+                if f.child_files > 0 {
+                    d = d.detail(format!(
+                        "{} already downloaded; the next episode airs on {next_date}.",
+                        plural(f.child_files, "episode file is", "episode files are")
+                    ));
+                } else {
+                    d = d.detail(format!(
+                        "The next episode airs on {next_date}; Riven starts searching then."
+                    ));
+                }
+                return d;
+            }
+        }
         // No report: it was last searched before reports existed, or never.
         if f.scraped_at.is_none() && f.linked_streams == 0 {
             return Diagnosis::new(Info, "Not searched yet")
@@ -333,20 +530,28 @@ fn from_current_state(f: &DiagnosisFacts, max_attempts: u32) -> Diagnosis {
             );
     }
     if max_attempts > 0 && f.failed_attempts >= max_attempts as i32 {
-        return Diagnosis::new(Problem, "Riven gave up after repeated failures")
-            .detail(format!(
+        let mut d =
+            Diagnosis::new(Problem, "Riven gave up after repeated failures").detail(format!(
                 "{} failed attempts, the limit is {max_attempts}.",
                 f.failed_attempts
-            ))
-            .suggest("Retry the item to try again from scratch.");
+            ));
+        if let Some(error) = &f.last_download_error {
+            d = d.detail(format!(
+                "The last failure: {}",
+                display_download_error(error)
+            ));
+        }
+        return d.suggest("Retry the item to try again from scratch.");
     }
     if f.usable_streams > 0 {
         let mut d = if let Some(error) = &f.last_download_error {
-            Diagnosis::new(Warning, "Downloads of its releases are failing")
-                .detail(format!("The last failure: {error}"))
+            Diagnosis::new(Warning, "Downloads of its releases are failing").detail(format!(
+                "The last failure: {}",
+                display_download_error(error)
+            ))
         } else {
             Diagnosis::new(Info, "Releases are waiting to be downloaded").detail(format!(
-                "{} to try.",
+                "{} available to try.",
                 plural(f.usable_streams, "usable release", "usable releases")
             ))
         };
@@ -534,5 +739,85 @@ mod tests {
             ..searched()
         };
         assert_eq!(headline(&f), "Automatic search is off for this item");
+    }
+
+    #[test]
+    fn unreleased_movies_and_streaming_waits_state_release_dates() {
+        let unreleased_movie = DiagnosisFacts {
+            item_type: "movie".into(),
+            state: "unreleased".into(),
+            aired_at: Some(NaiveDate::from_ymd_opt(2028, 3, 16).unwrap()),
+            ..searched()
+        };
+        let d = diagnose(&unreleased_movie, today(), 5);
+        assert_eq!(d.headline, "Not released yet");
+        assert!(d.details[0].contains("releases on 2028-03-16"));
+
+        let awaiting_streaming = DiagnosisFacts {
+            item_type: "movie".into(),
+            state: "scraped".into(),
+            aired_at: Some(NaiveDate::from_ymd_opt(2026, 9, 28).unwrap()),
+            streaming_at: Some(NaiveDate::from_ymd_opt(2026, 12, 29).unwrap()),
+            scrapers_asked: None,
+            report_at: None,
+            ..searched()
+        };
+        let d_wait = diagnose_for(&awaiting_streaming, today(), 5, true);
+        assert_eq!(d_wait.severity, Severity::Info);
+        assert_eq!(d_wait.headline, "Waiting for streaming release");
+        assert!(d_wait.details[0].contains("2026-12-29"));
+        assert!(d_wait.details[1].contains("2026-09-28"));
+
+        // When streaming-date waiting is disabled, Riven falls through to normal download state.
+        let d_no_wait = diagnose_for(&awaiting_streaming, today(), 5, false);
+        assert_eq!(d_no_wait.headline, "Releases are waiting to be downloaded");
+    }
+
+    #[test]
+    fn ongoing_shows_report_next_air_date_and_missing_aired_episodes() {
+        let waiting_next = DiagnosisFacts {
+            item_type: "show".into(),
+            state: "ongoing".into(),
+            scraped_at: None,
+            scrapers_asked: None,
+            report_at: None,
+            linked_streams: 0,
+            usable_streams: 0,
+            child_files: 10,
+            missing_aired_episodes: 0,
+            next_episode_aired_at: Some(NaiveDate::from_ymd_opt(2026, 12, 23).unwrap()),
+            ..searched()
+        };
+        let d = diagnose(&waiting_next, today(), 5);
+        assert_eq!(d.severity, Severity::Info);
+        assert_eq!(d.headline, "Waiting for next episode");
+        assert!(d.details[0].contains("10 episode files"));
+        assert!(d.details[0].contains("2026-12-23"));
+
+        let missing_aired = DiagnosisFacts {
+            missing_aired_episodes: 2,
+            ..waiting_next
+        };
+        let d_missing = diagnose(&missing_aired, today(), 5);
+        assert_eq!(d_missing.severity, Severity::Warning);
+        assert_eq!(d_missing.headline, "Some aired episodes are missing");
+        assert!(d_missing.details[0].contains("2 aired episodes"));
+    }
+
+    #[test]
+    fn legacy_torrent_download_error_is_normalised() {
+        let f = DiagnosisFacts {
+            last_download_error: Some(
+                "no valid torrent found after trying cached candidates".into(),
+            ),
+            ..searched()
+        };
+        let d = diagnose(&f, today(), 5);
+        assert!(
+            d.details[0].contains("no usable release found after trying available candidates"),
+            "unexpected detail: {:?}",
+            d.details
+        );
+        assert!(!d.details[0].contains("valid torrent"));
     }
 }

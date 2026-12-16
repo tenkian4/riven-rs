@@ -214,14 +214,14 @@ async fn quality() -> Result<QualityInsights> {
     })
 }
 
-async fn needs_attention(max_attempts: u32) -> Result<NeedsAttention> {
+async fn needs_attention(max_attempts: u32, wait_for_streaming: bool) -> Result<NeedsAttention> {
     let (rows, total) = repo::stuck_items(STUCK_LIMIT).await?;
     let today = Utc::now().date_naive();
     let mut items = Vec::with_capacity(rows.len());
     for row in rows {
         let (severity, reason) = match repo::diagnosis_facts(row.media_item_id).await? {
             Some(facts) => {
-                let d = repo::diagnose(&facts, today, max_attempts);
+                let d = repo::diagnose_for(&facts, today, max_attempts, wait_for_streaming);
                 (d.severity.into(), d.headline)
             }
             None => (DiagnosisSeverity::Info, "No details".to_string()),
@@ -257,6 +257,12 @@ impl InsightsQuery {
         require(ctx, Capability::RetryItems)?;
         let queue = ctx.data::<Arc<JobQueue>>()?;
         let max_attempts = queue.maximum_scrape_attempts.load(Ordering::Relaxed);
+        let wait_for_streaming = queue
+            .reindex_config
+            .read()
+            .await
+            .movie_streaming
+            .wait_for_streaming_date;
         let tta = repo::time_to_available().await?;
         Ok(LibraryInsights {
             downloads: repo::downloads_per_day(DOWNLOAD_DAYS)
@@ -275,7 +281,7 @@ impl InsightsQuery {
                 median_hours: tta.median_hours,
                 p90_hours: tta.p90_hours,
             },
-            needs_attention: needs_attention(max_attempts).await?,
+            needs_attention: needs_attention(max_attempts, wait_for_streaming).await?,
         })
     }
 }

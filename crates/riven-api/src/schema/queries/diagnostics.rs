@@ -91,11 +91,22 @@ impl DiagnosticsQuery {
         require(ctx, Capability::RetryItems)?;
         let queue = ctx.data::<Arc<JobQueue>>()?;
         let max_attempts = queue.maximum_scrape_attempts.load(Ordering::Relaxed);
+        let wait_for_streaming = queue
+            .reindex_config
+            .read()
+            .await
+            .movie_streaming
+            .wait_for_streaming_date;
 
         let Some(facts) = repo::diagnosis_facts(media_item_id).await? else {
             return Ok(None);
         };
-        let diagnosis = repo::diagnose(&facts, Utc::now().date_naive(), max_attempts);
+        let diagnosis = repo::diagnose_for(
+            &facts,
+            Utc::now().date_naive(),
+            max_attempts,
+            wait_for_streaming,
+        );
 
         Ok(Some(Diagnosis {
             severity: diagnosis.severity.into(),
