@@ -42,3 +42,41 @@ export function filterNotifications<T extends FilterableNotification>(
 		return true;
 	});
 }
+
+export interface NotificationTargetInput {
+	type: "movie" | "show" | "season" | "episode";
+	tmdbId?: string;
+	tvdbId?: string;
+	seasonNumber?: number;
+	episodeNumber?: number;
+}
+
+export interface NotificationDetailsTarget {
+	id: string;
+	mediaType: "movie" | "tv";
+	query: string;
+}
+
+export function buildNotificationDetailsTarget(
+	notification: NotificationTargetInput,
+): NotificationDetailsTarget | null {
+	const mediaType = notification.type === "movie" ? "movie" : "tv";
+	const id = notification.tmdbId ?? notification.tvdbId;
+	if (!id) return null;
+
+	const params = new URLSearchParams();
+	if (!notification.tmdbId && notification.tvdbId) {
+		params.set("indexer", "tvdb");
+	}
+	if (mediaType === "tv" && notification.seasonNumber != null) {
+		params.set("season", String(notification.seasonNumber));
+		if (notification.episodeNumber != null) {
+			params.set("episode", String(notification.episodeNumber));
+		}
+	}
+	return {
+		id,
+		mediaType,
+		query: params.toString(),
+	};
+}

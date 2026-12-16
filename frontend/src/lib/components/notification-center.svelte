@@ -20,10 +20,12 @@
     import Tv from "@lucide/svelte/icons/tv";
     import X from "@lucide/svelte/icons/x";
     import Tooltip from "./tooltip.svelte";
+    import NotificationToast from "./notification-toast.svelte";
     import { toast } from "svelte-sonner";
     import { cn } from "#lib/utils.js";
     import { relativeTime } from "#lib/helpers.js";
     import {
+        buildNotificationDetailsTarget,
         filterNotifications,
         type NotificationFilterTab
     } from "#lib/utils/notification-filter.js";
@@ -39,10 +41,22 @@
     // than mounting a new animated node.
     function handleBatchAdded(batch: readonly Notification[]) {
         for (const n of batch) {
-            const description = n.message;
+            const href = detailsHref(n);
             const opts = {
-                description,
+                description: n.message,
                 duration: 5000,
+                component: NotificationToast,
+                componentProps: {
+                    title: n.title,
+                    description: n.message,
+                    severity: n.severity,
+                    href,
+                    onSelect: () => {
+                        notificationStore.markAsRead(n.id);
+                        open = false;
+                    }
+                },
+                ...(href ? { class: "riven-toast-clickable" } : {}),
                 ...(n.dedupeKey !== null ? { id: n.dedupeKey } : {})
             };
             if (n.severity === "error") toast.error(n.title, opts);
@@ -112,23 +126,13 @@
     // `season`, and `episode` query params so season/episode clicks jump straight
     // to the relevant season/episode on the show page).
     function detailsHref(notification: Notification): string | null {
-        const mediaType = notification.type === "movie" ? "movie" : "tv";
-        const id = notification.tmdbId ?? notification.tvdbId;
-        if (!id) return null;
-
-        const params = new URLSearchParams();
-        if (!notification.tmdbId && notification.tvdbId) {
-            params.set("indexer", "tvdb");
-        }
-        if (mediaType === "tv" && notification.seasonNumber != null) {
-            params.set("season", String(notification.seasonNumber));
-            if (notification.episodeNumber != null) {
-                params.set("episode", String(notification.episodeNumber));
-            }
-        }
-        const query = params.toString();
-        const base = resolve("/(protected)/details/media/[id]/[mediaType]", { id, mediaType });
-        return query ? `${base}?${query}` : base;
+        const target = buildNotificationDetailsTarget(notification);
+        if (!target) return null;
+        const base = resolve("/(protected)/details/media/[id]/[mediaType]", {
+            id: target.id,
+            mediaType: target.mediaType
+        });
+        return target.query ? `${base}?${target.query}` : base;
     }
 
     function handleNotificationClick(notification: Notification) {

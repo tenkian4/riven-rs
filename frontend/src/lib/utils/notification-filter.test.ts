@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+	buildNotificationDetailsTarget,
 	type FilterableNotification,
 	filterNotifications,
 } from "./notification-filter.ts";
@@ -62,5 +63,37 @@ describe("filterNotifications", () => {
 		const res = filterNotifications(sample, "shows", "severance");
 		assert.equal(res.length, 1);
 		assert.equal(res[0].title, "Severance · S02E04");
+	});
+});
+
+describe("buildNotificationDetailsTarget", () => {
+	it("routes movies via TMDB id with no extra query params", () => {
+		assert.deepEqual(
+			buildNotificationDetailsTarget({
+				type: "movie",
+				tmdbId: "693134",
+			}),
+			{ id: "693134", mediaType: "movie", query: "" },
+		);
+	});
+
+	it("routes episodes with TVDB fallback and season/episode params", () => {
+		assert.deepEqual(
+			buildNotificationDetailsTarget({
+				type: "episode",
+				tvdbId: "371980",
+				seasonNumber: 2,
+				episodeNumber: 4,
+			}),
+			{
+				id: "371980",
+				mediaType: "tv",
+				query: "indexer=tvdb&season=2&episode=4",
+			},
+		);
+	});
+
+	it("returns null when neither TMDB nor TVDB id is present", () => {
+		assert.equal(buildNotificationDetailsTarget({ type: "movie" }), null);
 	});
 });

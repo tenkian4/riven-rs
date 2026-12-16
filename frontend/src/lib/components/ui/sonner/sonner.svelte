@@ -50,6 +50,8 @@
 	:global(.riven-toast) {
 		position: relative;
 		overflow: hidden;
+		width: var(--width);
+		box-sizing: border-box;
 		border-radius: 0.875rem !important;
 		border: 1px solid color-mix(in oklab, var(--border) 85%, transparent) !important;
 		background: color-mix(in oklab, var(--popover) 94%, transparent) !important;
@@ -57,6 +59,14 @@
 		backdrop-filter: blur(20px);
 		box-shadow: 0 18px 40px -12px rgb(0 0 0 / 0.55) !important;
 		padding: 0.875rem 1rem !important;
+	}
+
+	:global(.riven-toast-clickable) {
+		transition: border-color 150ms ease, background-color 150ms ease !important;
+	}
+
+	:global(.riven-toast-clickable:hover) {
+		border-color: color-mix(in oklab, var(--primary) 55%, transparent) !important;
 	}
 
 	/* Option C: Signature luminous top hairline */
