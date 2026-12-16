@@ -1,7 +1,14 @@
+<script module lang="ts">
+    import type { TmdbListItem } from "#lib/gql/schema.js";
+    import { ExploreSnapshotMemoryCache } from "#lib/utils/explore-discover.js";
+
+    const exploreSnapshotCache = new ExploreSnapshotMemoryCache<TmdbListItem>(8);
+</script>
+
 <script lang="ts">
-    import { onDestroy, onMount } from "svelte";
+    import { onDestroy, tick } from "svelte";
     import type { Attachment } from "svelte/attachments";
-    import { goto } from "$app/navigation";
+    import { afterNavigate, goto, snapshot } from "$app/navigation";
     import { resolve } from "$app/paths";
     import AnimatedToggle from "#lib/components/animated-toggle.svelte";
     import ListItem from "#lib/components/list-item.svelte";
@@ -10,13 +17,9 @@
     import { Button } from "#lib/components/ui/button/index.js";
     import { Input } from "#lib/components/ui/input/index.js";
     import * as Select from "#lib/components/ui/select/index.js";
-    import type { TmdbListItem } from "#lib/gql/schema.js";
     import { parseSearchQuery } from "#lib/search-parser.js";
     import { getSearchStore } from "#lib/services/search-store.svelte.js";
-    import {
-        getLibraryStatus,
-        getResolvedLibraryId
-    } from "#lib/stores/library-status.svelte.js";
+    import { peekLibraryStatus } from "#lib/stores/library-status.svelte.js";
     import { cn } from "#lib/utils.js";
     import * as dateUtils from "#lib/utils/date.js";
     import {
@@ -33,6 +36,8 @@
         YEAR_WINDOW_OPTIONS,
         type ExploreActiveChip,
         type ExploreDiscoverState,
+        type ExploreHistorySnapshot,
+        type ExploreMediaType,
         type ExplorePresetId,
         type ExploreRatingFloor,
         type ExploreStudioOption,
@@ -57,6 +62,10 @@
     let discover = $state<ExploreDiscoverState>({ ...DEFAULT_EXPLORE_STATE });
     let searchInput = $state("");
     let searchDebounce: ReturnType<typeof setTimeout> | null = null;
+    let initializing = $state(true);
+    let restoredFromSnapshot = false;
+    let fallbackInitTimer: ReturnType<typeof setTimeout> | null = null;
+    let lastRouteQuery = $state<string | null>(null);
 
     const showDiscoverControls = $derived(
         searchStore.mediaType === "both" ||
@@ -91,10 +100,8 @@
 
     function isItemInLibrary(item: TmdbListItem): boolean {
         if (item.mediaType !== "movie" && item.mediaType !== "tv") return false;
-        const resolved = getResolvedLibraryId("tmdb", String(item.id), item.mediaType);
-        if (!resolved || resolved === "pending") return false;
-        const status = getLibraryStatus("tmdb", String(item.id), item.mediaType);
-        return !!status && status.status !== "not_found" && status.status !== "loading";
+        const status = peekLibraryStatus("tmdb", String(item.id), item.mediaType);
+        return status?.status === "found";
     }
 
     const visibleResults = $derived.by(() => {
@@ -305,21 +312,143 @@
         );
     }
 
-    onMount(() => {
+    function initializeFromRoute() {
+        initializing = false;
+        discover = { ...DEFAULT_EXPLORE_STATE, genres: [] };
+        searchStore.clear();
+        searchStore.mediaType = "both";
+        lastRouteQuery = data.parsed?.query ?? "";
         if (data.parsed?.query) {
             searchInput = data.parsed.query;
             searchStore.syncQuery(data.parsed);
         } else {
+            searchInput = "";
             searchStore.allowEmptySearch = true;
             syncDiscoverFilters();
         }
+    }
+
+    function captureExploreSnapshot(): ExploreHistorySnapshot {
+        const cacheKey = exploreSnapshotCache.nextKey();
+        exploreSnapshotCache.set(cacheKey, {
+            discover,
+            searchInput,
+            mediaType: searchStore.mediaType as ExploreMediaType,
+            rawSearchString: searchStore.rawSearchString,
+            searchQuery: searchStore.searchQuery,
+            parsedSearch: searchStore.parsedSearch,
+            filterParams: searchStore.filterParams,
+            warnings: searchStore.warnings,
+            allowEmptySearch: searchStore.allowEmptySearch,
+            scrollY: typeof window !== "undefined" ? window.scrollY : 0,
+            kinds: searchStore.kinds
+        });
+        return {
+            discover: { ...discover, genres: [...discover.genres] },
+            searchInput,
+            mediaType: searchStore.mediaType as ExploreMediaType,
+            rawSearchString: searchStore.rawSearchString,
+            searchQuery: searchStore.searchQuery,
+            scrollY: typeof window !== "undefined" ? window.scrollY : 0,
+            cacheKey
+        };
+    }
+
+    async function restoreExploreSnapshot(saved: ExploreHistorySnapshot) {
+        restoredFromSnapshot = true;
+        initializing = false;
+        if (fallbackInitTimer) {
+            clearTimeout(fallbackInitTimer);
+            fallbackInitTimer = null;
+        }
+
+        discover = {
+            ...DEFAULT_EXPLORE_STATE,
+            ...saved.discover,
+            genres: [...(saved.discover?.genres ?? [])]
+        };
+        searchInput = saved.searchInput ?? "";
+        lastRouteQuery = data.parsed?.query ?? "";
+
+        const cached = saved.cacheKey ? exploreSnapshotCache.get(saved.cacheKey) : undefined;
+        if (cached) {
+            searchStore.cancelPendingRequests();
+            searchStore.mediaType = cached.mediaType;
+            searchStore.rawSearchString = cached.rawSearchString;
+            searchStore.searchQuery = cached.searchQuery;
+            searchStore.parsedSearch = cached.parsedSearch;
+            searchStore.filterParams = { ...cached.filterParams };
+            searchStore.warnings = [...cached.warnings];
+            searchStore.allowEmptySearch = cached.allowEmptySearch;
+            searchStore.kinds = cached.kinds;
+            searchStore.error = null;
+            searchStore.loading = false;
+
+            if (typeof window !== "undefined" && cached.scrollY > 0) {
+                await tick();
+                window.scrollTo({ top: cached.scrollY, behavior: "instant" });
+            }
+            return;
+        }
+
+        // Fallback if JS memory cache was evicted (e.g., hard reload before pressing Back)
+        searchStore.clear();
+        searchStore.mediaType = saved.mediaType ?? "both";
+        searchStore.allowEmptySearch = searchStore.mediaType !== "company";
+        if (saved.rawSearchString?.trim()) {
+            applyTextSearch(saved.rawSearchString);
+        } else if (searchStore.mediaType !== "company") {
+            syncDiscoverFilters();
+        }
+    }
+
+    snapshot({
+        id: "explore-discover-workbench",
+        capture: captureExploreSnapshot,
+        restore: restoreExploreSnapshot
     });
 
-    $effect.pre(() => {
-        if (data.parsed?.query && data.parsed.query !== searchStore.searchQuery) {
-            searchInput = data.parsed.query;
-            searchStore.syncQuery(data.parsed);
+    afterNavigate((nav) => {
+        if (fallbackInitTimer) {
+            clearTimeout(fallbackInitTimer);
+            fallbackInitTimer = null;
         }
+
+        const routeQuery = data.parsed?.query ?? "";
+
+        // Shallow URL update while already mounted on /explore (e.g., global header search)
+        if (
+            nav.type === "goto" &&
+            nav.from?.url.pathname === nav.to?.url.pathname
+        ) {
+            initializing = false;
+            if (routeQuery !== lastRouteQuery) {
+                lastRouteQuery = routeQuery;
+                if (routeQuery) {
+                    searchInput = routeQuery;
+                    searchStore.syncQuery(data.parsed);
+                } else {
+                    searchInput = "";
+                    applyTextSearch("");
+                }
+            }
+            return;
+        }
+
+        // Returning via browser Back/Forward: wait one tick so SvelteKit runs restoreExploreSnapshot()
+        // before falling back to fresh init (and initial "enter" also restores sessionStorage snapshots).
+        if (nav.type === "popstate" || nav.type === "enter") {
+            restoredFromSnapshot = false;
+            fallbackInitTimer = setTimeout(() => {
+                fallbackInitTimer = null;
+                if (!restoredFromSnapshot) {
+                    initializeFromRoute();
+                }
+            }, 0);
+            return;
+        }
+
+        initializeFromRoute();
     });
 
     // If `Hide In Library` removes most items on the current page, automatically
@@ -339,8 +468,8 @@
 
     onDestroy(() => {
         if (searchDebounce) clearTimeout(searchDebounce);
-        searchStore.clear();
-        searchStore.allowEmptySearch = false;
+        if (fallbackInitTimer) clearTimeout(fallbackInitTimer);
+        searchStore.cancelPendingRequests();
     });
 
     const infiniteScroll: Attachment<HTMLDivElement> = (node) => {
@@ -722,7 +851,7 @@
                         {/each}
                     {/if}
                 </div>
-            {:else if searchStore.loading}
+            {:else if searchStore.loading || initializing}
                 <div
                     class="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 md:gap-6 lg:grid-cols-5 xl:grid-cols-7 2xl:grid-cols-9">
                     {#each Array.from({ length: 14 }, (_, i) => i) as i (i)}

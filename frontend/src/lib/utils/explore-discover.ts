@@ -1,4 +1,5 @@
 import type { TmdbListItem } from "#lib/gql/schema.js";
+import type { ParsedSearchQuery } from "#lib/search-parser.js";
 import type { FilterParams } from "#lib/services/search-store.svelte.js";
 import {
 	LANGUAGE_OPTIONS,
@@ -387,4 +388,123 @@ export function filterExploreItems(
 		}
 		return true;
 	});
+}
+
+export type ExploreMediaType = "both" | "movie" | "tv" | "person" | "company";
+
+export interface ExploreKindCacheState<T = TmdbListItem> {
+	results: T[];
+	page: number;
+	total: number;
+	hasMore: boolean;
+}
+
+export interface ExploreKindsCache<T = TmdbListItem> {
+	movie: ExploreKindCacheState<T>;
+	tv: ExploreKindCacheState<T>;
+	person: ExploreKindCacheState<T>;
+	company: ExploreKindCacheState<T>;
+}
+
+export interface ExploreStoreCachedSnapshot<T = TmdbListItem> {
+	discover: ExploreDiscoverState;
+	searchInput: string;
+	mediaType: ExploreMediaType;
+	rawSearchString: string;
+	searchQuery: string;
+	parsedSearch: ParsedSearchQuery | null;
+	filterParams: FilterParams;
+	warnings: string[];
+	allowEmptySearch: boolean;
+	scrollY: number;
+	kinds: ExploreKindsCache<T>;
+}
+
+export interface ExploreHistorySnapshot {
+	discover: ExploreDiscoverState;
+	searchInput: string;
+	mediaType: ExploreMediaType;
+	rawSearchString: string;
+	searchQuery: string;
+	scrollY: number;
+	cacheKey: string;
+}
+
+export function cloneExploreKinds<T = TmdbListItem>(
+	kinds: ExploreKindsCache<T>,
+): ExploreKindsCache<T> {
+	return {
+		movie: { ...kinds.movie, results: [...kinds.movie.results] },
+		tv: { ...kinds.tv, results: [...kinds.tv.results] },
+		person: { ...kinds.person, results: [...kinds.person.results] },
+		company: { ...kinds.company, results: [...kinds.company.results] },
+	};
+}
+
+function cloneCachedSnapshot<T = TmdbListItem>(
+	entry: ExploreStoreCachedSnapshot<T>,
+): ExploreStoreCachedSnapshot<T> {
+	return {
+		discover: {
+			...entry.discover,
+			genres: [...entry.discover.genres],
+		},
+		searchInput: entry.searchInput,
+		mediaType: entry.mediaType,
+		rawSearchString: entry.rawSearchString,
+		searchQuery: entry.searchQuery,
+		parsedSearch: entry.parsedSearch
+			? {
+					...entry.parsedSearch,
+					tmdbParams: { ...entry.parsedSearch.tmdbParams },
+					tvdbParams: { ...entry.parsedSearch.tvdbParams },
+					warnings: [...entry.parsedSearch.warnings],
+				}
+			: null,
+		filterParams: { ...entry.filterParams },
+		warnings: [...entry.warnings],
+		allowEmptySearch: entry.allowEmptySearch,
+		scrollY: entry.scrollY,
+		kinds: cloneExploreKinds(entry.kinds),
+	};
+}
+
+/**
+ * Bounded in-memory cache of Explore results and filter states keyed by
+ * snapshot capture ID so Back navigation restores scrolled pages cleanly.
+ */
+export class ExploreSnapshotMemoryCache<T = TmdbListItem> {
+	#entries = new Map<string, ExploreStoreCachedSnapshot<T>>();
+	#maxEntries: number;
+	#counter = 0;
+
+	constructor(maxEntries = 8) {
+		this.#maxEntries = Math.max(1, maxEntries);
+	}
+
+	nextKey(): string {
+		this.#counter += 1;
+		return `explore-${Date.now()}-${this.#counter}`;
+	}
+
+	set(key: string, entry: ExploreStoreCachedSnapshot<T>): void {
+		if (this.#entries.has(key)) {
+			this.#entries.delete(key);
+		}
+		this.#entries.set(key, cloneCachedSnapshot(entry));
+		while (this.#entries.size > this.#maxEntries) {
+			const oldestKey = this.#entries.keys().next().value;
+			if (oldestKey === undefined) break;
+			this.#entries.delete(oldestKey);
+		}
+	}
+
+	get(key: string): ExploreStoreCachedSnapshot<T> | undefined {
+		const entry = this.#entries.get(key);
+		return entry ? cloneCachedSnapshot(entry) : undefined;
+	}
+
+	clear(): void {
+		this.#entries.clear();
+	}
 }

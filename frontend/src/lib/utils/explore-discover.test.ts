@@ -4,6 +4,7 @@ import {
 	applyPresetToState,
 	buildDiscoverFilterParams,
 	DEFAULT_EXPLORE_STATE,
+	ExploreSnapshotMemoryCache,
 	filterExploreItems,
 	getActiveExploreChips,
 	getGenreOptions,
@@ -121,4 +122,48 @@ test("getGenreOptions and getActiveExploreChips reflect scope and removable tags
 		["preset", "genre", "year", "rating", "language", "studio", "hideInLibrary"],
 	);
 	assert.equal(chips.find((c) => c.kind === "studio")?.label, "Studio: Studio Ghibli");
+});
+
+test("ExploreSnapshotMemoryCache isolates stored results and bounds cache size", () => {
+	const cache = new ExploreSnapshotMemoryCache<{ id: number }>(2);
+	const makeEntry = (id: number) => ({
+		discover: { ...DEFAULT_EXPLORE_STATE, genres: [878] },
+		searchInput: `query-${id}`,
+		mediaType: "movie" as const,
+		rawSearchString: `query-${id}`,
+		searchQuery: `query-${id}`,
+		parsedSearch: null,
+		filterParams: { with_genres: "878" },
+		warnings: [],
+		allowEmptySearch: true,
+		scrollY: id * 100,
+		kinds: {
+			movie: { results: [{ id }], page: 2, total: 100, hasMore: true },
+			tv: { results: [], page: 1, total: 0, hasMore: true },
+			person: { results: [], page: 1, total: 0, hasMore: true },
+			company: { results: [], page: 1, total: 0, hasMore: true },
+		},
+	});
+
+	const k1 = cache.nextKey();
+	const k2 = cache.nextKey();
+	const k3 = cache.nextKey();
+	const first = makeEntry(1);
+	cache.set(k1, first);
+	// Mutating caller objects after caching must not affect saved state
+	first.discover.genres.push(35);
+	first.kinds.movie.results.push({ id: 999 });
+
+	const restored = cache.get(k1);
+	assert.ok(restored);
+	assert.deepEqual(restored.discover.genres, [878]);
+	assert.deepEqual(restored.kinds.movie.results, [{ id: 1 }]);
+	assert.equal(restored.kinds.movie.page, 2);
+
+	cache.set(k2, makeEntry(2));
+	cache.set(k3, makeEntry(3));
+	// Bound of 2 evicts oldest key (k1) while retaining k2 and k3
+	assert.equal(cache.get(k1), undefined);
+	assert.equal(cache.get(k2)?.scrollY, 200);
+	assert.equal(cache.get(k3)?.scrollY, 300);
 });

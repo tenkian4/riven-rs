@@ -314,6 +314,25 @@ export function getLibraryStatus(
 }
 
 /**
+ * Pure read-only reactive lookup of a suggested item's cached library status
+ * without mutating reactive state or scheduling fetches — safe to call inside
+ * `$derived` computations such as grid filters.
+ */
+export function peekLibraryStatus(
+	source: ResolvableSource,
+	externalId: string,
+	mediaType: MediaKind,
+): LibraryStatusEntry | undefined {
+	const target: Indexer = mediaType === "tv" ? "tvdb" : "tmdb";
+	const resolved =
+		source === target
+			? { indexer: target, id: externalId }
+			: resolvedIdState[resolutionCacheKey(source, externalId, mediaType)];
+	if (!resolved || resolved === "pending") return undefined;
+	return cache[keyFor(resolved.indexer, resolved.id)];
+}
+
+/**
  * Cards currently on screen, by resolution key, refcounted because the same
  * title legitimately appears in several rows at once (trending and
  * recommendations, say) and the last one unmounting is the only one that
