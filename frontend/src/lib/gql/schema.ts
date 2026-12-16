@@ -221,12 +221,17 @@ export type CacheHealth = {
 
 export type CalendarEntry = {
   airedAt?: Maybe<Scalars['String']['output']>;
+  airedAtUtc?: Maybe<Scalars['String']['output']>;
   episode?: Maybe<Scalars['Int']['output']>;
+  episodeTitle?: Maybe<Scalars['String']['output']>;
   itemId: Scalars['Int']['output'];
   itemType: Scalars['String']['output'];
   lastState: Scalars['String']['output'];
+  network?: Maybe<Scalars['String']['output']>;
+  posterPath?: Maybe<Scalars['String']['output']>;
   season?: Maybe<Scalars['Int']['output']>;
   showTitle: Scalars['String']['output'];
+  streamingAt?: Maybe<Scalars['String']['output']>;
   tmdbId?: Maybe<Scalars['String']['output']>;
   tvdbId?: Maybe<Scalars['String']['output']>;
 };
@@ -1554,10 +1559,10 @@ export type QueryRoot = {
   blacklistedStreams: BlacklistedStreamPage;
   /**
    * Calendar feed, with show title resolved in a single query: upcoming
-   * unreleased items (at most `limit`, default 100), plus every movie and
-   * episode that aired in the last `historyDays` days (default 0, capped at
-   * a year) whatever its state, so a release that never downloaded is still
-   * on the calendar.
+   * unreleased items (and movies awaiting streaming, at most `limit`,
+   * default 100), plus every movie and episode that aired or streamed in the
+   * last `historyDays` days (default 0, capped at a year) whatever its
+   * state, so a release that never downloaded is still on the calendar.
    */
   calendar: Array<CalendarEntry>;
   companyDetails: PersonDetails;

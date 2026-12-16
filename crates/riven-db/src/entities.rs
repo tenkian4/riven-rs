@@ -1,4 +1,4 @@
-use chrono::NaiveDate;
+use chrono::{DateTime, NaiveDate, Utc};
 use riven_core::entities::helpers::lowercase_json_strings;
 use riven_core::settings::{FilesystemContentType, FilesystemItemMetadata};
 use riven_core::types::*;
@@ -74,10 +74,14 @@ pub struct CalendarRow {
     /// for movies it is the movie title.
     pub show_title: String,
     pub aired_at: Option<NaiveDate>,
+    pub aired_at_utc: Option<DateTime<Utc>>,
+    pub streaming_at: Option<NaiveDate>,
     pub season_number: Option<i32>,
     pub episode_number: Option<i32>,
     pub tmdb_id: Option<String>,
     pub tvdb_id: Option<String>,
+    pub poster_path: Option<String>,
+    pub network: Option<String>,
 }
 
 #[derive(Debug, Clone, sea_orm::FromQueryResult)]

@@ -89,3 +89,56 @@ fn build_ical_skips_items_without_air_date() {
     assert!(ical.contains("SUMMARY:With Date\r\n"));
     assert!(!ical.contains("No Date"));
 }
+
+#[test]
+fn entry_from_row_resolves_episode_title_streaming_date_and_poster() {
+    let ep_row = riven_db::entities::CalendarRow {
+        id: 101,
+        item_type: MediaItemType::Episode,
+        state: MediaItemState::Unreleased,
+        title: "The Innovator".into(),
+        show_title: "Fallout".into(),
+        aired_at: chrono::NaiveDate::from_ymd_opt(2026, 12, 16),
+        aired_at_utc: Some(Utc.with_ymd_and_hms(2026, 12, 16, 20, 0, 0).unwrap()),
+        streaming_at: None,
+        season_number: Some(2),
+        episode_number: Some(1),
+        tmdb_id: None,
+        tvdb_id: Some("422284".into()),
+        poster_path: Some("/fallout.jpg".into()),
+        network: Some("Amazon".into()),
+    };
+    let ep = entry_from_row(ep_row);
+    assert_eq!(ep.item_type, "episode");
+    assert_eq!(ep.episode_title.as_deref(), Some("The Innovator"));
+    assert_eq!(ep.streaming_at, None);
+    assert!(
+        ep.aired_at_utc
+            .as_deref()
+            .unwrap()
+            .starts_with("2026-12-16")
+    );
+    assert!(ep.poster_path.as_deref().unwrap().contains("/fallout.jpg"));
+    assert_eq!(ep.network.as_deref(), Some("Amazon"));
+
+    let movie_row = riven_db::entities::CalendarRow {
+        id: 202,
+        item_type: MediaItemType::Movie,
+        state: MediaItemState::Scraped,
+        title: "Digger".into(),
+        show_title: "Digger".into(),
+        aired_at: chrono::NaiveDate::from_ymd_opt(2026, 9, 28),
+        aired_at_utc: None,
+        streaming_at: chrono::NaiveDate::from_ymd_opt(2026, 12, 29),
+        season_number: None,
+        episode_number: None,
+        tmdb_id: Some("1248832".into()),
+        tvdb_id: None,
+        poster_path: None,
+        network: None,
+    };
+    let mv = entry_from_row(movie_row);
+    assert_eq!(mv.episode_title, None);
+    assert_eq!(mv.aired_at.as_deref(), Some("2026-09-28"));
+    assert_eq!(mv.streaming_at.as_deref(), Some("2026-12-29"));
+}

@@ -185,13 +185,46 @@ fn fold_line(line: &str) -> String {
 pub struct CalendarEntry {
     pub item_id: i64,
     pub show_title: String,
+    pub episode_title: Option<String>,
     pub item_type: String,
     pub aired_at: Option<String>,
+    pub aired_at_utc: Option<String>,
+    pub streaming_at: Option<String>,
     pub season: Option<i32>,
     pub episode: Option<i32>,
     pub tmdb_id: Option<String>,
     pub tvdb_id: Option<String>,
+    pub poster_path: Option<String>,
+    pub network: Option<String>,
     pub last_state: String,
+}
+
+fn entry_from_row(r: riven_db::entities::CalendarRow) -> CalendarEntry {
+    // Variant names: "movie"/"show"/..., "Completed"/"PartiallyCompleted"/...
+    let item_type = format!("{:?}", r.item_type).to_lowercase();
+    let last_state = format!("{:?}", r.state);
+    let episode_title =
+        (r.item_type == MediaItemType::Episode && !r.title.trim().is_empty()).then_some(r.title);
+    let poster_path = riven_core::entities::helpers::artwork_url(
+        r.poster_path.as_deref(),
+        riven_core::entities::helpers::Artwork::Poster,
+    );
+    CalendarEntry {
+        item_id: r.id,
+        show_title: r.show_title,
+        episode_title,
+        item_type,
+        aired_at: r.aired_at.map(|d| d.to_string()),
+        aired_at_utc: r.aired_at_utc.map(|dt| dt.to_rfc3339()),
+        streaming_at: r.streaming_at.map(|d| d.to_string()),
+        season: r.season_number,
+        episode: r.episode_number,
+        tmdb_id: r.tmdb_id,
+        tvdb_id: r.tvdb_id,
+        poster_path,
+        network: r.network,
+        last_state,
+    }
 }
 
 #[derive(Default)]
@@ -200,10 +233,10 @@ pub struct CalendarQuery;
 #[Object]
 impl CalendarQuery {
     /// Calendar feed, with show title resolved in a single query: upcoming
-    /// unreleased items (at most `limit`, default 100), plus every movie and
-    /// episode that aired in the last `historyDays` days (default 0, capped at
-    /// a year) whatever its state, so a release that never downloaded is still
-    /// on the calendar.
+    /// unreleased items (and movies awaiting streaming, at most `limit`,
+    /// default 100), plus every movie and episode that aired or streamed in the
+    /// last `historyDays` days (default 0, capped at a year) whatever its
+    /// state, so a release that never downloaded is still on the calendar.
     async fn calendar(
         &self,
         _ctx: &Context<'_>,
@@ -213,27 +246,7 @@ impl CalendarQuery {
         let rows =
             repo::get_calendar_entries(limit.unwrap_or(100), history_days.unwrap_or(0)).await?;
 
-        let entries = rows
-            .into_iter()
-            .map(|r| {
-                // Variant names: "movie"/"show"/..., "Completed"/"PartiallyCompleted"/...
-                let item_type = format!("{:?}", r.item_type).to_lowercase();
-                let last_state = format!("{:?}", r.state);
-                CalendarEntry {
-                    item_id: r.id,
-                    show_title: r.show_title,
-                    item_type,
-                    aired_at: r.aired_at.map(|d| d.to_string()),
-                    season: r.season_number,
-                    episode: r.episode_number,
-                    tmdb_id: r.tmdb_id,
-                    tvdb_id: r.tvdb_id,
-                    last_state,
-                }
-            })
-            .collect();
-
-        Ok(entries)
+        Ok(rows.into_iter().map(entry_from_row).collect())
     }
 }
 

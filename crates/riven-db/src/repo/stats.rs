@@ -203,6 +203,8 @@ pub async fn get_calendar_entries(
                    mi.title
                ) AS show_title,
                mi.aired_at,
+               mi.aired_at_utc,
+               mi.streaming_at,
                mi.season_number,
                mi.episode_number,
                COALESCE(
@@ -218,26 +220,48 @@ pub async fn get_calendar_entries(
                        WHEN mi.item_type = 'season'  THEN parent.tvdb_id
                    END,
                    mi.tvdb_id
-               ) AS tvdb_id
+               ) AS tvdb_id,
+               COALESCE(
+                   CASE
+                       WHEN mi.item_type = 'episode' THEN grandparent.poster_path
+                       WHEN mi.item_type = 'season'  THEN parent.poster_path
+                   END,
+                   mi.poster_path
+               ) AS poster_path,
+               COALESCE(
+                   CASE
+                       WHEN mi.item_type = 'episode' THEN grandparent.network
+                       WHEN mi.item_type = 'season'  THEN parent.network
+                   END,
+                   mi.network
+               ) AS network
            FROM media_items mi
            LEFT JOIN media_items parent      ON parent.id = mi.parent_id
            LEFT JOIN media_items grandparent ON grandparent.id = parent.parent_id"#;
     // `limit` bounds the upcoming half only, so a busy month of history can't
     // push future releases off the calendar. Seasons are left out of the
-    // history: their episodes already stand for them.
+    // history: their episodes already stand for them. Movies include both
+    // theatrical (`aired_at`) and streaming (`streaming_at`) dates.
     let sql = format!(
         r#"(SELECT {COLUMNS}
-           WHERE mi.aired_at > CURRENT_DATE
-             AND mi.state = 'unreleased'
-           ORDER BY mi.aired_at ASC
+           WHERE (mi.aired_at > CURRENT_DATE AND mi.state = 'unreleased')
+              OR (mi.item_type = 'movie'
+                  AND mi.streaming_at IS NOT NULL
+                  AND mi.streaming_at > CURRENT_DATE)
+           ORDER BY COALESCE(mi.streaming_at, mi.aired_at) ASC
            LIMIT $1)
            UNION ALL
            (SELECT {COLUMNS}
            WHERE $2 > 0
-             AND mi.aired_at >= CURRENT_DATE - $2::integer
-             AND mi.aired_at <= CURRENT_DATE
-             AND mi.item_type IN ('movie', 'episode'))
-           ORDER BY aired_at ASC"#
+             AND mi.item_type IN ('movie', 'episode')
+             AND (
+                 (mi.aired_at >= CURRENT_DATE - $2::integer AND mi.aired_at <= CURRENT_DATE)
+                 OR (mi.item_type = 'movie'
+                     AND mi.streaming_at IS NOT NULL
+                     AND mi.streaming_at >= CURRENT_DATE - $2::integer
+                     AND mi.streaming_at <= CURRENT_DATE)
+             ))
+           ORDER BY aired_at ASC NULLS LAST, streaming_at ASC NULLS LAST"#
     );
     let rows = crate::entities::CalendarRow::find_by_statement(Statement::from_sql_and_values(
         DbBackend::Postgres,
