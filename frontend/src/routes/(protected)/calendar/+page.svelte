@@ -431,82 +431,82 @@
             {/if}
 
             <div class="min-w-0 flex-1">
-                <div class="flex items-start justify-between gap-2">
-                    {#if href}
-                        <a
-                            {href}
-                            class="text-foreground hover:text-primary truncate text-sm font-semibold no-underline">
-                            {ev.showTitle}
-                        </a>
-                    {:else}
-                        <span class="text-foreground truncate text-sm font-semibold">
-                            {ev.showTitle}
-                        </span>
-                    {/if}
-                    <span
-                        class={cn(
-                            "shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold",
-                            style.badge
-                        )}>
-                        {style.badgeText}
-                    </span>
-                </div>
-
-                <p class="text-muted-foreground mt-0.5 truncate text-xs">{ev.subtitle}</p>
-
-                <p class="text-muted-foreground/80 mt-1 truncate text-[11px]">
-                    {#if ev.network}{ev.network}{/if}
-                    {#if ev.network && airTime} · {/if}
-                    {#if airTime}{airTime}{/if}
-                    {#if !ev.network && !airTime}State: {ev.lastState}{/if}
-                </p>
-
-                <div class="mt-2 flex flex-wrap items-center gap-3 text-[11px]">
-                    {#if href}
-                        <a
-                            {href}
-                            class="text-primary font-semibold no-underline hover:underline">
-                            View Details →
-                        </a>
-                    {/if}
-                    {#if ev.tmdbId || ev.tvdbId}
-                        <button
-                            type="button"
-                            onclick={() => openModal(ev, "timeline")}
-                            class="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 transition-colors">
-                            <Clock class="h-3 w-3" />
-                            Timeline
-                        </button>
-                    {/if}
-                    {#if canDiagnose && ev.status !== "ready"}
-                        <button
-                            type="button"
-                            onclick={() => openModal(ev, "diagnosis")}
+                    <div class="flex items-start justify-between gap-2">
+                        {#if href}
+                            <a
+                                {href}
+                                class="text-foreground hover:text-primary truncate text-base font-semibold no-underline">
+                                {ev.showTitle}
+                            </a>
+                        {:else}
+                            <span class="text-foreground truncate text-base font-semibold">
+                                {ev.showTitle}
+                            </span>
+                        {/if}
+                        <span
                             class={cn(
-                                "inline-flex items-center gap-1 transition-colors",
-                                ev.status === "missed"
-                                    ? "font-medium text-amber-300 hover:text-amber-200"
-                                    : "text-muted-foreground hover:text-foreground"
+                                "shrink-0 rounded-full border px-2.5 py-0.5 text-xs font-semibold",
+                                style.badge
                             )}>
-                            <Stethoscope class="h-3 w-3" />
-                            Diagnose
-                        </button>
-                    {/if}
-                </div>
+                            {style.badgeText}
+                        </span>
+                    </div>
+
+                    <p class="text-muted-foreground mt-0.5 truncate text-sm">{ev.subtitle}</p>
+
+                    <p class="text-muted-foreground/85 mt-1 truncate text-xs">
+                        {#if ev.network}{ev.network}{/if}
+                        {#if ev.network && airTime} · {/if}
+                        {#if airTime}{airTime}{/if}
+                        {#if !ev.network && !airTime}State: {ev.lastState}{/if}
+                    </p>
+
+                    <div class="mt-2.5 flex flex-wrap items-center gap-3.5 text-xs">
+                        {#if href}
+                            <a
+                                {href}
+                                class="text-primary font-semibold no-underline hover:underline">
+                                View Details →
+                            </a>
+                        {/if}
+                        {#if ev.tmdbId || ev.tvdbId}
+                            <button
+                                type="button"
+                                onclick={() => openModal(ev, "timeline")}
+                                class="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 transition-colors">
+                                <Clock class="h-3.5 w-3.5" />
+                                Timeline
+                            </button>
+                        {/if}
+                        {#if canDiagnose && ev.status !== "ready"}
+                            <button
+                                type="button"
+                                onclick={() => openModal(ev, "diagnosis")}
+                                class={cn(
+                                    "inline-flex items-center gap-1 transition-colors",
+                                    ev.status === "missed"
+                                        ? "font-medium text-amber-300 hover:text-amber-200"
+                                        : "text-muted-foreground hover:text-foreground"
+                                )}>
+                                <Stethoscope class="h-3.5 w-3.5" />
+                                Diagnose
+                            </button>
+                        {/if}
+                    </div>
             </div>
         </div>
     </div>
 {/snippet}
 
-<PageShell width="wide" class="mt-0 gap-4 pt-6 md:mt-0 md:px-8 md:pt-20 xl:px-10">
+<PageShell width="wide" class="mt-0 gap-5 pt-6 md:mt-0 md:px-8 md:pt-20 xl:px-10">
     <!-- Top Header & Monthly Summary -->
-    <header class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-        <div>
-            <h1 class="text-foreground text-2xl font-bold tracking-tight sm:text-3xl">
+    <header class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+        <div class="space-y-1.5">
+            <h1 class="text-foreground text-3xl font-bold tracking-tight sm:text-4xl lg:text-5xl">
                 {monthFormat.format(anchorDate.toDate(getLocalTimeZone()))}
                 {anchorDate.year}
             </h1>
-            <p class="text-muted-foreground mt-0.5 text-sm">
+            <p class="text-muted-foreground text-sm">
                 Release schedule across movies, shows, and streaming dates
             </p>
         </div>
@@ -517,13 +517,13 @@
                 type="button"
                 onclick={() => toggleStatus("upcoming")}
                 class={cn(
-                    "bg-card/80 border-border hover:border-sky-500/45 flex flex-col rounded-lg border px-3 py-1.5 text-left transition-colors",
+                    "bg-card/80 border-border hover:border-sky-500/45 flex flex-col rounded-lg border px-3.5 py-2 text-left transition-colors",
                     statusFilter === "upcoming" && "border-sky-400/70 bg-sky-500/10"
                 )}>
-                <span class="text-muted-foreground text-[10px] font-semibold uppercase tracking-wider">
+                <span class="text-muted-foreground text-xs font-semibold uppercase tracking-wider">
                     Upcoming
                 </span>
-                <span class="text-sm font-bold text-sky-400 tabular-nums">
+                <span class="text-base font-bold text-sky-400 tabular-nums">
                     {monthSummary.upcoming} {monthSummary.upcoming === 1 ? "release" : "releases"}
                 </span>
             </button>
@@ -532,13 +532,13 @@
                 type="button"
                 onclick={() => toggleStatus("ready")}
                 class={cn(
-                    "bg-card/80 border-border hover:border-emerald-500/45 flex flex-col rounded-lg border px-3 py-1.5 text-left transition-colors",
+                    "bg-card/80 border-border hover:border-emerald-500/45 flex flex-col rounded-lg border px-3.5 py-2 text-left transition-colors",
                     statusFilter === "ready" && "border-emerald-400/70 bg-emerald-500/10"
                 )}>
-                <span class="text-muted-foreground text-[10px] font-semibold uppercase tracking-wider">
+                <span class="text-muted-foreground text-xs font-semibold uppercase tracking-wider">
                     Downloaded
                 </span>
-                <span class="text-sm font-bold text-emerald-400 tabular-nums">
+                <span class="text-base font-bold text-emerald-400 tabular-nums">
                     {monthSummary.ready} ready
                 </span>
             </button>
@@ -547,16 +547,16 @@
                 type="button"
                 onclick={() => toggleStatus("missed")}
                 class={cn(
-                    "bg-card/80 flex flex-col rounded-lg border px-3 py-1.5 text-left transition-colors",
+                    "bg-card/80 flex flex-col rounded-lg border px-3.5 py-2 text-left transition-colors",
                     monthSummary.missed > 0
                         ? "border-amber-500/45 hover:border-amber-400"
                         : "border-border hover:border-amber-500/40",
                     statusFilter === "missed" && "border-amber-400 bg-amber-500/15"
                 )}>
-                <span class="text-[10px] font-semibold uppercase tracking-wider text-amber-400">
+                <span class="text-xs font-semibold uppercase tracking-wider text-amber-400">
                     Missed
                 </span>
-                <span class="text-sm font-bold text-amber-300 tabular-nums">
+                <span class="text-base font-bold text-amber-300 tabular-nums">
                     {monthSummary.missed} pending
                 </span>
             </button>
@@ -565,125 +565,125 @@
             <div class="flex items-center gap-1.5">
                 <Button
                     variant="outline"
-                    size="icon-sm"
+                    size="icon"
                     aria-label="Previous"
+                    class="h-9 w-9"
                     onclick={() => navigate("prev")}>
                     <ChevronLeft class="h-4 w-4" />
                 </Button>
-                <Button variant="outline" size="sm" onclick={jumpToToday} class="h-8 px-3 text-xs font-semibold">
+                <Button variant="outline" onclick={jumpToToday} class="h-9 px-3.5 text-sm font-semibold">
                     Today
                 </Button>
                 <Button
                     variant="outline"
-                    size="icon-sm"
+                    size="icon"
                     aria-label="Next"
+                    class="h-9 w-9"
                     onclick={() => navigate("next")}>
                     <ChevronRight class="h-4 w-4" />
                 </Button>
                 <Button
                     variant="outline"
-                    size="sm"
                     onclick={exportIcs}
                     title="Export currently filtered calendar items as an .ics file"
-                    class="h-8 gap-1.5 px-2.5 text-xs">
-                    <Download class="h-3.5 w-3.5" />
+                    class="h-9 gap-1.5 px-3 text-sm">
+                    <Download class="h-4 w-4" />
                     <span class="hidden sm:inline">Export .ics</span>
                 </Button>
             </div>
         </div>
     </header>
 
-    <!-- Unified View Switcher & Filter Toolbar -->
+    <!-- Unified Control Bar (Search left -> Filters middle -> View mode right, matching Library) -->
     <section
-        class="border-border/70 bg-card/60 flex flex-col gap-2.5 rounded-xl border p-2.5 xl:flex-row xl:items-center xl:justify-between">
-        <div class="flex flex-wrap items-center gap-2">
-            <!-- View Mode Segmented Switch -->
-            <div class="border-border bg-background/80 inline-flex rounded-lg border p-0.5">
-                {#each viewModes as mode (mode)}
-                    <button
-                        type="button"
-                        onclick={() => (chosenView = mode)}
-                        class={cn(
-                            "rounded-md px-3 py-1 text-xs font-semibold capitalize transition-colors",
-                            viewMode === mode
-                                ? "bg-primary text-primary-foreground shadow-xs"
-                                : "text-muted-foreground hover:text-foreground"
-                        )}>
-                        {mode}
-                    </button>
-                {/each}
-            </div>
-
-            <span aria-hidden="true" class="bg-border hidden h-5 w-px sm:inline-block"></span>
-
-            <!-- Type Filter Pills -->
-            <div class="flex flex-wrap items-center gap-1.5">
-                {#each typeFilterOptions as opt (opt.kind)}
-                    {@const active = enabledKinds[opt.kind]}
-                    <button
-                        type="button"
-                        aria-pressed={active}
-                        onclick={() => (enabledKinds[opt.kind] = !enabledKinds[opt.kind])}
-                        class={cn(
-                            "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
-                            active
-                                ? opt.activeClass
-                                : "border-border/70 bg-background/40 text-muted-foreground hover:text-foreground"
-                        )}>
-                        <span
-                            class={cn(
-                                "h-2 w-2 rounded-full",
-                                active ? opt.dotClass : "bg-muted-foreground/50"
-                            )}></span>
-                        {opt.label}
-                    </button>
-                {/each}
-            </div>
+        class="border-border bg-card/70 flex flex-wrap items-center gap-2.5 rounded-2xl border p-2.5 shadow-lg backdrop-blur-md">
+        <!-- Search Input (left, matching Library) -->
+        <div class="group relative min-w-[200px] flex-1 md:w-64 md:flex-initial">
+            <Search
+                class="text-muted-foreground group-focus-within:text-foreground pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 transition-colors" />
+            <Input
+                bind:value={searchQuery}
+                aria-label="Filter calendar titles"
+                placeholder="Search titles..."
+                class="placeholder:text-muted-foreground hover:bg-muted/50 focus:bg-muted/80 h-10 rounded-xl border-transparent bg-transparent pr-8 pl-9 text-sm transition-all" />
+            {#if searchQuery}
+                <button
+                    type="button"
+                    aria-label="Clear filter"
+                    onclick={() => (searchQuery = "")}
+                    class="text-muted-foreground hover:text-foreground absolute top-1/2 right-2.5 -translate-y-1/2">
+                    <X class="h-4 w-4" />
+                </button>
+            {/if}
         </div>
 
-        <div class="flex flex-wrap items-center gap-2">
-            <!-- Status Filter Segmented Switch -->
-            <div class="border-border bg-background/80 inline-flex rounded-lg border p-0.5">
-                {#each [
-                    { key: "all", label: "All" },
-                    { key: "ready", label: "Ready" },
-                    { key: "upcoming", label: "Upcoming" },
-                    { key: "missed", label: "Missed" }
-                ] as const as item (item.key)}
-                    <button
-                        type="button"
-                        onclick={() => (statusFilter = item.key)}
-                        class={cn(
-                            "rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
-                            statusFilter === item.key
-                                ? "bg-muted text-foreground font-semibold"
-                                : item.key === "missed"
-                                  ? "text-amber-300/80 hover:text-amber-200"
-                                  : "text-muted-foreground hover:text-foreground"
-                        )}>
-                        {item.label}
-                    </button>
-                {/each}
-            </div>
+        <div aria-hidden="true" class="bg-border mx-0.5 hidden h-6 w-px md:block"></div>
 
-            <!-- Title Filter Input -->
-            <div class="relative min-w-[200px] flex-1 sm:flex-initial">
-                <Search
-                    class="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2" />
-                <Input
-                    bind:value={searchQuery}
-                    placeholder="Filter calendar titles..."
-                    class="h-8 pr-7 pl-8 text-xs" />
-                {#if searchQuery}
-                    <button
-                        type="button"
-                        aria-label="Clear filter"
-                        onclick={() => (searchQuery = "")}
-                        class="text-muted-foreground hover:text-foreground absolute top-1/2 right-2 -translate-y-1/2">
-                        <X class="h-3.5 w-3.5" />
-                    </button>
-                {/if}
-            </div>
+        <!-- Type Filter Pills -->
+        <div class="flex flex-wrap items-center gap-1.5">
+            {#each typeFilterOptions as opt (opt.kind)}
+                {@const active = enabledKinds[opt.kind]}
+                <button
+                    type="button"
+                    aria-pressed={active}
+                    onclick={() => (enabledKinds[opt.kind] = !enabledKinds[opt.kind])}
+                    class={cn(
+                        "inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors",
+                        active
+                            ? opt.activeClass
+                            : "border-border/70 bg-background/40 text-muted-foreground hover:text-foreground"
+                    )}>
+                    <span
+                        class={cn(
+                            "h-2 w-2 rounded-full",
+                            active ? opt.dotClass : "bg-muted-foreground/50"
+                        )}></span>
+                    {opt.label}
+                </button>
+            {/each}
+        </div>
+
+        <div aria-hidden="true" class="bg-border mx-0.5 hidden h-6 w-px xl:block"></div>
+
+        <!-- Status Filter Segmented Switch -->
+        <div class="border-border bg-background/80 inline-flex rounded-lg border p-0.5">
+            {#each [
+                { key: "all", label: "All" },
+                { key: "ready", label: "Ready" },
+                { key: "upcoming", label: "Upcoming" },
+                { key: "missed", label: "Missed" }
+            ] as const as item (item.key)}
+                <button
+                    type="button"
+                    onclick={() => (statusFilter = item.key)}
+                    class={cn(
+                        "rounded-md px-3 py-1 text-sm font-medium transition-colors",
+                        statusFilter === item.key
+                            ? "bg-muted text-foreground font-semibold"
+                            : item.key === "missed"
+                              ? "text-amber-300/85 hover:text-amber-200"
+                              : "text-muted-foreground hover:text-foreground"
+                    )}>
+                    {item.label}
+                </button>
+            {/each}
+        </div>
+
+        <!-- View Mode Segmented Switch (right-aligned, matching Library's Grid/List toggle) -->
+        <div class="border-border bg-background/80 ml-auto inline-flex rounded-lg border p-0.5">
+            {#each viewModes as mode (mode)}
+                <button
+                    type="button"
+                    onclick={() => (chosenView = mode)}
+                    class={cn(
+                        "rounded-md px-3.5 py-1 text-sm font-semibold capitalize transition-colors",
+                        viewMode === mode
+                            ? "bg-primary text-primary-foreground shadow-xs"
+                            : "text-muted-foreground hover:text-foreground"
+                    )}>
+                    {mode}
+                </button>
+            {/each}
         </div>
     </section>
 
@@ -697,7 +697,7 @@
                         <div class="border-border/70 bg-muted/40 grid grid-cols-7 border-b">
                             {#each dayNames as dayName (dayName)}
                                 <div
-                                    class="text-muted-foreground px-2 py-2.5 text-center text-[11px] font-bold tracking-wider">
+                                    class="text-muted-foreground px-2 py-2.5 text-center text-xs font-bold tracking-wider">
                                     {dayName}
                                 </div>
                             {/each}
@@ -709,7 +709,7 @@
                                 {@const isSelected = cell.dateKey === selectedDateKey}
                                 <div
                                     class={cn(
-                                        "relative min-h-[132px] p-2 transition-colors xl:min-h-[154px] xl:p-2.5 2xl:min-h-[172px]",
+                                        "relative min-h-[136px] p-2 transition-colors xl:min-h-[158px] xl:p-2.5 2xl:min-h-[176px]",
                                         cell.isCurrentMonth
                                             ? "bg-background/80 hover:bg-accent/25"
                                             : "bg-muted/20 text-muted-foreground/60 hover:bg-muted/30",
@@ -722,11 +722,11 @@
                                         onclick={() => selectDay(cell)}
                                         class="focus-visible:ring-primary/70 absolute inset-0 z-0 cursor-pointer focus-visible:ring-2 focus-visible:outline-none">
                                     </button>
-                                    <div class="pointer-events-none relative z-10 mb-1.5 flex items-center justify-between gap-1">
+                                    <div class="pointer-events-none relative z-10 mb-2 flex items-center justify-between gap-1">
                                         <div class="flex items-center gap-1.5">
                                             <span
                                                 class={cn(
-                                                    "inline-flex size-6 items-center justify-center rounded-md text-xs font-bold tabular-nums",
+                                                    "inline-flex size-7 items-center justify-center rounded-md text-sm font-bold tabular-nums",
                                                     cell.isToday
                                                         ? "bg-primary text-primary-foreground"
                                                         : cell.isCurrentMonth
@@ -736,7 +736,7 @@
                                                 {cell.day}
                                             </span>
                                             {#if cell.isToday}
-                                                <span class="text-primary text-[10px] font-bold tracking-wide">
+                                                <span class="text-primary text-[11px] font-bold tracking-wide">
                                                     TODAY
                                                 </span>
                                             {/if}
@@ -744,7 +744,7 @@
                                         {#if dayEvents.length > 0}
                                             <span
                                                 class={cn(
-                                                    "rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums",
+                                                    "rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums",
                                                     cell.isToday
                                                         ? "bg-primary/20 text-primary"
                                                         : "bg-muted text-muted-foreground"
@@ -754,7 +754,7 @@
                                         {/if}
                                     </div>
 
-                                    <div class="relative z-10 space-y-1">
+                                    <div class="relative z-10 space-y-1.5">
                                         {#each dayEvents.slice(0, 4) as ev (ev.id)}
                                             {@const style = pillStyle(ev)}
                                             {@const href = itemHref(ev)}
@@ -763,7 +763,7 @@
                                                     {href}
                                                     title={`${ev.showTitle} · ${ev.subtitle} (${ev.lastState})`}
                                                     class={cn(
-                                                        "relative flex items-center overflow-hidden rounded border py-1 pr-2 pl-2.5 text-[11px] font-medium no-underline transition-colors xl:text-xs",
+                                                        "relative flex items-center overflow-hidden rounded border py-1.5 pr-2 pl-2.5 text-xs font-medium no-underline transition-colors",
                                                         style.box
                                                     )}>
                                                     <span
@@ -776,7 +776,7 @@
                                             {:else}
                                                 <div
                                                     class={cn(
-                                                        "relative flex items-center overflow-hidden rounded border py-1 pr-2 pl-2.5 text-[11px] font-medium xl:text-xs",
+                                                        "relative flex items-center overflow-hidden rounded border py-1.5 pr-2 pl-2.5 text-xs font-medium",
                                                         style.box
                                                     )}>
                                                     <span
@@ -793,7 +793,7 @@
                                             <button
                                                 type="button"
                                                 onclick={() => selectDay(cell)}
-                                                class="text-primary hover:underline w-full px-1 text-left text-[10px] font-semibold xl:text-[11px]">
+                                                class="text-primary hover:underline w-full px-1 text-left text-xs font-semibold">
                                                 +{dayEvents.length - 4} more in panel →
                                             </button>
                                         {/if}
@@ -843,7 +843,7 @@
                                         {@const href = itemHref(ev)}
                                         <div
                                             class={cn(
-                                                "relative overflow-hidden rounded-md border p-2 pl-2.5 text-xs transition-colors",
+                                                "relative overflow-hidden rounded-md border p-2.5 pl-3 text-sm transition-colors",
                                                 style.box
                                             )}>
                                             <span
@@ -858,7 +858,7 @@
                                             {:else}
                                                 <div class="truncate font-semibold">{ev.showTitle}</div>
                                             {/if}
-                                            <div class="mt-0.5 truncate text-[11px] opacity-85">
+                                            <div class="mt-0.5 truncate text-xs opacity-90">
                                                 {ev.subtitle}
                                             </div>
                                         </div>
@@ -884,17 +884,17 @@
                                     "p-3.5 sm:p-4",
                                     isToday && "bg-primary/5"
                                 )}>
-                                <div class="mb-2.5 flex items-center justify-between gap-2">
+                                <div class="mb-3 flex items-center justify-between gap-2">
                                     <button
                                         type="button"
                                         onclick={() => (selectedDateKey = dateKey)}
                                         class={cn(
-                                            "text-sm font-bold hover:underline",
+                                            "text-base font-bold hover:underline",
                                             isToday ? "text-primary" : "text-foreground"
                                         )}>
                                         {formatAgendaDayHeading(dateKey)}
                                     </button>
-                                    <span class="text-muted-foreground text-xs tabular-nums">
+                                    <span class="text-muted-foreground text-sm tabular-nums">
                                         {dayEvents.length} {dayEvents.length === 1 ? "release" : "releases"}
                                     </span>
                                 </div>
@@ -913,21 +913,21 @@
         <!-- RIGHT: Selected Day Inspector Panel -->
         <aside class="border-border/70 bg-card/70 rounded-xl border p-4 lg:sticky lg:top-20">
             <div class="border-border/70 border-b pb-3">
-                <p class="text-primary text-[11px] font-bold uppercase tracking-wider">
+                <p class="text-primary text-xs font-bold uppercase tracking-wider">
                     Selected Day
                 </p>
                 <div class="mt-0.5 flex items-center justify-between gap-2">
-                    <h2 class="text-foreground text-lg font-bold">{selectedDayLabel}</h2>
+                    <h2 class="text-foreground text-xl font-bold">{selectedDayLabel}</h2>
                     {#if selectedDateKey !== todayKey}
                         <button
                             type="button"
                             onclick={jumpToToday}
-                            class="text-muted-foreground hover:text-foreground text-xs underline">
+                            class="text-muted-foreground hover:text-foreground text-sm underline">
                             Back to today
                         </button>
                     {/if}
                 </div>
-                <p class="text-muted-foreground mt-0.5 text-xs">{selectedDaySummary}</p>
+                <p class="text-muted-foreground mt-0.5 text-sm">{selectedDaySummary}</p>
             </div>
 
             {#if selectedDayEvents.length === 0}
@@ -956,29 +956,29 @@
             {/if}
 
             <!-- Color & Status Key -->
-            <div class="border-border/70 bg-background/60 mt-4 rounded-lg border p-3">
-                <p class="text-muted-foreground mb-2 text-[10px] font-bold uppercase tracking-wider">
+            <div class="border-border/70 bg-background/60 mt-4 rounded-lg border p-3.5">
+                <p class="text-muted-foreground mb-2 text-xs font-bold uppercase tracking-wider">
                     Color &amp; Status Key
                 </p>
-                <div class="grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs">
+                <div class="grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
                     <div class="flex items-center gap-2">
-                        <span class="h-2 w-2 shrink-0 rounded-full bg-emerald-400"></span>
+                        <span class="h-2.5 w-2.5 shrink-0 rounded-full bg-emerald-400"></span>
                         <span class="text-foreground/90">Downloaded / Ready</span>
                     </div>
                     <div class="flex items-center gap-2">
-                        <span class="h-2 w-2 shrink-0 rounded-full bg-sky-400"></span>
+                        <span class="h-2.5 w-2.5 shrink-0 rounded-full bg-sky-400"></span>
                         <span class="text-foreground/90">Upcoming Episode</span>
                     </div>
                     <div class="flex items-center gap-2">
-                        <span class="h-2 w-2 shrink-0 rounded-full bg-purple-400"></span>
+                        <span class="h-2.5 w-2.5 shrink-0 rounded-full bg-purple-400"></span>
                         <span class="text-foreground/90">Movie Streaming</span>
                     </div>
                     <div class="flex items-center gap-2">
-                        <span class="h-2 w-2 shrink-0 rounded-full bg-orange-400"></span>
+                        <span class="h-2.5 w-2.5 shrink-0 rounded-full bg-orange-400"></span>
                         <span class="text-foreground/90">Movie Theatrical</span>
                     </div>
                     <div class="col-span-2 flex items-center gap-2">
-                        <span class="h-2 w-2 shrink-0 rounded-full bg-amber-400"></span>
+                        <span class="h-2.5 w-2.5 shrink-0 rounded-full bg-amber-400"></span>
                         <span class="text-amber-300">Missed (aired/streamed, needs attention)</span>
                     </div>
                 </div>
