@@ -582,6 +582,7 @@ export type ItemRequest = {
   externalRequestId?: Maybe<Scalars['String']['output']>;
   id: Scalars['Int']['output'];
   imdbId?: Maybe<Scalars['String']['output']>;
+  includeFutureSeasonsFrom?: Maybe<Scalars['Int']['output']>;
   isPartialRequest: Scalars['Boolean']['output'];
   requestType: ItemRequestType;
   requestedBy?: Maybe<Scalars['String']['output']>;
@@ -2188,6 +2189,8 @@ export type ShowRequestInput = {
   /** External request ID for correlation with the originating content service. */
   externalRequestId?: InputMaybe<Scalars['String']['input']>;
   imdbId?: InputMaybe<Scalars['String']['input']>;
+  /** Automatically include newly announced seasons with `season_number >= include_future_seasons_from`. */
+  includeFutureSeasonsFrom?: InputMaybe<Scalars['Int']['input']>;
   /** Identifier of the external system (e.g. Seerr) that originated this request. */
   requestedBy?: InputMaybe<Scalars['String']['input']>;
   /** Season numbers to request. When omitted all non-special seasons are requested. */

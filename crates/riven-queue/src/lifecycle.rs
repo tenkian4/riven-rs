@@ -11,7 +11,7 @@ use riven_core::types::*;
 use riven_db::entities::{ItemRequest, MediaItem};
 use riven_db::repo::{self, ItemRequestUpsertAction};
 
-use crate::{IndexJob, JobQueue, ProcessMediaItemJob};
+use crate::{IndexJob, JobQueue};
 
 pub struct RequestedItemOutcome {
     pub item: MediaItem,
@@ -55,6 +55,7 @@ pub async fn upsert_requested_movie(
         requested_by,
         external_request_id,
         None,
+        None,
     )
     .await?;
     let (item, _) = repo::create_movie(title, imdb_id, tmdb_id, Some(request.request.id)).await?;
@@ -72,6 +73,7 @@ pub async fn upsert_requested_show(
     requested_by: Option<&str>,
     external_request_id: Option<&str>,
     requested_seasons: Option<&[i32]>,
+    include_future_seasons_from: Option<i32>,
 ) -> Result<RequestedItemOutcome> {
     let request = repo::create_item_request(
         imdb_id,
@@ -81,6 +83,7 @@ pub async fn upsert_requested_show(
         requested_by,
         external_request_id,
         requested_seasons,
+        include_future_seasons_from,
     )
     .await?;
     let (item, _) = repo::create_show(title, imdb_id, tvdb_id, Some(request.request.id)).await?;
@@ -131,16 +134,11 @@ pub async fn enqueue_after_request_action(
                 queue.push_index(IndexJob::from_item(item)).await;
             }
             ItemRequestUpsertAction::Updated => {
-                let requested_specific_seasons =
-                    requested_seasons.is_some_and(|seasons| !seasons.is_empty());
-
-                if item.imdb_id.is_none() || requested_specific_seasons {
-                    queue.push_index(IndexJob::from_item(item)).await;
-                } else {
-                    queue
-                        .push_process_media_item(ProcessMediaItemJob::new(item.id))
-                        .await;
-                }
+                // Re-index whenever a show request widens (new seasons, future
+                // seasons threshold, or switching to all seasons) so newly
+                // eligible seasons are created and scheduled immediately.
+                let _ = requested_seasons;
+                queue.push_index(IndexJob::from_item(item)).await;
             }
             ItemRequestUpsertAction::Unchanged => {}
         },

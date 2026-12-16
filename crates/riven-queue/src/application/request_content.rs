@@ -79,6 +79,7 @@ pub async fn run(queue: &JobQueue) {
             show.requested_by.as_deref(),
             show.external_request_id.as_deref(),
             show.requested_seasons.as_deref(),
+            None,
         )
         .await
         {

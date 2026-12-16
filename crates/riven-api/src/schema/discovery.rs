@@ -484,7 +484,7 @@ pub async fn ensure_show_target(
         return Err(Error::new("At least one season is required"));
     }
 
-    let outcome = upsert_requested_show(title, imdb_id, tvdb_id, None, None, Some(seasons))
+    let outcome = upsert_requested_show(title, imdb_id, tvdb_id, None, None, Some(seasons), None)
         .await
         .map_err(Error::from)?;
 
@@ -517,7 +517,7 @@ pub async fn ensure_show_target(
     if needs_index {
         let indexed =
             run_index_discovery(registry, MediaItemType::Show, imdb_id, None, tvdb_id).await?;
-        apply_indexed_media_item(&outcome.item, &indexed, Some(seasons))
+        apply_indexed_media_item(&outcome.item, &indexed, Some(seasons), None)
             .await
             .map_err(Error::from)?;
     }
@@ -548,7 +548,7 @@ pub async fn ensure_download_target(
                 let indexed =
                     run_index_discovery(registry, MediaItemType::Movie, imdb_id, tmdb_id, None)
                         .await?;
-                apply_indexed_media_item(&outcome.item, &indexed, None)
+                apply_indexed_media_item(&outcome.item, &indexed, None, None)
                     .await
                     .map_err(Error::from)?;
             }
@@ -562,7 +562,7 @@ pub async fn ensure_download_target(
                 season_number.ok_or_else(|| Error::new("Season number is required"))?;
             let requested = [season_number];
             let outcome =
-                upsert_requested_show(title, imdb_id, tvdb_id, None, None, Some(&requested))
+                upsert_requested_show(title, imdb_id, tvdb_id, None, None, Some(&requested), None)
                     .await
                     .map_err(Error::from)?;
 
@@ -582,7 +582,7 @@ pub async fn ensure_download_target(
                 let indexed =
                     run_index_discovery(registry, MediaItemType::Show, imdb_id, None, tvdb_id)
                         .await?;
-                apply_indexed_media_item(&outcome.item, &indexed, Some(&requested))
+                apply_indexed_media_item(&outcome.item, &indexed, Some(&requested), None)
                     .await
                     .map_err(Error::from)?;
             }

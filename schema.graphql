@@ -688,6 +688,7 @@ type ItemRequest {
 	state: ItemRequestState!
 	seasons: JSON
 	isPartialRequest: Boolean!
+	includeFutureSeasonsFrom: Int
 }
 
 enum ItemRequestState {
@@ -2088,6 +2089,10 @@ input ShowRequestInput {
 	Season numbers to request. When omitted all non-special seasons are requested.
 	"""
 	seasons: [Int!]
+	"""
+	Automatically include newly announced seasons with `season_number >= include_future_seasons_from`.
+	"""
+	includeFutureSeasonsFrom: Int
 	"""
 	Identifier of the external system (e.g. Seerr) that originated this request.
 	"""

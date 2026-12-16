@@ -107,14 +107,30 @@ pub fn is_scrapeable(state: riven_core::types::MediaItemState) -> bool {
     )
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RequestedSeasonRule {
+    pub seasons: Option<Vec<i32>>,
+    pub include_future_seasons_from: Option<i32>,
+}
+
+pub async fn load_requested_season_rule(item: &MediaItem) -> RequestedSeasonRule {
+    let Some(req_id) = item.item_request_id else {
+        return RequestedSeasonRule::default();
+    };
+    let Some(req) = repo::get_item_request_by_id(req_id).await.ok().flatten() else {
+        return RequestedSeasonRule::default();
+    };
+    let seasons = req
+        .seasons
+        .and_then(|s| serde_json::from_value::<Vec<i32>>(s).ok());
+    RequestedSeasonRule {
+        seasons,
+        include_future_seasons_from: req.include_future_seasons_from,
+    }
+}
+
 pub async fn load_requested_seasons(item: &MediaItem) -> Option<Vec<i32>> {
-    let req_id = item.item_request_id?;
-    repo::get_item_request_by_id(req_id)
-        .await
-        .ok()
-        .flatten()
-        .and_then(|req| req.seasons)
-        .and_then(|s| serde_json::from_value(s).ok())
+    load_requested_season_rule(item).await.seasons
 }
 
 pub async fn load_show_context(item: &MediaItem) -> ShowContext {

@@ -48,6 +48,7 @@ macro_rules! sql_migrations {
                 migrations.push(Box::new(M044ActivityEvents));
                 migrations.push(Box::new(M045ItemScrapeReports));
                 migrations.push(Box::new(M046QualityUpgrades));
+                migrations.push(Box::new(M047ItemRequestFutureSeasons));
                 migrations
             }
         }
@@ -118,6 +119,12 @@ sql_migration!(
     M046QualityUpgrades,
     "m046_quality_upgrades",
     "046_quality_upgrades.sql"
+);
+
+sql_migration!(
+    M047ItemRequestFutureSeasons,
+    "m047_item_request_future_seasons",
+    "047_item_request_future_seasons.sql"
 );
 
 /// Authentication tables, generated from riven's own entities.

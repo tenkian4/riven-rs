@@ -4,7 +4,7 @@ use riven_core::types::*;
 
 use riven_db::repo;
 
-use crate::context::{load_media_item_or_log, load_requested_seasons};
+use crate::context::{load_media_item_or_log, load_requested_season_rule};
 use crate::indexing::apply_indexed_media_item;
 use crate::{IndexJob, JobQueue};
 
@@ -81,7 +81,7 @@ pub async fn start(job: &IndexJob, queue: &JobQueue) {
     let Some(item) = load_media_item_or_log(id, "index finalize").await else {
         return;
     };
-    let requested_seasons = load_requested_seasons(&item).await;
+    let season_rule = load_requested_season_rule(&item).await;
 
     if responses.is_empty() {
         if all_unavailable {
@@ -137,7 +137,14 @@ pub async fn start(job: &IndexJob, queue: &JobQueue) {
             acc.merge(indexed)
         });
 
-    if let Err(e) = apply_indexed_media_item(&item, &merged, requested_seasons.as_deref()).await {
+    if let Err(e) = apply_indexed_media_item(
+        &item,
+        &merged,
+        season_rule.seasons.as_deref(),
+        season_rule.include_future_seasons_from,
+    )
+    .await
+    {
         tracing::error!(
             id,
             title = %item.title,

@@ -47,11 +47,13 @@
     let open = $state(false);
     let loading = $state(false);
     let selectedSeasonNums = $state<number[]>([]);
+    let includeFutureSeasons = $state(false);
 
     // Re-initialize selection each time the dialog opens.
     function setOpen(next: boolean) {
         open = next;
         if (next) {
+            includeFutureSeasons = false;
             if (defaultSeasons && defaultSeasons.length > 0) {
                 selectedSeasonNums = [...defaultSeasons]
                     .filter(Number.isInteger)
@@ -72,16 +74,22 @@
             : [...selectedSeasonNums, n].sort((a, b) => a - b);
     }
 
+    function toggleFutureSeasons() {
+        includeFutureSeasons = !includeFutureSeasons;
+    }
+
     const requestableSeasons = $derived(
         seasons.filter((s) => s.status !== "Available").map((s) => s.season_number)
     );
 
+    const nextFutureSeasonNumber = $derived(
+        Math.max(0, ...seasons.map((s) => s.season_number).filter(Number.isInteger)) + 1
+    );
+
+    const hasAnySelection = $derived(selectedSeasonNums.length > 0 || includeFutureSeasons);
+
     const confirmDisabled = $derived(
-        loading ||
-            (mediaType === "tv" &&
-                seasons.length > 0 &&
-                requestableSeasons.length > 0 &&
-                selectedSeasonNums.length === 0)
+        loading || (mediaType === "tv" && seasons.length > 0 && !hasAnySelection)
     );
 
     async function handleConfirm() {
@@ -91,6 +99,14 @@
 
         try {
             if (mediaType === "tv") {
+                const seasonsPayload =
+                    selectedSeasonNums.length > 0
+                        ? selectedSeasonNums
+                        : includeFutureSeasons
+                          ? []
+                          : null;
+                const includeFutureSeasonsFrom =
+                    includeFutureSeasons && seasons.length > 0 ? nextFutureSeasonNumber : null;
                 const result = await gqlClient<{
                     requestShow: { success: boolean; statusText: string; message: string };
                 }>(
@@ -101,7 +117,8 @@
                         input: {
                             title: title ?? "Unknown",
                             tvdbId: externalId,
-                            seasons: selectedSeasonNums.length > 0 ? selectedSeasonNums : null
+                            seasons: seasonsPayload,
+                            includeFutureSeasonsFrom
                         }
                     }
                 );
@@ -173,17 +190,25 @@
                         <button
                             type="button"
                             class="text-muted-foreground hover:text-foreground text-xs transition disabled:cursor-not-allowed disabled:opacity-50"
-                            onclick={() =>
-                                (selectedSeasonNums =
-                                    selectedSeasonNums.length > 0 ? [] : [...requestableSeasons])}
-                            disabled={requestableSeasons.length === 0}>
-                            {selectedSeasonNums.length > 0 ? "Deselect all" : "Select all"}
+                            onclick={() => {
+                                if (hasAnySelection) {
+                                    selectedSeasonNums = [];
+                                    includeFutureSeasons = false;
+                                } else {
+                                    selectedSeasonNums = [...requestableSeasons];
+                                    includeFutureSeasons = true;
+                                }
+                            }}>
+                            {hasAnySelection ? "Deselect all" : "Select all"}
                         </button>
                     </div>
                     <SeasonSelector
                         {seasons}
                         selectedSeasons={selectedSeasonNums}
-                        onToggle={toggleSeason} />
+                        onToggle={toggleSeason}
+                        {includeFutureSeasons}
+                        onToggleFutureSeasons={toggleFutureSeasons}
+                        {nextFutureSeasonNumber} />
                 </div>
             {:else}
                 <div class="text-muted-foreground py-4 text-sm">

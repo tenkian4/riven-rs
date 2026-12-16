@@ -114,6 +114,43 @@ pub async fn find_existing_item_request(
         .await?)
 }
 
+fn normalize_future_seasons_from(from: Option<i32>) -> Option<i32> {
+    from.filter(|&n| n > 0)
+}
+
+fn merge_show_request_scope(
+    existing_seasons: Option<Vec<i32>>,
+    existing_future_from: Option<i32>,
+    desired_seasons: Option<Vec<i32>>,
+    desired_future_from: Option<i32>,
+) -> (Option<Vec<i32>>, Option<i32>) {
+    let merged_seasons = match (existing_seasons, desired_seasons) {
+        (None, _) | (_, None) => None,
+        (Some(mut existing), Some(desired)) => {
+            existing.extend(desired);
+            existing.sort_unstable();
+            existing.dedup();
+            Some(existing)
+        }
+    };
+
+    let merged_future_from = if merged_seasons.is_none() {
+        None
+    } else {
+        match (
+            normalize_future_seasons_from(existing_future_from),
+            normalize_future_seasons_from(desired_future_from),
+        ) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (Some(a), None) => Some(a),
+            (None, Some(b)) => Some(b),
+            (None, None) => None,
+        }
+    };
+
+    (merged_seasons, merged_future_from)
+}
+
 pub async fn create_item_request(
     imdb_id: Option<&str>,
     tmdb_id: Option<&str>,
@@ -122,54 +159,58 @@ pub async fn create_item_request(
     requested_by: Option<&str>,
     external_request_id: Option<&str>,
     seasons: Option<&[i32]>,
+    include_future_seasons_from: Option<i32>,
 ) -> Result<UpsertedItemRequest> {
+    let desired_future_from = normalize_future_seasons_from(include_future_seasons_from);
+
     if let Some(existing) = find_existing_item_request(imdb_id, tmdb_id, tvdb_id).await? {
         if request_type == ItemRequestType::Show {
             let existing_seasons = parse_request_seasons(&existing);
+            let existing_future_from =
+                normalize_future_seasons_from(existing.include_future_seasons_from);
             let desired_seasons = normalize_request_seasons(seasons);
 
-            let is_conflict = match (existing_seasons.as_ref(), desired_seasons.as_ref()) {
-                (Some(existing_values), Some(desired_values)) => desired_values
-                    .iter()
-                    .all(|season| existing_values.contains(season)),
-                _ => false,
-            };
+            let (merged_seasons, merged_future_from) = merge_show_request_scope(
+                existing_seasons.clone(),
+                existing_future_from,
+                desired_seasons,
+                desired_future_from,
+            );
 
-            if is_conflict {
+            if merged_seasons == existing_seasons && merged_future_from == existing_future_from {
                 return Ok(UpsertedItemRequest {
                     request: existing,
                     action: ItemRequestUpsertAction::Unchanged,
                 });
             }
 
-            if existing_seasons != desired_seasons {
-                let bump_state = matches!(
-                    existing.state,
-                    ItemRequestState::Completed
-                        | ItemRequestState::Ongoing
-                        | ItemRequestState::Unreleased
-                );
-                let seasons_json =
-                    desired_seasons.map(|values| serde_json::to_value(values).unwrap_or_default());
-                // state = CASE WHEN bump THEN 'requested_additional_seasons' ELSE state END:
-                // only touch the state column when we're actually bumping it.
-                let mut active = item_requests::ActiveModel {
-                    id: Unchanged(existing.id),
-                    seasons: Set(seasons_json),
-                    ..Default::default()
-                };
-                if bump_state {
-                    active.state = Set(ItemRequestState::RequestedAdditionalSeasons);
-                }
-                active.update(orm()).await?;
-                let updated = get_item_request_by_id(existing.id).await?.ok_or_else(|| {
-                    anyhow::anyhow!("updated item request {} not found", existing.id)
-                })?;
-                return Ok(UpsertedItemRequest {
-                    request: updated,
-                    action: ItemRequestUpsertAction::Updated,
-                });
+            let bump_state = matches!(
+                existing.state,
+                ItemRequestState::Completed
+                    | ItemRequestState::Ongoing
+                    | ItemRequestState::Unreleased
+            );
+            let seasons_json =
+                merged_seasons.map(|values| serde_json::to_value(values).unwrap_or_default());
+            // state = CASE WHEN bump THEN 'requested_additional_seasons' ELSE state END:
+            // only touch the state column when we're actually bumping it.
+            let mut active = item_requests::ActiveModel {
+                id: Unchanged(existing.id),
+                seasons: Set(seasons_json),
+                include_future_seasons_from: Set(merged_future_from),
+                ..Default::default()
+            };
+            if bump_state {
+                active.state = Set(ItemRequestState::RequestedAdditionalSeasons);
             }
+            active.update(orm()).await?;
+            let updated = get_item_request_by_id(existing.id)
+                .await?
+                .ok_or_else(|| anyhow::anyhow!("updated item request {} not found", existing.id))?;
+            return Ok(UpsertedItemRequest {
+                request: updated,
+                action: ItemRequestUpsertAction::Updated,
+            });
         }
 
         return Ok(UpsertedItemRequest {
@@ -178,8 +219,14 @@ pub async fn create_item_request(
         });
     }
 
-    let seasons_json = normalize_request_seasons(seasons)
-        .map(|values| serde_json::to_value(values).unwrap_or_default());
+    let normalized_seasons = normalize_request_seasons(seasons);
+    let stored_future_from = if normalized_seasons.is_none() {
+        None
+    } else {
+        desired_future_from
+    };
+    let seasons_json =
+        normalized_seasons.map(|values| serde_json::to_value(values).unwrap_or_default());
     let inserted = item_requests::ActiveModel {
         imdb_id: Set(imdb_id.map(str::to_owned)),
         tmdb_id: Set(tmdb_id.map(str::to_owned)),
@@ -188,6 +235,7 @@ pub async fn create_item_request(
         requested_by: Set(requested_by.map(str::to_owned)),
         external_request_id: Set(external_request_id.map(str::to_owned)),
         seasons: Set(seasons_json),
+        include_future_seasons_from: Set(stored_future_from),
         state: Set(ItemRequestState::Requested),
         ..Default::default()
     }
@@ -449,5 +497,39 @@ pub async fn derive_item_request_state_for_request(
                 Ok(ItemRequestState::Requested)
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::merge_show_request_scope;
+
+    #[test]
+    fn merges_additional_seasons_and_future_threshold() {
+        let (seasons, future_from) =
+            merge_show_request_scope(Some(vec![1, 2]), None, Some(vec![3]), Some(4));
+        assert_eq!(seasons, Some(vec![1, 2, 3]));
+        assert_eq!(future_from, Some(4));
+    }
+
+    #[test]
+    fn enabling_future_seasons_alone_preserves_existing_seasons() {
+        let (seasons, future_from) =
+            merge_show_request_scope(Some(vec![1, 2]), None, Some(vec![]), Some(3));
+        assert_eq!(seasons, Some(vec![1, 2]));
+        assert_eq!(future_from, Some(3));
+    }
+
+    #[test]
+    fn keeps_earliest_future_threshold_and_clears_when_all_seasons_requested() {
+        let (seasons, future_from) =
+            merge_show_request_scope(Some(vec![3]), Some(4), Some(vec![2]), Some(5));
+        assert_eq!(seasons, Some(vec![2, 3]));
+        assert_eq!(future_from, Some(4));
+
+        let (all_seasons, all_future) =
+            merge_show_request_scope(Some(vec![3]), Some(4), None, Some(4));
+        assert_eq!(all_seasons, None);
+        assert_eq!(all_future, None);
     }
 }

@@ -37,6 +37,7 @@ pub struct Model {
     #[sea_orm(column_type = "JsonBinary", nullable)]
     pub seasons: Option<Json>,
     pub is_partial_request: bool,
+    pub include_future_seasons_from: Option<i32>,
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]

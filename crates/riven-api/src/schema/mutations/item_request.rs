@@ -38,6 +38,8 @@ pub(super) struct ShowRequestInput {
     tvdb_id: Option<String>,
     /// Season numbers to request. When omitted all non-special seasons are requested.
     seasons: Option<Vec<i32>>,
+    /// Automatically include newly announced seasons with `season_number >= include_future_seasons_from`.
+    include_future_seasons_from: Option<i32>,
     /// Identifier of the external system (e.g. Seerr) that originated this request.
     requested_by: Option<String>,
     /// External request ID for correlation with the originating content service.
@@ -184,6 +186,7 @@ impl ItemRequestMutations {
             requested_by.as_deref(),
             input.external_request_id.as_deref(),
             input.seasons.as_deref(),
+            input.include_future_seasons_from,
         )
         .await
         {
@@ -301,6 +304,7 @@ impl ItemRequestMutations {
                 requested_by.as_deref(),
                 show.external_request_id.as_deref(),
                 seasons,
+                show.include_future_seasons_from,
             )
             .await
             .map_err(Error::from)?;

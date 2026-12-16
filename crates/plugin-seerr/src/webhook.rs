@@ -107,6 +107,7 @@ async fn handle_notification(job_queue: &Arc<JobQueue>, n: NotificationPayload) 
                 requested_by.as_deref(),
                 external_request_id.as_deref(),
                 seasons.as_deref(),
+                None,
             )
             .await
             .map(|outcome| (outcome, seasons))

@@ -12,10 +12,21 @@
         seasons: SeasonInfo[];
         selectedSeasons: number[];
         onToggle: (seasonNumber: number) => void;
+        includeFutureSeasons?: boolean;
+        onToggleFutureSeasons?: () => void;
+        nextFutureSeasonNumber?: number;
         class?: string;
     }
 
-    let { seasons, selectedSeasons, onToggle, class: className = "" }: Props = $props();
+    let {
+        seasons,
+        selectedSeasons,
+        onToggle,
+        includeFutureSeasons = false,
+        onToggleFutureSeasons,
+        nextFutureSeasonNumber,
+        class: className = ""
+    }: Props = $props();
 
     function isSeasonLocked(season: SeasonInfo): boolean {
         return season.status === "Available";
@@ -48,4 +59,21 @@
             {/if}
         </button>
     {/each}
+
+    {#if onToggleFutureSeasons}
+        <div class="border-border/50 my-1 border-t"></div>
+        <button
+            type="button"
+            aria-pressed={includeFutureSeasons}
+            class="group hover:bg-muted/30 flex w-full cursor-pointer items-center justify-between rounded-md px-3 py-1.5 text-sm transition-all {includeFutureSeasons
+                ? 'text-primary font-bold'
+                : 'text-foreground font-medium'}"
+            onclick={onToggleFutureSeasons}
+            title="Automatically request newly announced seasons">
+            <span>Future seasons</span>
+            <span class="text-muted-foreground text-xs font-normal opacity-70">
+                {nextFutureSeasonNumber ? `Auto-add S${nextFutureSeasonNumber}+` : "Auto-add new"}
+            </span>
+        </button>
+    {/if}
 </div>
