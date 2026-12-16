@@ -280,7 +280,7 @@ pub async fn persist_episode(
             id, season = season_number, episode = episode_number,
             info_hash = %info_hash,
             title = %item.title,
-            "no playable torrent file matched episode — blacklisting stream"
+            "no playable video file matched episode — blacklisting stream"
         );
         blacklist_stream(
             id,

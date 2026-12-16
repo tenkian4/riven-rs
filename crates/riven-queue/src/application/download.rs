@@ -792,6 +792,8 @@ async fn run_downloads(
     // if nothing else works out (see the `!any_success` branch below).
     let mut any_deferred = false;
     let mut any_handle_lost = false;
+    let mut matched_any_profile = false;
+    let mut any_passed_size = false;
     let mut attempted: HashSet<(String, String, Option<String>)> = HashSet::new();
     let attempt_unknown = queue
         .attempt_unknown_downloads
@@ -820,6 +822,7 @@ async fn run_downloads(
             );
             continue;
         }
+        matched_any_profile = true;
 
         let bitrate_limits = profile_bitrate_limits(profile_settings);
         let (max_size_bytes, min_size_bytes) = profile_size_bounds(&bitrate_limits, item);
@@ -899,6 +902,7 @@ async fn run_downloads(
 
                 let is_cached = cached_files.is_some();
                 if !is_cached && !attempt_unknown {
+                    any_passed_size = true;
                     continue;
                 }
 
@@ -907,6 +911,7 @@ async fn run_downloads(
                 {
                     continue;
                 }
+                any_passed_size = true;
 
                 let stores = stores_for_attempt(provider, cached_files);
 
@@ -1025,12 +1030,17 @@ async fn run_downloads(
     }
 
     if !any_success {
+        let error =
+            download_failure_reason(matched_any_profile, any_passed_size, !attempted.is_empty());
         tracing::debug!(
             id,
             title = %item.title,
             candidates = streams.len(),
             attempts = attempted.len(),
-            "download: no candidate worked — none were available from any provider, or the available ones did not contain the right files"
+            matched_any_profile,
+            any_passed_size,
+            reason = error,
+            "download: no candidate worked"
         );
         record_download_failure(id).await;
         queue
@@ -1038,7 +1048,7 @@ async fn run_downloads(
                 id,
                 title: item.title.clone(),
                 item_type: item.item_type,
-                error: "no valid torrent found after trying cached candidates".into(),
+                error: error.into(),
                 tmdb_id: item.tmdb_id.clone(),
                 tvdb_id: notification_tvdb_id(item, hierarchy),
             })
@@ -1109,6 +1119,22 @@ fn passes_bitrate_filter(
     }
     let total: u64 = files.iter().filter_map(|f| f.size).sum();
     passes_size_bounds(total, max_size_bytes, min_size_bytes)
+}
+
+fn download_failure_reason(
+    matched_profile: bool,
+    passed_size_limits: bool,
+    tried_any_candidate: bool,
+) -> &'static str {
+    if !matched_profile {
+        "no scraped releases matched active quality profile rules"
+    } else if !passed_size_limits {
+        "no candidate releases matched configured size/bitrate limits"
+    } else if !tried_any_candidate {
+        "no candidate releases were available or cached on configured providers"
+    } else {
+        "no usable release found after trying available candidates"
+    }
 }
 
 fn passes_size_bounds(size: u64, max_size_bytes: Option<u64>, min_size_bytes: Option<u64>) -> bool {
@@ -1247,5 +1273,41 @@ mod size_bounds_tests {
     #[test]
     fn a_release_of_unknown_size_always_fits() {
         assert!(fits_size_bounds(&stream(None), Some(1), Some(u64::MAX)));
+    }
+}
+
+#[cfg(test)]
+mod failure_reason_tests {
+    use super::download_failure_reason;
+
+    #[test]
+    fn reports_profile_mismatch_when_nothing_ranked() {
+        let msg = download_failure_reason(false, false, false);
+        assert!(msg.contains("quality profile"));
+        assert!(!msg.to_ascii_lowercase().contains("torrent"));
+    }
+
+    #[test]
+    fn reports_size_limit_rejection_when_all_excluded_by_bitrate() {
+        let msg = download_failure_reason(true, false, false);
+        assert!(msg.contains("size/bitrate"));
+        assert!(!msg.to_ascii_lowercase().contains("torrent"));
+    }
+
+    #[test]
+    fn reports_unavailable_when_none_available_on_providers() {
+        let msg = download_failure_reason(true, true, false);
+        assert!(msg.contains("available or cached"));
+        assert!(!msg.to_ascii_lowercase().contains("torrent"));
+    }
+
+    #[test]
+    fn reports_provider_agnostic_failure_when_candidates_were_tried() {
+        let msg = download_failure_reason(true, true, true);
+        assert_eq!(
+            msg,
+            "no usable release found after trying available candidates"
+        );
+        assert!(!msg.to_ascii_lowercase().contains("torrent"));
     }
 }

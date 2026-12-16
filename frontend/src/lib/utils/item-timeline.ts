@@ -4,7 +4,7 @@
  * Combines permanent `media_items` + `filesystem_entries` timestamps with
  * recent `activity_events` rows (90-day retention) so both newly requested items
  * and older library items display complete Added -> Indexed -> Scraped -> Downloaded
- * milestones alongside detailed pipeline history.
+ * milestones alongside detailed pipeline history and upcoming release waits.
  */
 
 export type TimelineMilestoneKey = "added" | "indexed" | "scraped" | "downloaded";
@@ -18,9 +18,12 @@ export type TimelineEntryKind =
 	| "SCRAPE_FAILED"
 	| "DOWNLOADED"
 	| "DOWNLOAD_FAILED"
-	| "INDEX_FAILED";
+	| "INDEX_FAILED"
+	| "WAITING_RELEASE";
 
 export type TimelineTone = "info" | "accent" | "success" | "warning" | "danger";
+
+export type WaitingReleaseKind = "streaming" | "theatrical" | "air" | "next_episode";
 
 export interface TimelineFilesystemEntry {
 	id?: number | null;
@@ -33,24 +36,35 @@ export interface TimelineFilesystemEntry {
 
 export interface TimelineEpisodeSnapshot {
 	episodeNumber?: number | null;
+	state?: string | null;
+	airedAt?: string | null;
+	airedAtUtc?: string | null;
 	scrapedAt?: string | null;
 	filesystemEntries?: TimelineFilesystemEntry[] | null;
 }
 
 export interface TimelineSeasonSnapshot {
 	seasonNumber?: number | null;
+	state?: string | null;
+	airedAt?: string | null;
 	scrapedAt?: string | null;
 	episodes?: TimelineEpisodeSnapshot[] | null;
 }
 
 export interface TimelineItemSnapshot {
 	id: number;
+	itemType?: string | null;
+	state?: string | null;
+	isRequested?: boolean | null;
 	createdAt?: string | null;
 	updatedAt?: string | null;
 	indexedAt?: string | null;
 	scrapedAt?: string | null;
 	scrapedTimes?: number | null;
 	addedBy?: string | null;
+	airedAt?: string | null;
+	airedAtUtc?: string | null;
+	streamingAt?: string | null;
 	filesystemEntries?: TimelineFilesystemEntry[] | null;
 	seasons?: TimelineSeasonSnapshot[] | null;
 }
@@ -81,18 +95,31 @@ export interface TimelineEntry {
 	episodeTag: string | null;
 	tone: TimelineTone;
 	synthetic: boolean;
+	dateOnly?: boolean;
+}
+
+export interface TimelineWaitingRelease {
+	kind: WaitingReleaseKind;
+	label: string;
+	detail: string;
+	date: string | null;
+	dateOnly: boolean;
+	episodeTag: string | null;
 }
 
 export interface ItemTimelineModel {
 	milestones: TimelineMilestone[];
 	entries: TimelineEntry[];
+	waitingRelease: TimelineWaitingRelease | null;
 	timeToFirstFile: string | null;
 	mediaFileCount: number;
 }
 
 const MATCH_WINDOW_MS = 120_000;
+const DATE_ONLY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 const LIFECYCLE_ORDER: Record<TimelineEntryKind, number> = {
+	WAITING_RELEASE: 8,
 	DOWNLOADED: 7,
 	DOWNLOAD_FAILED: 6,
 	SCRAPED: 5,
@@ -115,10 +142,32 @@ const ACTIVITY_META: Record<
 	DOWNLOADED: { label: "Downloaded", tone: "success" },
 	DOWNLOAD_FAILED: { label: "Download failed", tone: "danger" },
 	INDEX_FAILED: { label: "Lookup failed", tone: "danger" },
+	WAITING_RELEASE: { label: "Waiting for release", tone: "info" },
 };
+
+function parseDateOnlyUtcMs(dateStr: string | null | undefined): number | null {
+	if (!dateStr) return null;
+	const match = DATE_ONLY_RE.exec(dateStr.trim());
+	if (!match) return null;
+	const year = Number(match[1]);
+	const month = Number(match[2]);
+	const day = Number(match[3]);
+	const ms = Date.UTC(year, month - 1, day);
+	const check = new Date(ms);
+	if (
+		check.getUTCFullYear() !== year ||
+		check.getUTCMonth() !== month - 1 ||
+		check.getUTCDate() !== day
+	) {
+		return null;
+	}
+	return ms;
+}
 
 function parseMs(iso: string | null | undefined): number | null {
 	if (!iso) return null;
+	const dateOnlyMs = parseDateOnlyUtcMs(iso);
+	if (dateOnlyMs != null) return dateOnlyMs;
 	const ms = new Date(iso).getTime();
 	return Number.isFinite(ms) ? ms : null;
 }
@@ -165,11 +214,26 @@ export function formatTimelineDuration(
 }
 
 /** Compact local date/time label for milestone nodes and timeline rows. */
-export function formatTimelineTimestamp(iso: string | null | undefined): string {
+export function formatTimelineTimestamp(
+	iso: string | null | undefined,
+	options?: { dateOnly?: boolean; nowMs?: number },
+): string {
+	const dateOnly = options?.dateOnly ?? Boolean(iso && DATE_ONLY_RE.test(iso.trim()));
 	const ms = parseMs(iso);
 	if (ms == null) return "Pending";
 	const date = new Date(ms);
-	const sameYear = date.getFullYear() === new Date().getFullYear();
+	const refYear = new Date(options?.nowMs ?? Date.now()).getUTCFullYear();
+	if (dateOnly) {
+		const sameYear = date.getUTCFullYear() === refYear;
+		return date.toLocaleDateString(undefined, {
+			timeZone: "UTC",
+			month: "short",
+			day: "numeric",
+			...(sameYear ? {} : { year: "numeric" }),
+		});
+	}
+	const localRefYear = new Date(options?.nowMs ?? Date.now()).getFullYear();
+	const sameYear = date.getFullYear() === localRefYear;
 	return date.toLocaleString(undefined, {
 		month: "short",
 		day: "numeric",
@@ -177,6 +241,10 @@ export function formatTimelineTimestamp(iso: string | null | undefined): string 
 		hour: "2-digit",
 		minute: "2-digit",
 	});
+}
+
+function formatCalendarDate(dateStr: string, nowMs: number): string {
+	return formatTimelineTimestamp(dateStr, { dateOnly: true, nowMs });
 }
 
 function collectMediaDownloads(item: TimelineItemSnapshot) {
@@ -270,10 +338,178 @@ function hasEventNear(
 	});
 }
 
+function isFutureDate(
+	iso: string | null | undefined,
+	nowMs: number,
+): boolean {
+	const ms = parseMs(iso);
+	return ms != null && ms > nowMs;
+}
+
+function findNextUnreleasedEpisode(
+	seasons: TimelineSeasonSnapshot[] | null | undefined,
+	nowMs: number,
+): {
+	date: string;
+	dateOnly: boolean;
+	ms: number;
+	episodeTag: string | null;
+} | null {
+	const allSeasons = seasons ?? [];
+	const regularSeasons = allSeasons.filter((s) => (s.seasonNumber ?? 0) !== 0);
+	const candidateSeasons = regularSeasons.length > 0 ? regularSeasons : allSeasons;
+
+	let earliest: {
+		date: string;
+		dateOnly: boolean;
+		ms: number;
+		episodeTag: string | null;
+	} | null = null;
+
+	for (const season of candidateSeasons) {
+		for (const ep of season.episodes ?? []) {
+			const rawDate = ep.airedAtUtc ?? ep.airedAt;
+			if (!rawDate) continue;
+			const dateOnly = !ep.airedAtUtc && DATE_ONLY_RE.test(rawDate.trim());
+			const ms = parseMs(rawDate);
+			if (ms == null) continue;
+			const epState = ep.state?.toUpperCase() ?? "";
+			const isWaiting = ms > nowMs || epState === "UNRELEASED";
+			if (!isWaiting) continue;
+			if (!earliest || ms < earliest.ms) {
+				earliest = {
+					date: rawDate,
+					dateOnly,
+					ms,
+					episodeTag: formatEpisodeTag(season.seasonNumber, ep.episodeNumber),
+				};
+			}
+		}
+	}
+
+	return earliest;
+}
+
+function resolveWaitingRelease(
+	item: TimelineItemSnapshot,
+	nowMs: number,
+): TimelineWaitingRelease | null {
+	const state = item.state?.toUpperCase() ?? "";
+	if (state === "COMPLETED" || state === "PAUSED") {
+		return null;
+	}
+
+	const itemType =
+		item.itemType?.toUpperCase() ??
+		((item.seasons?.length ?? 0) > 0 ? "SHOW" : "MOVIE");
+
+	if (itemType === "MOVIE") {
+		if (isFutureDate(item.streamingAt, nowMs) && item.streamingAt) {
+			const streamingLabel = formatCalendarDate(item.streamingAt, nowMs);
+			const theatricalPast =
+				item.airedAt &&
+				parseMs(item.airedAt) != null &&
+				!isFutureDate(item.airedAt, nowMs);
+			const detail = theatricalPast && item.airedAt
+				? `Streaming release scheduled for ${streamingLabel} (theatrical ${formatCalendarDate(item.airedAt, nowMs)})`
+				: `Streaming release scheduled for ${streamingLabel}`;
+			return {
+				kind: "streaming",
+				label: "Waiting for streaming release",
+				detail,
+				date: item.streamingAt,
+				dateOnly: true,
+				episodeTag: null,
+			};
+		}
+
+		if (state === "UNRELEASED" || isFutureDate(item.airedAt, nowMs)) {
+			if (isFutureDate(item.airedAt, nowMs) && item.airedAt) {
+				const releaseLabel = formatCalendarDate(item.airedAt, nowMs);
+				return {
+					kind: "theatrical",
+					label: "Waiting to be released",
+					detail: `Release scheduled for ${releaseLabel}`,
+					date: item.airedAt,
+					dateOnly: true,
+					episodeTag: null,
+				};
+			}
+			return {
+				kind: "theatrical",
+				label: "Waiting to be released",
+				detail: "Release date TBA — Riven will search once a release date is set",
+				date: null,
+				dateOnly: true,
+				episodeTag: null,
+			};
+		}
+
+		return null;
+	}
+
+	// Shows, seasons, episodes
+	const nextEp = findNextUnreleasedEpisode(item.seasons, nowMs);
+	const itemReleaseRaw = item.airedAtUtc ?? item.airedAt;
+	const itemReleaseDateOnly = !item.airedAtUtc && Boolean(item.airedAt);
+
+	if (state === "UNRELEASED") {
+		const targetDate = nextEp?.date ?? (itemReleaseRaw && isFutureDate(itemReleaseRaw, nowMs) ? itemReleaseRaw : itemReleaseRaw ?? null);
+		const targetDateOnly = nextEp ? nextEp.dateOnly : itemReleaseDateOnly;
+		const formatted = targetDate
+			? formatTimelineTimestamp(targetDate, { dateOnly: targetDateOnly, nowMs })
+			: null;
+		return {
+			kind: "air",
+			label: "Waiting to air",
+			detail: formatted
+				? `Airs ${formatted} — Riven will search once released`
+				: "Air date TBA — Riven will check periodically for updates",
+			date: targetDate,
+			dateOnly: targetDateOnly,
+			episodeTag: nextEp?.episodeTag ?? null,
+		};
+	}
+
+	if (nextEp && (parseMs(nextEp.date) ?? 0) > nowMs) {
+		const formatted = formatTimelineTimestamp(nextEp.date, {
+			dateOnly: nextEp.dateOnly,
+			nowMs,
+		});
+		const prefix = nextEp.episodeTag ? `${nextEp.episodeTag} airs` : "Next episode airs";
+		return {
+			kind: "next_episode",
+			label: "Waiting for next episode",
+			detail: `${prefix} ${formatted}`,
+			date: nextEp.date,
+			dateOnly: nextEp.dateOnly,
+			episodeTag: nextEp.episodeTag,
+		};
+	}
+
+	if (itemReleaseRaw && isFutureDate(itemReleaseRaw, nowMs)) {
+		const formatted = formatTimelineTimestamp(itemReleaseRaw, {
+			dateOnly: itemReleaseDateOnly,
+			nowMs,
+		});
+		return {
+			kind: "air",
+			label: "Waiting to air",
+			detail: `Airs ${formatted} — Riven will search once released`,
+			date: itemReleaseRaw,
+			dateOnly: itemReleaseDateOnly,
+			episodeTag: null,
+		};
+	}
+
+	return null;
+}
+
 /** Build permanent lifecycle milestones and a sorted (newest-first) event feed. */
 export function buildItemTimeline(
 	item: TimelineItemSnapshot,
 	events: TimelineActivityInput[] = [],
+	nowMs = Date.now(),
 ): ItemTimelineModel {
 	const mediaFiles = collectMediaDownloads(item);
 	const earliestDownload = mediaFiles[0] ?? null;
@@ -281,6 +517,22 @@ export function buildItemTimeline(
 		mediaFiles.length > 0 ? mediaFiles[mediaFiles.length - 1] : null;
 	const latestScrapedAt = findLatestScrapeAt(item, events);
 	const scrapedCount = item.scrapedTimes ?? 0;
+	const scrapedReached = parseMs(latestScrapedAt) != null;
+	const waitingRelease = resolveWaitingRelease(item, nowMs);
+
+	let scrapedDetail: string | null = null;
+	if (scrapedCount > 1) {
+		scrapedDetail = `${scrapedCount} attempts`;
+	} else if (scrapedCount === 1) {
+		scrapedDetail = "1 attempt";
+	} else if (!scrapedReached && waitingRelease) {
+		scrapedDetail = waitingRelease.date
+			? `After ${formatTimelineTimestamp(waitingRelease.date, {
+					dateOnly: waitingRelease.dateOnly,
+					nowMs,
+				})}`
+			: "Release date TBA";
+	}
 
 	const milestones: TimelineMilestone[] = [
 		{
@@ -301,13 +553,8 @@ export function buildItemTimeline(
 			key: "scraped",
 			label: "Scraped",
 			at: latestScrapedAt,
-			detail:
-				scrapedCount > 1
-					? `${scrapedCount} attempts`
-					: scrapedCount === 1
-						? "1 attempt"
-						: null,
-			reached: parseMs(latestScrapedAt) != null,
+			detail: scrapedDetail,
+			reached: scrapedReached,
 		},
 		{
 			key: "downloaded",
@@ -420,6 +667,20 @@ export function buildItemTimeline(
 		});
 	}
 
+	if (waitingRelease?.date && parseMs(waitingRelease.date) != null) {
+		entries.push({
+			id: "ms-waiting-release",
+			at: waitingRelease.date,
+			kind: "WAITING_RELEASE",
+			label: waitingRelease.label,
+			detail: waitingRelease.detail,
+			episodeTag: waitingRelease.episodeTag,
+			tone: "info",
+			synthetic: true,
+			dateOnly: waitingRelease.dateOnly,
+		});
+	}
+
 	entries.sort((a, b) => {
 		const diff = (parseMs(b.at) ?? 0) - (parseMs(a.at) ?? 0);
 		if (diff !== 0) return diff;
@@ -429,6 +690,7 @@ export function buildItemTimeline(
 	return {
 		milestones,
 		entries,
+		waitingRelease,
 		timeToFirstFile: formatTimelineDuration(
 			item.createdAt,
 			earliestDownload?.createdAt ?? null,

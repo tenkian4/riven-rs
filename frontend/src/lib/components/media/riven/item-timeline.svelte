@@ -22,6 +22,7 @@
     import { Button, type ButtonSize } from "#lib/components/ui/button/index.js";
     import * as Dialog from "#lib/components/ui/dialog/index.js";
     import ArrowDownToLine from "@lucide/svelte/icons/arrow-down-to-line";
+    import CalendarClock from "@lucide/svelte/icons/calendar-clock";
     import CircleAlert from "@lucide/svelte/icons/circle-alert";
     import CirclePlus from "@lucide/svelte/icons/circle-plus";
     import Clock from "@lucide/svelte/icons/clock";
@@ -99,7 +100,8 @@
         SCRAPE_FAILED: CircleAlert,
         DOWNLOADED: ArrowDownToLine,
         DOWNLOAD_FAILED: CircleAlert,
-        INDEX_FAILED: CircleAlert
+        INDEX_FAILED: CircleAlert,
+        WAITING_RELEASE: CalendarClock
     };
 
     let loading = $state(false);
@@ -189,8 +191,15 @@
         }
     });
 
-    function fullTimestamp(iso: string | null): string {
-        return iso ? new Date(iso).toLocaleString() : "Not reached yet";
+    function fullTimestamp(iso: string | null, dateOnly = false): string {
+        if (!iso) return "Not reached yet";
+        if (dateOnly) {
+            return new Date(`${iso}T00:00:00Z`).toLocaleDateString(undefined, {
+                timeZone: "UTC",
+                dateStyle: "long"
+            });
+        }
+        return new Date(iso).toLocaleString();
     }
 
     function entryTitleColor(entry: TimelineEntry): string {
@@ -270,6 +279,46 @@
                     </div>
                 </div>
 
+                <!-- Waiting for release callout (streaming date / air date / TBA) -->
+                {#if timeline.waitingRelease}
+                    {@const waiting = timeline.waitingRelease}
+                    <div
+                        class="flex items-start gap-2.5 rounded-lg border border-sky-500/35 bg-sky-500/10 px-3 py-2.5 text-xs">
+                        <CalendarClock class="mt-0.5 h-4 w-4 shrink-0 text-sky-400" />
+                        <div class="min-w-0 flex-1">
+                            <div class="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+                                <div class="flex flex-wrap items-center gap-1.5">
+                                    <span class="text-foreground font-semibold">
+                                        {waiting.label}
+                                    </span>
+                                    {#if waiting.episodeTag}
+                                        <span
+                                            class="border-sky-500/40 bg-sky-500/15 text-foreground rounded border px-1.5 py-0.5 font-mono text-[10px]">
+                                            {waiting.episodeTag}
+                                        </span>
+                                    {/if}
+                                </div>
+                                {#if waiting.date}
+                                    <span
+                                        title={fullTimestamp(waiting.date, waiting.dateOnly)}
+                                        class="text-sky-300 tabular-nums font-medium">
+                                        {formatTimelineTimestamp(waiting.date, {
+                                            dateOnly: waiting.dateOnly
+                                        })} · {relativeTime(waiting.date)}
+                                    </span>
+                                {:else}
+                                    <span class="text-muted-foreground font-medium">
+                                        Date TBA
+                                    </span>
+                                {/if}
+                            </div>
+                            <p class="text-muted-foreground mt-0.5 break-words">
+                                {waiting.detail}
+                            </p>
+                        </div>
+                    </div>
+                {/if}
+
                 <!-- Event feed summary -->
                 <div class="flex items-center justify-between text-xs">
                     <span class="text-muted-foreground font-semibold tracking-wide uppercase">
@@ -327,9 +376,11 @@
                                                 {/if}
                                             </div>
                                             <span
-                                                title={fullTimestamp(entry.at)}
+                                                title={fullTimestamp(entry.at, entry.dateOnly)}
                                                 class="text-muted-foreground text-xs tabular-nums">
-                                                {formatTimelineTimestamp(entry.at)} · {relativeTime(entry.at)}
+                                                {formatTimelineTimestamp(entry.at, {
+                                                    dateOnly: entry.dateOnly
+                                                })} · {relativeTime(entry.at)}
                                             </span>
                                         </div>
                                         {#if entry.detail}

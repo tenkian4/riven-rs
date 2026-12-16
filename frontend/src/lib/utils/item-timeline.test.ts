@@ -4,6 +4,7 @@ import {
 	buildItemTimeline,
 	formatEpisodeTag,
 	formatTimelineDuration,
+	formatTimelineTimestamp,
 } from "./item-timeline.ts";
 
 test("formatTimelineDuration formats elapsed durations cleanly", () => {
@@ -170,4 +171,123 @@ test("buildItemTimeline falls back cleanly for older items with pruned activity 
 			["ADDED", null, true],
 		],
 	);
+	assert.equal(model.waitingRelease, null);
+});
+
+test("buildItemTimeline shows waiting for streaming release when movie streamingAt is in the future", () => {
+	const nowMs = Date.parse("2026-12-16T09:00:00Z");
+	const model = buildItemTimeline(
+		{
+			id: 37091,
+			itemType: "MOVIE",
+			state: "SCRAPED",
+			createdAt: "2026-10-01T10:00:00Z",
+			indexedAt: "2026-10-01T10:01:00Z",
+			airedAt: "2026-09-28",
+			streamingAt: "2026-12-29",
+		},
+		[],
+		nowMs,
+	);
+
+	assert.equal(model.waitingRelease?.kind, "streaming");
+	assert.equal(model.waitingRelease?.label, "Waiting for streaming release");
+	assert.equal(model.waitingRelease?.date, "2026-12-29");
+	assert.equal(model.waitingRelease?.dateOnly, true);
+	assert.match(model.waitingRelease?.detail ?? "", /Dec 29/);
+	assert.match(model.waitingRelease?.detail ?? "", /Sep 28/);
+	assert.equal(model.entries[0]?.kind, "WAITING_RELEASE");
+	assert.equal(model.entries[0]?.dateOnly, true);
+});
+
+test("buildItemTimeline shows waiting to air and next episode dates for unreleased and ongoing shows", () => {
+	const nowMs = Date.parse("2026-12-16T09:00:00Z");
+
+	const unreleasedShow = buildItemTimeline(
+		{
+			id: 1951932,
+			itemType: "SHOW",
+			state: "UNRELEASED",
+			createdAt: "2026-12-15T12:00:00Z",
+			indexedAt: "2026-12-15T12:01:00Z",
+			airedAt: "2027-01-06",
+			seasons: [
+				{
+					seasonNumber: 0,
+					state: "UNRELEASED",
+					airedAt: "2026-12-20",
+					episodes: [{ episodeNumber: 1, state: "UNRELEASED", airedAt: "2026-12-20" }],
+				},
+				{
+					seasonNumber: 1,
+					state: "UNRELEASED",
+					airedAt: "2027-01-06",
+					episodes: [
+						{ episodeNumber: 1, state: "UNRELEASED", airedAt: "2027-01-06" },
+						{ episodeNumber: 2, state: "UNRELEASED", airedAt: "2027-01-13" },
+					],
+				},
+			],
+		},
+		[],
+		nowMs,
+	);
+
+	assert.equal(unreleasedShow.waitingRelease?.kind, "air");
+	assert.equal(unreleasedShow.waitingRelease?.label, "Waiting to air");
+	assert.equal(unreleasedShow.waitingRelease?.date, "2027-01-06");
+	assert.equal(unreleasedShow.waitingRelease?.episodeTag, "S01E01");
+	assert.match(unreleasedShow.milestones[2]?.detail ?? "", /After/);
+	assert.equal(unreleasedShow.entries[0]?.kind, "WAITING_RELEASE");
+
+	const ongoingShow = buildItemTimeline(
+		{
+			id: 88,
+			itemType: "SHOW",
+			state: "ONGOING",
+			createdAt: "2026-11-01T10:00:00Z",
+			indexedAt: "2026-11-01T10:01:00Z",
+			seasons: [
+				{
+					seasonNumber: 1,
+					state: "ONGOING",
+					episodes: [
+						{ episodeNumber: 4, state: "COMPLETED", airedAtUtc: "2026-12-09T01:00:00Z" },
+						{ episodeNumber: 5, state: "UNRELEASED", airedAtUtc: "2026-12-23T01:00:00Z" },
+					],
+				},
+			],
+		},
+		[],
+		nowMs,
+	);
+
+	assert.equal(ongoingShow.waitingRelease?.kind, "next_episode");
+	assert.equal(ongoingShow.waitingRelease?.label, "Waiting for next episode");
+	assert.equal(ongoingShow.waitingRelease?.episodeTag, "S01E05");
+	assert.equal(ongoingShow.waitingRelease?.dateOnly, false);
+});
+
+test("buildItemTimeline shows TBA wait banner when item is UNRELEASED with no dates and preserves calendar date on NaiveDate formatting", () => {
+	const nowMs = Date.parse("2026-12-16T09:00:00Z");
+	const tbaMovie = buildItemTimeline(
+		{
+			id: 99,
+			itemType: "MOVIE",
+			state: "UNRELEASED",
+			createdAt: "2026-12-10T10:00:00Z",
+			indexedAt: "2026-12-10T10:01:00Z",
+		},
+		[],
+		nowMs,
+	);
+
+	assert.equal(tbaMovie.waitingRelease?.kind, "theatrical");
+	assert.equal(tbaMovie.waitingRelease?.label, "Waiting to be released");
+	assert.equal(tbaMovie.waitingRelease?.date, null);
+	assert.equal(tbaMovie.milestones[2]?.detail, "Release date TBA");
+	assert.equal(tbaMovie.entries.some((e) => e.kind === "WAITING_RELEASE"), false);
+
+	const formatted = formatTimelineTimestamp("2027-01-06", { nowMs });
+	assert.match(formatted, /Jan\s+6,\s+2027/);
 });

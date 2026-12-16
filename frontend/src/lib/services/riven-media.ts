@@ -314,14 +314,16 @@ const RIVEN_TIMELINE_FILE_FIELDS = `
 `;
 
 const RIVEN_TIMELINE_FIELDS = `
-    id createdAt updatedAt indexedAt scrapedAt scrapedTimes addedBy
+    id itemType state isRequested
+    createdAt updatedAt indexedAt scrapedAt scrapedTimes addedBy
+    airedAt airedAtUtc streamingAt
     filesystemEntries {
         ${RIVEN_TIMELINE_FILE_FIELDS}
     }
     seasons {
-        seasonNumber scrapedAt
+        seasonNumber state airedAt scrapedAt
         episodes {
-            episodeNumber scrapedAt
+            episodeNumber state airedAt airedAtUtc scrapedAt
             filesystemEntries {
                 ${RIVEN_TIMELINE_FILE_FIELDS}
             }
