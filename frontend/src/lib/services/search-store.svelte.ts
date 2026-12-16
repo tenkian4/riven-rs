@@ -76,6 +76,8 @@ export interface FilterParams {
 	// Vote count filters
 	"vote_count.gte"?: number;
 	"vote_count.lte"?: number;
+	// Studio / production company filter
+	with_companies?: string;
 	// Sort
 	sort_by?: string;
 }
@@ -100,9 +102,22 @@ export class SearchStore {
 	// For request cancellation
 	abortController: AbortController | null = null;
 
-	/** The kinds covered by a media type ("both" means all of them). */
+	#isDiscoverMode(): boolean {
+		return (
+			Object.keys(this.filterParams).length > 0 ||
+			!this.parsedSearch ||
+			this.parsedSearch.searchMode === "discover"
+		);
+	}
+
+	/**
+	 * The kinds covered by a media type ("both" covers movies+TV when in
+	 * Discover mode so company search isn't called without a text query, and
+	 * all four kinds when performing an explicit text search).
+	 */
 	#selected(type: Kind | "both" = this.mediaType): Kind[] {
-		return type === "both" ? KINDS : [type];
+		if (type !== "both") return [type];
+		return this.#isDiscoverMode() ? ["movie", "tv"] : KINDS;
 	}
 
 	// Results are exactly what the API returns.
@@ -138,12 +153,19 @@ export class SearchStore {
 			!!this.parsedSearch || Object.keys(this.filterParams).length > 0;
 
 		if (!hasQueryOrFilters) {
-			if (type === "movie" || type === "tv" || type === "person") {
+			if (this.allowEmptySearch && (type === "both" || type === "movie" || type === "tv" || type === "person")) {
+				const missing = this.#selected(type).filter(
+					(k) => this.kinds[k].results.length === 0,
+				);
+				if (missing.length > 0) {
+					await this.fetchMissingMedia(missing);
+				}
+			} else if (type === "movie" || type === "tv" || type === "person") {
 				this.allowEmptySearch = true;
 				if (this.kinds[type].results.length === 0) {
 					await this.fetchMissingMedia([type]);
 				}
-			} else {
+			} else if (type === "company") {
 				this.allowEmptySearch = false;
 			}
 			return;
@@ -287,7 +309,9 @@ export class SearchStore {
 		});
 		if (
 			triggerSearch &&
-			(this.parsedSearch || Object.keys(params).length > 0)
+			(this.parsedSearch ||
+				Object.keys(params).length > 0 ||
+				this.allowEmptySearch)
 		) {
 			// Reset results when applying new filters
 			this.kinds = emptyKinds();
