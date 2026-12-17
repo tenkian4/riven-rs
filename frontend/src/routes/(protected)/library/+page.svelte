@@ -877,6 +877,38 @@
             {/if}
         {/snippet}
 
+        <!-- Admin Pinned Storage & Pin Queue bar (shown in both Grid and List views) -->
+        {#if canPin && pinSummary && (formData.pinFilter === "pinned" || pinSummary.fileCount > 0 || hasActivePins)}
+            <div
+                class="bg-card/60 border-border mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2 text-xs">
+                <div class="flex items-center gap-2">
+                    <HardDrive class="text-primary h-3.5 w-3.5" />
+                    <span>
+                        <strong class="text-foreground">
+                            {formatBytes(pinSummary.pinnedBytes)}
+                        </strong>
+                        / {formatBytes(pinSummary.maxPinBytes)} pinned ({pinSummary.fileCount}
+                        {pinSummary.fileCount === 1 ? "file" : "files"})
+                    </span>
+                </div>
+                <div class="flex items-center gap-3">
+                    <span class="text-muted-foreground">
+                        {formatBytes(pinSummary.diskFreeBytes)} free on
+                        <code>{pinSummary.pinDir}</code>
+                    </span>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onclick={() => (pinQueueDialogOpen = true)}
+                        class="h-7 gap-1.5 px-2.5 text-xs">
+                        <HardDrive class="h-3 w-3" />
+                        Pin Queue
+                    </Button>
+                </div>
+            </div>
+        {/if}
+
         <!-- Content Grid / List -->
         {#if loading && liveItems.length === 0}
             {#if view === "list"}
@@ -908,8 +940,18 @@
                 <div
                     class="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 md:gap-6 lg:grid-cols-5 xl:grid-cols-7 2xl:grid-cols-9">
                     {#each liveItems as item, i (item.rivenId)}
+                        {@const cardPinPct =
+                            item.pinState === "pinning" &&
+                            item.fileSizeBytes &&
+                            item.fileSizeBytes > 0
+                                ? Math.min(
+                                      99,
+                                      Math.round((item.pinnedBytes / item.fileSizeBytes) * 100)
+                                  )
+                                : null}
+                        {@const cardPinSpeed = formatPinSpeedMbps(pinSpeeds[item.rivenId])}
                         <div
-                            class="animate-in fade-in slide-in-from-bottom-4 fill-mode-backwards duration-700"
+                            class="animate-in fade-in slide-in-from-bottom-4 fill-mode-backwards relative duration-700"
                             style="animation-delay: {i * 30}ms">
                             <ListItem
                                 data={item}
@@ -918,41 +960,33 @@
                                 isSelectable={canSelect}
                                 selectStore={itemsStore}
                                 class="aspect-2/3 w-full" />
+                            {#if canPin && item.pinState !== "unpinned"}
+                                <div
+                                    title={item.pinState === "pinning"
+                                        ? `${formatBytes(item.pinnedBytes)} / ${formatBytes(item.fileSizeBytes)}${cardPinSpeed ? ` · ${cardPinSpeed}` : ""}`
+                                        : item.pinState === "partial"
+                                          ? `${item.pinnedCount} of ${item.mediaEntryCount} files pinned`
+                                          : "Pinned to local disk"}
+                                    class="pointer-events-none absolute top-2 z-20 inline-flex items-center gap-1 rounded-full border border-primary/50 bg-background/80 px-2 py-0.5 font-mono text-[10px] font-semibold text-primary shadow-sm backdrop-blur-md {canSelect
+                                        ? 'left-9'
+                                        : 'left-2'}">
+                                    {#if item.pinState === "pinning"}
+                                        <Loader2 class="h-2.5 w-2.5 animate-spin" />
+                                        {cardPinPct != null ? `${cardPinPct}%` : "Pinning"}
+                                    {:else if item.pinState === "partial"}
+                                        <Pin class="h-2.5 w-2.5" />
+                                        {item.pinnedCount}/{item.mediaEntryCount}
+                                    {:else}
+                                        <Pin class="h-2.5 w-2.5 fill-current" />
+                                        Pinned
+                                    {/if}
+                                </div>
+                            {/if}
                         </div>
                     {/each}
                 </div>
             {:else}
                 <!-- Desktop table view (matches Episode List View pattern) -->
-                {#if canPin && pinSummary && (formData.pinFilter === "pinned" || pinSummary.fileCount > 0 || hasActivePins)}
-                    <div
-                        class="bg-card/60 border-border mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2 text-xs">
-                        <div class="flex items-center gap-2">
-                            <HardDrive class="text-primary h-3.5 w-3.5" />
-                            <span>
-                                <strong class="text-foreground">
-                                    {formatBytes(pinSummary.pinnedBytes)}
-                                </strong>
-                                / {formatBytes(pinSummary.maxPinBytes)} pinned ({pinSummary.fileCount}
-                                {pinSummary.fileCount === 1 ? "file" : "files"})
-                            </span>
-                        </div>
-                        <div class="flex items-center gap-3">
-                            <span class="text-muted-foreground">
-                                {formatBytes(pinSummary.diskFreeBytes)} free on
-                                <code>{pinSummary.pinDir}</code>
-                            </span>
-                            <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                onclick={() => (pinQueueDialogOpen = true)}
-                                class="h-7 gap-1.5 px-2.5 text-xs">
-                                <HardDrive class="h-3 w-3" />
-                                Pin Queue
-                            </Button>
-                        </div>
-                    </div>
-                {/if}
                 <div class="hidden overflow-x-auto rounded-lg border md:block">
                     <Table.Root>
                         <Table.Header>
