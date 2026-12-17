@@ -289,11 +289,13 @@
         class={compact
             ? "space-y-4"
             : "border-border bg-card/50 space-y-4 rounded-xl border p-4"}>
-        <!-- Header (pr-9 in compact modal mode so Refresh never overlaps the dialog X button) -->
+        <!-- Header (clean 2-row stack on mobile, single row on desktop; pr-9 in modal mode) -->
         <div
-            class="flex flex-wrap items-center justify-between gap-2 {compact ? 'pr-9' : ''}">
+            class="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between {compact
+                ? 'pr-9'
+                : ''}">
             <div class="flex flex-wrap items-center gap-2">
-                <HardDrive class="text-primary h-4 w-4" />
+                <HardDrive class="text-primary h-4 w-4 shrink-0" />
                 <h2 class="text-base font-semibold tracking-tight">Pin Queue</h2>
                 {#if pinningCount > 0}
                     <Badge
@@ -316,7 +318,7 @@
                 {/if}
             </div>
 
-            <div class="flex flex-wrap items-center gap-2">
+            <div class="flex items-center justify-between gap-2 sm:justify-end">
                 <!-- Live simultaneous downloads stepper (1-8) -->
                 <div
                     class="border-border bg-background/60 flex items-center gap-1 rounded-lg border px-2 py-0.5 text-xs">
@@ -485,11 +487,11 @@
                                     : isPinning
                                       ? 'border-primary/40 bg-card'
                                       : 'border-border bg-card/60'}">
-                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                <div class="flex items-start justify-between gap-2">
                                     <div class="flex min-w-0 flex-1 items-center gap-2">
                                         {#if queueItems.length > 1}
                                             <GripVertical
-                                                class="text-muted-foreground/70 h-4 w-4 shrink-0 cursor-grab active:cursor-grabbing" />
+                                                class="text-muted-foreground/70 hidden h-4 w-4 shrink-0 cursor-grab active:cursor-grabbing sm:block" />
                                         {/if}
                                         <span
                                             class="font-mono text-xs font-semibold {isPinning
@@ -501,13 +503,33 @@
                                             {formatItemTitle(item)}
                                         </span>
                                         {#each sources as src (src)}
-                                            <Badge variant="outline" class="font-mono text-[10px]">
+                                            <Badge
+                                                variant="outline"
+                                                class="hidden font-mono text-[10px] sm:inline-flex">
                                                 {src}
                                             </Badge>
                                         {/each}
                                     </div>
 
-                                    <div class="flex shrink-0 items-center gap-1.5">
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="icon"
+                                        disabled={isBusy}
+                                        aria-label="Cancel pin for {item.title}"
+                                        title="Cancel / remove from queue"
+                                        onclick={() => handleCancel(item.entryId)}
+                                        class="text-muted-foreground hover:text-destructive -mt-0.5 -mr-1 h-7 w-7 shrink-0">
+                                        {#if isBusy}
+                                            <Loader2 class="h-3.5 w-3.5 animate-spin" />
+                                        {:else}
+                                            <X class="h-3.5 w-3.5" />
+                                        {/if}
+                                    </Button>
+                                </div>
+
+                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                    <div class="flex flex-wrap items-center gap-1.5">
                                         {#if isPinning}
                                             <Badge
                                                 variant="secondary"
@@ -526,60 +548,48 @@
                                                     : "Queued"} · {formatBytes(item.fileSize)}
                                             </Badge>
                                         {/if}
-
-                                        {#if queueItems.length > 1}
-                                            <Button
-                                                type="button"
+                                        {#each sources as src (src)}
+                                            <Badge
                                                 variant="outline"
-                                                size="icon"
+                                                class="font-mono text-[10px] sm:hidden">
+                                                {src}
+                                            </Badge>
+                                        {/each}
+                                    </div>
+
+                                    {#if queueItems.length > 1}
+                                        <div
+                                            class="border-border bg-background/60 inline-flex shrink-0 items-center divide-x rounded-md border">
+                                            <button
+                                                type="button"
                                                 disabled={reordering || idx === 0}
                                                 title="Move to top"
                                                 aria-label="Move {item.title} to top"
                                                 onclick={() => moveIndex(idx, 0)}
-                                                class="h-7 w-7">
+                                                class="text-muted-foreground hover:bg-muted hover:text-foreground inline-flex h-7 w-7 items-center justify-center transition-colors disabled:opacity-35">
                                                 <ArrowUpToLine class="h-3.5 w-3.5" />
-                                            </Button>
-                                            <Button
+                                            </button>
+                                            <button
                                                 type="button"
-                                                variant="outline"
-                                                size="icon"
                                                 disabled={reordering || idx === 0}
                                                 title="Move up"
                                                 aria-label="Move {item.title} up"
                                                 onclick={() => moveIndex(idx, idx - 1)}
-                                                class="h-7 w-7">
+                                                class="text-muted-foreground hover:bg-muted hover:text-foreground inline-flex h-7 w-7 items-center justify-center transition-colors disabled:opacity-35">
                                                 <ArrowUp class="h-3.5 w-3.5" />
-                                            </Button>
-                                            <Button
+                                            </button>
+                                            <button
                                                 type="button"
-                                                variant="outline"
-                                                size="icon"
                                                 disabled={reordering ||
                                                     idx === queueItems.length - 1}
                                                 title="Move down"
                                                 aria-label="Move {item.title} down"
                                                 onclick={() => moveIndex(idx, idx + 1)}
-                                                class="h-7 w-7">
+                                                class="text-muted-foreground hover:bg-muted hover:text-foreground inline-flex h-7 w-7 items-center justify-center transition-colors disabled:opacity-35">
                                                 <ArrowDown class="h-3.5 w-3.5" />
-                                            </Button>
-                                        {/if}
-
-                                        <Button
-                                            type="button"
-                                            variant="ghost"
-                                            size="icon"
-                                            disabled={isBusy}
-                                            aria-label="Cancel pin for {item.title}"
-                                            title="Cancel / remove from queue"
-                                            onclick={() => handleCancel(item.entryId)}
-                                            class="text-muted-foreground hover:text-destructive h-7 w-7">
-                                            {#if isBusy}
-                                                <Loader2 class="h-3.5 w-3.5 animate-spin" />
-                                            {:else}
-                                                <X class="h-3.5 w-3.5" />
-                                            {/if}
-                                        </Button>
-                                    </div>
+                                            </button>
+                                        </div>
+                                    {/if}
                                 </div>
 
                                 {#if isPinning || item.pinnedBytes > 0}

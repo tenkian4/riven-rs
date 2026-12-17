@@ -223,15 +223,15 @@
 
 {#if canManageSettings && allEntries.length > 0}
     <Button
-        variant={aggregateState === "pinned" ? "secondary" : "outline"}
-        size="sm"
+        variant="secondary"
+        size="default"
         disabled={busy}
         onclick={handleButtonClick}
         class={aggregateState === "pinned"
-            ? "border-primary/40 bg-primary/15 text-primary hover:bg-primary/25 gap-1.5"
+            ? "border-primary/50 bg-primary/15 text-primary hover:bg-primary/25 gap-1.5 border px-4"
             : aggregateState === "pinning"
-              ? "border-primary/40 text-primary gap-1.5"
-              : "gap-1.5"}>
+              ? "border-primary/50 text-primary hover:bg-primary/10 gap-1.5 border bg-transparent px-4"
+              : "border-border text-muted-foreground hover:bg-muted hover:text-foreground gap-1.5 border bg-transparent px-4"}>
         {#if busy || aggregateState === "pinning"}
             <Loader2 class="h-3.5 w-3.5 animate-spin" />
             {#if aggregateState === "pinning"}

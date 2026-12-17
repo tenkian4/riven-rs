@@ -587,176 +587,180 @@
 
                 <div class="bg-border mx-1 hidden h-6 w-px md:block"></div>
 
-                <!-- Filters -->
-                <div class="min-w-25">
-                    <Select.Root
-                        type="multiple"
-                        bind:value={formData.type}
-                        onValueChange={async () => {
-                            await tick();
-                            search();
-                        }}
-                        name="type">
-                        <Select.Trigger
-                            aria-label="Type"
-                            class="text-muted-foreground hover:bg-muted/50 data-value:text-foreground data-[state=open]:bg-muted h-9 border-0 bg-transparent">
-                            {selectedOptionLabels(formData.type, typeOptions, "Type")}
-                        </Select.Trigger>
-                        <Select.Content>
-                            {#each typeOptions as option (option.value)}
-                                <Select.Item value={option.value} label={option.label} />
-                            {/each}
-                        </Select.Content>
-                    </Select.Root>
-                </div>
-
-                <div class="min-w-25">
-                    <Select.Root
-                        type="multiple"
-                        bind:value={formData.states}
-                        onValueChange={async () => {
-                            await tick();
-                            search();
-                        }}
-                        name="states">
-                        <Select.Trigger
-                            aria-label="State"
-                            class="text-muted-foreground hover:bg-muted/50 data-value:text-foreground data-[state=open]:bg-muted h-9 border-0 bg-transparent">
-                            {selectedOptionLabels(formData.states, stateOptions, "State")}
-                        </Select.Trigger>
-                        <Select.Content>
-                            {#each stateOptions as option (option.value)}
-                                <Select.Item value={option.value} label={option.label} />
-                            {/each}
-                        </Select.Content>
-                    </Select.Root>
-                </div>
-
-                <div class="bg-border mx-1 hidden h-6 w-px md:block"></div>
-
-                <!-- Sort -->
-                <div class="min-w-36">
-                    <Select.Root
-                        type="single"
-                        bind:value={formData.sort}
-                        onValueChange={async () => {
-                            await tick();
-                            search();
-                        }}
-                        name="sort">
-                        <Select.Trigger
-                            aria-label="Sort by"
-                            class="text-muted-foreground hover:bg-muted/50 data-value:text-foreground data-[state=open]:bg-muted h-9 gap-1.5 border-0 bg-transparent">
-                            <ArrowUpDown class="size-3.5 shrink-0" />
-                            <span class="truncate">
-                                {sortOptions.find((o) => o.value === formData.sort)?.label ??
-                                    "Newest Added"}
-                            </span>
-                        </Select.Trigger>
-                        <Select.Content>
-                            {#each sortOptions as option (option.value)}
-                                <Select.Item value={option.value} label={option.label} />
-                            {/each}
-                        </Select.Content>
-                    </Select.Root>
-                </div>
-
-                {#if canPin}
-                    <!-- Storage filter (Admin only) -->
-                    <div class="min-w-28">
+                <!-- Filters: clean 2-column grid on mobile, inline row on desktop -->
+                <div class="grid w-full grid-cols-2 gap-1.5 md:contents">
+                    <div class="min-w-0 md:min-w-25">
                         <Select.Root
-                            type="single"
-                            value={formData.pinFilter}
-                            onValueChange={async (val) => {
-                                formData.pinFilter =
-                                    val === "pinned" || val === "virtual" ? val : "all";
+                            type="multiple"
+                            bind:value={formData.type}
+                            onValueChange={async () => {
                                 await tick();
                                 search();
-                            }}>
+                            }}
+                            name="type">
                             <Select.Trigger
-                                aria-label="Storage filter"
-                                class="text-muted-foreground hover:bg-muted/50 data-value:text-foreground data-[state=open]:bg-muted h-9 gap-1.5 border-0 bg-transparent">
-                                <HardDrive class="size-3.5 shrink-0" />
-                                <span class="truncate">
-                                    {storageOptions.find((o) => o.value === formData.pinFilter)
-                                        ?.label ?? "All Storage"}
-                                </span>
+                                aria-label="Type"
+                                class="border-border/60 bg-background/50 text-muted-foreground hover:bg-muted/50 data-value:text-foreground data-[state=open]:bg-muted h-9 w-full rounded-lg border md:w-auto md:border-0 md:bg-transparent">
+                                {selectedOptionLabels(formData.type, typeOptions, "Type")}
                             </Select.Trigger>
                             <Select.Content>
-                                {#each storageOptions as option (option.value)}
+                                {#each typeOptions as option (option.value)}
                                     <Select.Item value={option.value} label={option.label} />
                                 {/each}
                             </Select.Content>
                         </Select.Root>
                     </div>
-                {/if}
 
-                <!-- Per page -->
-                <div class="min-w-24">
-                    <Select.Root
-                        type="single"
-                        value={String(formData.limit)}
-                        onValueChange={async (val) => {
-                            const n = Number(val);
-                            if (Number.isInteger(n) && n >= 1) {
-                                formData.limit = n;
+                    <div class="min-w-0 md:min-w-25">
+                        <Select.Root
+                            type="multiple"
+                            bind:value={formData.states}
+                            onValueChange={async () => {
                                 await tick();
                                 search();
-                            }
-                        }}>
-                        <Select.Trigger
-                            aria-label="Items per page"
-                            class="text-muted-foreground hover:bg-muted/50 data-value:text-foreground data-[state=open]:bg-muted h-9 border-0 bg-transparent tabular-nums">
-                            {formData.limit} / page
-                        </Select.Trigger>
-                        <Select.Content>
-                            {#each limitOptions as option (option.value)}
-                                <Select.Item
-                                    value={String(option.value)}
-                                    label={view === "grid"
-                                        ? `${option.value} / page (${option.rows} ${
-                                              option.rows === 1 ? "row" : "rows"
-                                          })`
-                                        : `${option.value} / page`} />
-                            {/each}
-                        </Select.Content>
-                    </Select.Root>
-                </div>
+                            }}
+                            name="states">
+                            <Select.Trigger
+                                aria-label="State"
+                                class="border-border/60 bg-background/50 text-muted-foreground hover:bg-muted/50 data-value:text-foreground data-[state=open]:bg-muted h-9 w-full rounded-lg border md:w-auto md:border-0 md:bg-transparent">
+                                {selectedOptionLabels(formData.states, stateOptions, "State")}
+                            </Select.Trigger>
+                            <Select.Content>
+                                {#each stateOptions as option (option.value)}
+                                    <Select.Item value={option.value} label={option.label} />
+                                {/each}
+                            </Select.Content>
+                        </Select.Root>
+                    </div>
 
-                <div class="bg-border mx-1 hidden h-6 w-px md:block"></div>
+                    <div class="bg-border mx-1 hidden h-6 w-px md:block"></div>
 
-                <!-- Grid / List View Switcher -->
-                <div class="bg-muted/40 inline-flex rounded-md border p-0.5">
-                    <Hint label="Grid view — posters">
-                        <button
-                            type="button"
-                            aria-pressed={view === "grid"}
-                            aria-label="Grid view"
-                            onclick={() => setView("grid")}
-                            class={cn(
-                                "rounded px-2 py-1.5 transition-colors",
-                                view === "grid"
-                                    ? "bg-background text-foreground shadow-sm"
-                                    : "text-muted-foreground hover:text-foreground"
-                            )}>
-                            <LayoutGrid class="h-4 w-4" />
-                        </button>
-                    </Hint>
-                    <Hint label="List view — table with details">
-                        <button
-                            type="button"
-                            aria-pressed={view === "list"}
-                            aria-label="List view"
-                            onclick={() => setView("list")}
-                            class={cn(
-                                "rounded px-2 py-1.5 transition-colors",
-                                view === "list"
-                                    ? "bg-background text-foreground shadow-sm"
-                                    : "text-muted-foreground hover:text-foreground"
-                            )}>
-                            <List class="h-4 w-4" />
-                        </button>
-                    </Hint>
+                    <!-- Sort -->
+                    <div class="min-w-0 md:min-w-36">
+                        <Select.Root
+                            type="single"
+                            bind:value={formData.sort}
+                            onValueChange={async () => {
+                                await tick();
+                                search();
+                            }}
+                            name="sort">
+                            <Select.Trigger
+                                aria-label="Sort by"
+                                class="border-border/60 bg-background/50 text-muted-foreground hover:bg-muted/50 data-value:text-foreground data-[state=open]:bg-muted h-9 w-full gap-1.5 rounded-lg border md:w-auto md:border-0 md:bg-transparent">
+                                <ArrowUpDown class="size-3.5 shrink-0" />
+                                <span class="truncate">
+                                    {sortOptions.find((o) => o.value === formData.sort)?.label ??
+                                        "Newest Added"}
+                                </span>
+                            </Select.Trigger>
+                            <Select.Content>
+                                {#each sortOptions as option (option.value)}
+                                    <Select.Item value={option.value} label={option.label} />
+                                {/each}
+                            </Select.Content>
+                        </Select.Root>
+                    </div>
+
+                    {#if canPin}
+                        <!-- Storage filter (Admin only) -->
+                        <div class="min-w-0 md:min-w-28">
+                            <Select.Root
+                                type="single"
+                                value={formData.pinFilter}
+                                onValueChange={async (val) => {
+                                    formData.pinFilter =
+                                        val === "pinned" || val === "virtual" ? val : "all";
+                                    await tick();
+                                    search();
+                                }}>
+                                <Select.Trigger
+                                    aria-label="Storage filter"
+                                    class="border-border/60 bg-background/50 text-muted-foreground hover:bg-muted/50 data-value:text-foreground data-[state=open]:bg-muted h-9 w-full gap-1.5 rounded-lg border md:w-auto md:border-0 md:bg-transparent">
+                                    <HardDrive class="size-3.5 shrink-0" />
+                                    <span class="truncate">
+                                        {storageOptions.find((o) => o.value === formData.pinFilter)
+                                            ?.label ?? "All Storage"}
+                                    </span>
+                                </Select.Trigger>
+                                <Select.Content>
+                                    {#each storageOptions as option (option.value)}
+                                        <Select.Item value={option.value} label={option.label} />
+                                    {/each}
+                                </Select.Content>
+                            </Select.Root>
+                        </div>
+                    {/if}
+
+                    <!-- Per page + Grid/List switcher on a tidy single row on mobile -->
+                    <div class="col-span-2 flex items-center justify-between gap-2 pt-0.5 md:contents">
+                        <div class="min-w-24">
+                            <Select.Root
+                                type="single"
+                                value={String(formData.limit)}
+                                onValueChange={async (val) => {
+                                    const n = Number(val);
+                                    if (Number.isInteger(n) && n >= 1) {
+                                        formData.limit = n;
+                                        await tick();
+                                        search();
+                                    }
+                                }}>
+                                <Select.Trigger
+                                    aria-label="Items per page"
+                                    class="border-border/60 bg-background/50 text-muted-foreground hover:bg-muted/50 data-value:text-foreground data-[state=open]:bg-muted h-9 rounded-lg border tabular-nums md:border-0 md:bg-transparent">
+                                    {formData.limit} / page
+                                </Select.Trigger>
+                                <Select.Content>
+                                    {#each limitOptions as option (option.value)}
+                                        <Select.Item
+                                            value={String(option.value)}
+                                            label={view === "grid"
+                                                ? `${option.value} / page (${option.rows} ${
+                                                      option.rows === 1 ? "row" : "rows"
+                                                  })`
+                                                : `${option.value} / page`} />
+                                    {/each}
+                                </Select.Content>
+                            </Select.Root>
+                        </div>
+
+                        <div class="bg-border mx-1 hidden h-6 w-px md:block"></div>
+
+                        <!-- Grid / List View Switcher -->
+                        <div class="bg-muted/40 inline-flex shrink-0 rounded-md border p-0.5">
+                            <Hint label="Grid view — posters">
+                                <button
+                                    type="button"
+                                    aria-pressed={view === "grid"}
+                                    aria-label="Grid view"
+                                    onclick={() => setView("grid")}
+                                    class={cn(
+                                        "rounded px-2 py-1.5 transition-colors",
+                                        view === "grid"
+                                            ? "bg-background text-foreground shadow-sm"
+                                            : "text-muted-foreground hover:text-foreground"
+                                    )}>
+                                    <LayoutGrid class="h-4 w-4" />
+                                </button>
+                            </Hint>
+                            <Hint label="List view — table with details">
+                                <button
+                                    type="button"
+                                    aria-pressed={view === "list"}
+                                    aria-label="List view"
+                                    onclick={() => setView("list")}
+                                    class={cn(
+                                        "rounded px-2 py-1.5 transition-colors",
+                                        view === "list"
+                                            ? "bg-background text-foreground shadow-sm"
+                                            : "text-muted-foreground hover:text-foreground"
+                                    )}>
+                                    <List class="h-4 w-4" />
+                                </button>
+                            </Hint>
+                        </div>
+                    </div>
                 </div>
 
                 <!-- Hidden inputs for pagination -->
@@ -880,32 +884,33 @@
         <!-- Admin Pinned Storage & Pin Queue bar (shown in both Grid and List views) -->
         {#if canPin && pinSummary}
             <div
-                class="bg-card/60 border-border mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2 text-xs">
-                <div class="flex items-center gap-2">
-                    <HardDrive class="text-primary h-3.5 w-3.5" />
-                    <span>
+                class="bg-card/60 border-border mb-3 flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs sm:px-3.5">
+                <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+                    <HardDrive class="text-primary h-3.5 w-3.5 shrink-0" />
+                    <span class="truncate">
                         <strong class="text-foreground">
                             {formatBytes(pinSummary.pinnedBytes)}
                         </strong>
-                        / {formatBytes(pinSummary.maxPinBytes)} pinned ({pinSummary.fileCount}
-                        {pinSummary.fileCount === 1 ? "file" : "files"})
+                        / {formatBytes(pinSummary.maxPinBytes)} pinned
+                        <span class="text-muted-foreground hidden sm:inline">
+                            ({pinSummary.fileCount}
+                            {pinSummary.fileCount === 1 ? "file" : "files"})
+                        </span>
                     </span>
-                </div>
-                <div class="flex items-center gap-3">
-                    <span class="text-muted-foreground">
-                        {formatBytes(pinSummary.diskFreeBytes)} free on
+                    <span class="text-muted-foreground hidden md:inline">
+                        · {formatBytes(pinSummary.diskFreeBytes)} free on
                         <code>{pinSummary.pinDir}</code>
                     </span>
-                    <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onclick={() => (pinQueueDialogOpen = true)}
-                        class="h-7 gap-1.5 px-2.5 text-xs">
-                        <HardDrive class="h-3 w-3" />
-                        Pin Queue
-                    </Button>
                 </div>
+                <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onclick={() => (pinQueueDialogOpen = true)}
+                    class="h-7 shrink-0 gap-1.5 px-2.5 text-xs">
+                    <HardDrive class="h-3 w-3" />
+                    Pin Queue
+                </Button>
             </div>
         {/if}
 
@@ -1288,6 +1293,27 @@
                                     </div>
                                     <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
                                         <StatusBadge state={item.state} />
+                                        {#each formatLibrarySourceProviders(item.sourceProviders) as src (src)}
+                                            <Badge variant="outline" class="font-mono text-[10px]">
+                                                {src}
+                                            </Badge>
+                                        {/each}
+                                        {#if canPin && item.pinState !== "unpinned"}
+                                            <Badge
+                                                variant="secondary"
+                                                class="border-primary/40 bg-primary/15 text-primary gap-1 border font-mono text-[10px]">
+                                                {#if item.pinState === "pinning"}
+                                                    <Loader2 class="h-2.5 w-2.5 animate-spin" />
+                                                    Pinning
+                                                {:else if item.pinState === "partial"}
+                                                    <Pin class="h-2.5 w-2.5" />
+                                                    {item.pinnedCount}/{item.mediaEntryCount}
+                                                {:else}
+                                                    <Pin class="h-2.5 w-2.5 fill-current" />
+                                                    Pinned
+                                                {/if}
+                                            </Badge>
+                                        {/if}
                                         {#if item.fileSizeBytes != null}
                                             <span class="text-muted-foreground font-mono text-xs">
                                                 {formatBytes(item.fileSizeBytes)}
@@ -1399,8 +1425,8 @@
         {#if canPin}
             <Dialog.Root bind:open={pinQueueDialogOpen}>
                 <Dialog.Content
-                    style="width: min({pinDialogSize.w}px, calc(100vw - 2rem)); max-width: calc(100vw - 2rem); height: min({pinDialogSize.h}px, calc(100vh - 2rem)); max-height: calc(100vh - 2rem);"
-                    class="flex flex-col overflow-hidden p-5">
+                    style="width: min({pinDialogSize.w}px, calc(100vw - 1rem)); max-width: calc(100vw - 1rem); height: min({pinDialogSize.h}px, calc(100vh - 1.5rem)); max-height: calc(100vh - 1.5rem);"
+                    class="flex flex-col overflow-hidden p-3.5 sm:p-5">
                     <div class="min-h-0 flex-1 overflow-y-auto pr-1">
                         <PinQueuePanel
                             compact
