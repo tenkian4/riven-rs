@@ -38,6 +38,9 @@ anything outside the markers survives regeneration. -->
 | `RIVEN_SETTING__CORS_ALLOWED_ORIGINS` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:110` |
 | `RIVEN_SETTING__DUBBED_ANIME_ONLY` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:25` |
 | `RIVEN_SETTING__FILESYSTEM__MOUNT_PATH` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:218` |
+| `RIVEN_SETTING__FILESYSTEM__PIN_DIR` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:222` |
+| `RIVEN_SETTING__FILESYSTEM__PIN_MAX_GB` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:225` |
+| `RIVEN_SETTING__FILESYSTEM__PIN_MIN_FREE_GB` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:228` |
 | `RIVEN_SETTING__GQL_HOST` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:122` |
 | `RIVEN_SETTING__GQL_PORT` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:127` |
 | `RIVEN_SETTING__LOGGING_ENABLED` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:73` |
@@ -58,7 +61,7 @@ anything outside the markers survives regeneration. -->
 | `RIVEN_SETTING__SETUP_COMPLETED` | variable | `crates/riven-api/src/schema/queries/settings.rs:135` |
 | `RIVEN_SETTING__UNKNOWN_AIR_DATE_OFFSET_DAYS` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:49` |
 | `RIVEN_SETTING__VFS_DEBUG_LOGGING` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:100` |
-| `RIVEN_STATIC_DIR` | variable | `crates/riven-api/src/server.rs:164` |
+| `RIVEN_STATIC_DIR` | variable | `crates/riven-api/src/server.rs:172` |
 | `RIVEN_USENET_AUTO_REPAIR` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:187`<br>`crates/riven-app/src/usenet.rs:157`<br>`crates/riven-core/src/settings/app.rs:34` |
 | `RIVEN_USENET_CACHE_BYTES` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:147`<br>`crates/riven-core/src/cache.rs:96`<br>`crates/riven-core/src/settings/app.rs:17` |
 | `RIVEN_USENET_DISABLE_META_COMPACTION` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:202`<br>`crates/riven-app/src/usenet.rs:87`<br>`crates/riven-core/src/settings/app.rs:45` |

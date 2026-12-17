@@ -9,8 +9,15 @@ THIS IS AN ALTERNATIVE, RIVEN-TS IS THE MAIN DEVELOPMENT EFFORT
 - **PostgreSQL** stores media items, filesystem entries, streams, requests, settings, and migration state.
 - **Redis** caches the Apalis job queues and worker coordination.
 - **API Layer** exposes GraphQL subscriptions, webhooks, and the Apalis board UI.
-- **FUSE** provides a filesystem for Jellyfin, Emby, Plex, or other media servers.
+- **FUSE** provides a filesystem for Jellyfin, Emby, Plex, or other media servers, transparently mixing virtual streamed files and locally pinned files.
 - **Plugins** provide metadata, content discovery, stream providers, debrid integration, notifications, logs, and media-server hooks.
+
+## Key Features
+
+- **Pinning Media to Local Disk (Admin-only):** Save selected movies, shows, seasons, or specific quality versions to a dedicated local folder or separate physical disk (`/riven-pinned`) while keeping everything transparently mounted in the VFS with zero Plex/Jellyfin path changes. Includes a live `statvfs` storage budget slider, min-free-space safety reserve, safe directory migration (Move vs. Unpin & Delete), automatic quality-upgrade protection, and Library filtering/bulk actions. See [Pinning media to local disk](#pinning-media-to-local-disk).
+- **Resilient Direct-Streaming Usenet:** Playback-priority connection headroom (so background health checks never starve live streams), cross-provider and same-provider socket hedging, `502` adaptive connection throttling, exponential soft circuit-breaker cooldowns, per-backbone `430` negative caching, yEnc CRC failover, MPEG-TS/M2TS null-packet gap filling, RAR5 PBKDF2 key caching, and age-tiered stream-safe pipelined health checks. See [`docs/plugins/usenet.md`](docs/plugins/usenet.md).
+- **Library List View & Diagnostics:** Toggleable Grid and List views with normalized total file-size sorting, Added date, Admin Storage column/filter, on-demand Usenet/Debrid/Local health checks (`Inspect → Check Health`), and a full item lifecycle timeline (`Inspect → Timeline`) showing release/streaming wait dates.
+- **Targeted Explore Workbench & Revamped Calendar:** Filterable Discover workbench with Back-navigation state/scroll restoration, a revamped Calendar with theatrical & streaming dates, side day panel, and Month/Week/Agenda modes, optional "Include future seasons" when requesting shows, and clickable live notification toasts.
 
 ## Codebase Layout
 
@@ -92,6 +99,9 @@ Common settings:
 | `RIVEN_SETTING__FILESYSTEM__SYMLINK_PATH` | empty | Where to materialise the library as real directories holding symlinks into the VFS. Empty disables it. See [Symlink library](#symlink-library). |
 | `RIVEN_SETTING__FILESYSTEM__LIBRARY_ENTRIES` | `symlink` | What each media file in that tree is: `symlink`, or `strm`. See [`.strm` library](#strm-library). |
 | `RIVEN_SETTING__FILESYSTEM__STRM_BASE_URL` | empty | The origin a media server reaches riven at, written into every `.strm`. |
+| `RIVEN_SETTING__FILESYSTEM__PIN_DIR` | `/riven-pinned` | Local directory (or separate physical disk mount) where pinned media files are saved while remaining mounted in the VFS. See [Pinning media to local disk](#pinning-media-to-local-disk). |
+| `RIVEN_SETTING__FILESYSTEM__PIN_MAX_GB` | `200` | Maximum GiB budget allocated to pinned media files. |
+| `RIVEN_SETTING__FILESYSTEM__PIN_MIN_FREE_GB` | `50` | Hard free-space safety floor (GiB) on the pinned storage disk; pinning refuses to start or aborts if free space drops below this reserve. |
 | `RIVEN_SETTING__VFS_CACHE_MAX_SIZE_MB` | `0` | VFS chunk cache size. `0` uses the default. |
 | `RIVEN_SETTING__CORS_ALLOWED_ORIGINS` | empty | Comma-separated list of CORS origins. If empty, falls back to `ORIGIN`; if both are unset, CORS is permissive (warns on startup). |
 | `RIVEN_SETTING__PASSWORD_LOGIN_MODE` | `auto` | Controls username/password sign-in for all users: `auto` (disables password login once an admin has a passkey or OIDC/Plex linked), `enabled` (force on), or `disabled`. See [Admin & Auth Recovery](docs/auth-admin.md). |
@@ -173,6 +183,16 @@ keeps every sidecar where it is. A stale `.strm` is pruned like a stale symlink:
 every `.strm` in the tree is taken to be riven's. Subtitle entries are left out,
 since a `.strm` names a video and a server reads a subtitle as a file. The tree
 no longer needs the mount, so the mount checks do not apply.
+
+### Pinning media to local disk
+
+Admins (`MANAGE_SETTINGS`) can pin selected movies, shows, seasons, or specific quality versions to local disk so they play directly via positional `pread` with zero network calls, zero debrid-link expiry, and zero Prefetcher RAM overhead — while staying transparently exposed at the exact same VFS path so media servers (Plex, Jellyfin, Emby) require no library changes or rescans.
+
+- **Separate disk support:** Mount any host folder or dedicated drive at `/riven-pinned` in Docker Compose (e.g. `/store/rivenrs/pinned:/riven-pinned`), or configure `filesystem.pin_dir` in **Settings → General → Filesystem**.
+- **Storage budget & safety floor:** The **Pinned Media Storage Budget** card runs `statvfs` against the configured `pin_dir` disk, showing a stacked capacity bar and an interactive budget slider (`pin_max_gb`) alongside a hard free-space floor (`pin_min_free_gb`, default `50` GB).
+- **Changing `pin_dir` safely:** If pinned files already exist when you change `pin_dir`, Settings prompts you to either **Move existing pinned files** (fast `rename` on the same disk or copy + size-verify + atomic DB update across disks) or **Unpin & delete local copies** (returning items to virtual streaming).
+- **Quality & upgrade protection:** When an item has multiple versions or profiles, clicking **Pin to Disk** lets you choose which quality to pin. Automatic quality upgrades explicitly skip pinned items until you unpin or delete them.
+- **Library management:** Filter the Library by **Storage** (`All Storage`, `Pinned`, `Virtual`), pair it with **Largest Size** sorting, use inline Pin/Unpin controls in List View, or bulk Pin/Unpin from the Selection Bar.
 
 ### OIDC sign-in
 

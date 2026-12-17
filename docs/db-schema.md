@@ -63,6 +63,11 @@ erDiagram
         text language
         text usenet_info_hash
         int usenet_file_index
+        text pin_state
+        text pinned_path
+        bigint pinned_bytes
+        timestamptz pinned_at
+        text pin_error
     }
 
     media_item_streams {
@@ -85,6 +90,7 @@ erDiagram
         item_request_state state
         jsonb seasons
         boolean is_partial_request
+        int include_future_seasons_from
         text requested_by
     }
 
