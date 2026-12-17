@@ -229,6 +229,9 @@ fn general_settings_schema_fields(
                     SettingField::new("pin_parallel_chunks", "Simultaneous pin chunks (0 = Auto)", FieldType::Number)
                         .with_description("How many 4 MiB chunks to download in parallel per pinned file. 0 = Auto (6 for Debrid; scales with Usenet primary connections, clamped 2–12). Set 1–16 to override manually.")
                         .lock_if_env_set("RIVEN_SETTING__FILESYSTEM__PIN_PARALLEL_CHUNKS"),
+                    SettingField::new("pin_max_concurrent_items", "Max simultaneous pin items", FieldType::Number)
+                        .with_description("Maximum number of media files to pin to local disk at the same time (1–8). Takes effect immediately.")
+                        .lock_if_env_set("RIVEN_SETTING__FILESYSTEM__PIN_MAX_CONCURRENT_ITEMS"),
                     SettingField::new("library_profiles", "Library profiles", FieldType::Dictionary)
                         .with_description("Custom library folders that show a filtered subset of your content.")
                         .with_key_placeholder("profile_key")

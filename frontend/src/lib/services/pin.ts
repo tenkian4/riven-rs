@@ -29,6 +29,42 @@ export interface PinDirMigrationResult {
 
 export type PinDirMigrationAction = "MOVE" | "DELETE_AND_UNPIN";
 
+export interface PinQueueItem {
+    entryId: number;
+    mediaItemId: number;
+    title: string;
+    itemType: string;
+    seasonNumber?: number | null;
+    episodeNumber?: number | null;
+    showTitle?: string | null;
+    pinState: string;
+    fileSize: number;
+    pinnedBytes: number;
+    pinError?: string | null;
+    provider?: string | null;
+    updatedAt?: string | null;
+}
+
+const PIN_QUEUE_QUERY = `
+    query PinQueue($limit: Int) {
+        pinQueue(limit: $limit) {
+            entryId
+            mediaItemId
+            title
+            itemType
+            seasonNumber
+            episodeNumber
+            showTitle
+            pinState
+            fileSize
+            pinnedBytes
+            pinError
+            provider
+            updatedAt
+        }
+    }
+`;
+
 const PINNED_STORAGE_SUMMARY_QUERY = `
     query PinnedStorageSummary {
         pinnedStorageSummary {
@@ -161,4 +197,9 @@ export async function migratePinDir(
         { newDir, action }
     );
     return data.migratePinDir;
+}
+
+export async function fetchPinQueue(limit = 100): Promise<PinQueueItem[]> {
+    const data = await gqlClient<{ pinQueue: PinQueueItem[] }>(PIN_QUEUE_QUERY, { limit });
+    return data.pinQueue;
 }

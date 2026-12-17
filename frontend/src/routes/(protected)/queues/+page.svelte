@@ -13,6 +13,7 @@
     import ChevronRight from "@lucide/svelte/icons/chevron-right";
     import MoveDiagonal2 from "@lucide/svelte/icons/move-diagonal-2";
     import QueueThroughputCard from "#lib/components/dashboard/queue-throughput-card.svelte";
+    import PinQueuePanel from "#lib/components/pin/pin-queue-panel.svelte";
     import type {
         QueueJobState,
         QueueSummary,
@@ -402,6 +403,8 @@
             {error}
         </div>
     {/if}
+
+    <PinQueuePanel {paused} />
 
     <QueueThroughputCard {throughput} bind:window={throughputWindow} />
 

@@ -14,7 +14,9 @@
     import { Badge } from "#lib/components/ui/badge/index.js";
     import { Checkbox } from "#lib/components/ui/checkbox/index.js";
     import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
+    import * as Dialog from "#lib/components/ui/dialog/index.js";
     import * as Table from "#lib/components/ui/table/index.js";
+    import PinQueuePanel from "#lib/components/pin/pin-queue-panel.svelte";
     import Hint from "#lib/components/hint.svelte";
     import StatusBadge from "#lib/components/media/status-badge.svelte";
     import ItemManualScrape from "#lib/components/media/riven/item-manual-scrape.svelte";
@@ -125,6 +127,7 @@
     ] as const;
 
     let pinSummary = $state<PinnedStorageSummary | null>(null);
+    let pinQueueDialogOpen = $state(false);
     let busyPinIds = $state<Set<number>>(new Set());
 
     async function refreshPinSummary() {
@@ -864,7 +867,7 @@
                 </div>
             {:else}
                 <!-- Desktop table view (matches Episode List View pattern) -->
-                {#if canPin && pinSummary && (formData.pinFilter === "pinned" || pinSummary.fileCount > 0)}
+                {#if canPin && pinSummary && (formData.pinFilter === "pinned" || pinSummary.fileCount > 0 || hasActivePins)}
                     <div
                         class="bg-card/60 border-border mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2 text-xs">
                         <div class="flex items-center gap-2">
@@ -877,10 +880,21 @@
                                 {pinSummary.fileCount === 1 ? "file" : "files"})
                             </span>
                         </div>
-                        <span class="text-muted-foreground">
-                            {formatBytes(pinSummary.diskFreeBytes)} free on
-                            <code>{pinSummary.pinDir}</code>
-                        </span>
+                        <div class="flex items-center gap-3">
+                            <span class="text-muted-foreground">
+                                {formatBytes(pinSummary.diskFreeBytes)} free on
+                                <code>{pinSummary.pinDir}</code>
+                            </span>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onclick={() => (pinQueueDialogOpen = true)}
+                                class="h-7 gap-1.5 px-2.5 text-xs">
+                                <HardDrive class="h-3 w-3" />
+                                Pin Queue
+                            </Button>
+                        </div>
                     </div>
                 {/if}
                 <div class="hidden overflow-x-auto rounded-lg border md:block">
@@ -1291,6 +1305,16 @@
                 {/if}
             {/snippet}
         </SelectionBar>
+
+        {#if canPin}
+            <Dialog.Root bind:open={pinQueueDialogOpen}>
+                <Dialog.Content class="max-h-[85vh] max-w-2xl overflow-y-auto">
+                    <PinQueuePanel
+                        compact
+                        onChanged={() => Promise.all([refreshLiveLibrary(), refreshPinSummary()])} />
+                </Dialog.Content>
+            </Dialog.Root>
+        {/if}
 
         {#if scrapeTarget && scrapeTarget.id != null && (scrapeTarget.mediaType === "movie" || scrapeTarget.mediaType === "tv")}
             <ItemManualScrape

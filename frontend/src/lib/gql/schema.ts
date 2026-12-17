@@ -1583,6 +1583,22 @@ export type PinDirMigrationResult = {
   removedCount: Scalars['Int']['output'];
 };
 
+export type PinQueueItem = {
+  entryId: Scalars['Int']['output'];
+  episodeNumber?: Maybe<Scalars['Int']['output']>;
+  fileSize: Scalars['Int']['output'];
+  itemType: Scalars['String']['output'];
+  mediaItemId: Scalars['Int']['output'];
+  pinError?: Maybe<Scalars['String']['output']>;
+  pinState: Scalars['String']['output'];
+  pinnedBytes: Scalars['Int']['output'];
+  provider?: Maybe<Scalars['String']['output']>;
+  seasonNumber?: Maybe<Scalars['Int']['output']>;
+  showTitle?: Maybe<Scalars['String']['output']>;
+  title: Scalars['String']['output'];
+  updatedAt?: Maybe<Scalars['DateTime']['output']>;
+};
+
 export type PinnedStorageSummary = {
   diskFreeBytes: Scalars['Int']['output'];
   diskTotalBytes: Scalars['Int']['output'];
@@ -1743,6 +1759,8 @@ export type QueryRoot = {
   personDetails: PersonDetails;
   /** Inspect `statvfs` disk capacity for a candidate pin directory before saving (Admin only). */
   pinDirDiskSpace: PinDirDiskSpace;
+  /** List active (`pinning`), waiting (`queued`), and `failed` pin downloads (Admin only). */
+  pinQueue: Array<PinQueueItem>;
   /** Live storage budget and disk-capacity breakdown for pinned media (Admin only). */
   pinnedStorageSummary: PinnedStorageSummary;
   /**
@@ -1947,6 +1965,11 @@ export type QueryRootPersonDetailsArgs = {
 
 export type QueryRootPinDirDiskSpaceArgs = {
   path: Scalars['String']['input'];
+};
+
+
+export type QueryRootPinQueueArgs = {
+  limit?: InputMaybe<Scalars['Int']['input']>;
 };
 
 

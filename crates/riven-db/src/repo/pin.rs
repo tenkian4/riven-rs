@@ -22,6 +22,65 @@ pub struct PinnedStorageTotals {
     pub file_count: i64,
 }
 
+#[derive(Debug, Clone, FromQueryResult)]
+pub struct PinQueueRow {
+    pub entry_id: i64,
+    pub media_item_id: i64,
+    pub title: String,
+    pub item_type: String,
+    pub season_number: Option<i32>,
+    pub episode_number: Option<i32>,
+    pub show_title: Option<String>,
+    pub pin_state: String,
+    pub file_size: i64,
+    pub pinned_bytes: i64,
+    pub pin_error: Option<String>,
+    pub provider: Option<String>,
+    pub updated_at: Option<chrono::DateTime<Utc>>,
+}
+
+/// Active, queued, and failed pin jobs ordered with `pinning` first, then
+/// `queued` (FIFO), then `failed`.
+pub async fn list_pin_queue(limit: i64) -> Result<Vec<PinQueueRow>> {
+    let limit = limit.clamp(1, 200);
+    let sql = format!(
+        "SELECT fe.id AS entry_id, \
+                fe.media_item_id AS media_item_id, \
+                mi.title AS title, \
+                mi.item_type::text AS item_type, \
+                COALESCE(mi.season_number, parent_season.season_number) AS season_number, \
+                mi.episode_number AS episode_number, \
+                resolved_show.title AS show_title, \
+                fe.pin_state AS pin_state, \
+                fe.file_size AS file_size, \
+                fe.pinned_bytes AS pinned_bytes, \
+                fe.pin_error AS pin_error, \
+                NULLIF(TRIM(COALESCE(NULLIF(fe.provider, ''), fe.plugin)), '') AS provider, \
+                fe.updated_at AS updated_at \
+         FROM filesystem_entries fe \
+         JOIN media_items mi ON mi.id = fe.media_item_id \
+         LEFT JOIN media_items parent_season \
+           ON mi.item_type = 'episode' AND parent_season.id = mi.parent_id \
+         LEFT JOIN media_items resolved_show \
+           ON (mi.item_type = 'episode' AND resolved_show.id = parent_season.parent_id) \
+           OR (mi.item_type = 'season' AND resolved_show.id = mi.parent_id) \
+         WHERE fe.entry_type = 'media' \
+           AND fe.pin_state IN ('pinning', 'queued', 'failed') \
+         ORDER BY CASE fe.pin_state \
+                      WHEN 'pinning' THEN 0 \
+                      WHEN 'queued' THEN 1 \
+                      ELSE 2 \
+                  END, \
+                  fe.id ASC \
+         LIMIT {limit}"
+    );
+    Ok(
+        PinQueueRow::find_by_statement(Statement::from_string(DbBackend::Postgres, sql))
+            .all(orm())
+            .await?,
+    )
+}
+
 /// Best-effort deletion of local pinned files (and any companion `.part` file).
 pub fn remove_pinned_files_best_effort(paths: &[String]) {
     for path in paths {

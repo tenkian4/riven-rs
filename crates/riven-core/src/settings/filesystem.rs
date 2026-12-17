@@ -63,6 +63,7 @@ pub const DEFAULT_PIN_DIR: &str = "/riven-pinned";
 pub const DEFAULT_PIN_MAX_GB: u64 = 200;
 pub const DEFAULT_PIN_MIN_FREE_GB: u64 = 50;
 pub const DEFAULT_PIN_PARALLEL_CHUNKS: u32 = 0;
+pub const DEFAULT_PIN_MAX_CONCURRENT_ITEMS: u32 = 2;
 
 fn default_pin_dir() -> String {
     DEFAULT_PIN_DIR.to_string()
@@ -78,6 +79,10 @@ fn default_pin_min_free_gb() -> u64 {
 
 fn default_pin_parallel_chunks() -> u32 {
     DEFAULT_PIN_PARALLEL_CHUNKS
+}
+
+fn default_pin_max_concurrent_items() -> u32 {
+    DEFAULT_PIN_MAX_CONCURRENT_ITEMS
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -117,6 +122,9 @@ pub struct FilesystemSettings {
     /// `1..=16` = explicit manual override.
     #[serde(default = "default_pin_parallel_chunks")]
     pub pin_parallel_chunks: u32,
+    /// Maximum number of files downloaded to local disk simultaneously (1–8).
+    #[serde(default = "default_pin_max_concurrent_items")]
+    pub pin_max_concurrent_items: u32,
 }
 
 impl Default for FilesystemSettings {
@@ -131,6 +139,7 @@ impl Default for FilesystemSettings {
             pin_max_gb: default_pin_max_gb(),
             pin_min_free_gb: default_pin_min_free_gb(),
             pin_parallel_chunks: default_pin_parallel_chunks(),
+            pin_max_concurrent_items: default_pin_max_concurrent_items(),
         }
     }
 }

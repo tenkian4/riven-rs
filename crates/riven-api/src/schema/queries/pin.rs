@@ -1,6 +1,8 @@
 use std::sync::Arc;
 
 use async_graphql::{Context, Object, Result, SimpleObject};
+use chrono::{DateTime, Utc};
+use riven_db::repo;
 
 use crate::pin_manager::{PinManager, disk_space_for_path, validate_pin_dir};
 use crate::schema::auth::{Capability, require};
@@ -21,6 +23,23 @@ pub struct PinDirDiskSpace {
     pub path: String,
     pub disk_total_bytes: i64,
     pub disk_free_bytes: i64,
+}
+
+#[derive(SimpleObject, Debug, Clone)]
+pub struct PinQueueItem {
+    pub entry_id: i64,
+    pub media_item_id: i64,
+    pub title: String,
+    pub item_type: String,
+    pub season_number: Option<i32>,
+    pub episode_number: Option<i32>,
+    pub show_title: Option<String>,
+    pub pin_state: String,
+    pub file_size: i64,
+    pub pinned_bytes: i64,
+    pub pin_error: Option<String>,
+    pub provider: Option<String>,
+    pub updated_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Default)]
@@ -54,5 +73,29 @@ impl PinQuery {
             disk_total_bytes: i64::try_from(disk.total_bytes).unwrap_or(i64::MAX),
             disk_free_bytes: i64::try_from(disk.free_bytes).unwrap_or(i64::MAX),
         })
+    }
+
+    /// List active (`pinning`), waiting (`queued`), and `failed` pin downloads (Admin only).
+    async fn pin_queue(&self, ctx: &Context<'_>, limit: Option<i64>) -> Result<Vec<PinQueueItem>> {
+        require(ctx, Capability::ManageSettings)?;
+        let rows = repo::list_pin_queue(limit.unwrap_or(100)).await?;
+        Ok(rows
+            .into_iter()
+            .map(|r| PinQueueItem {
+                entry_id: r.entry_id,
+                media_item_id: r.media_item_id,
+                title: r.title,
+                item_type: r.item_type,
+                season_number: r.season_number,
+                episode_number: r.episode_number,
+                show_title: r.show_title,
+                pin_state: r.pin_state,
+                file_size: r.file_size,
+                pinned_bytes: r.pinned_bytes,
+                pin_error: r.pin_error,
+                provider: r.provider,
+                updated_at: r.updated_at,
+            })
+            .collect())
     }
 }

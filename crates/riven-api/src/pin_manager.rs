@@ -22,11 +22,12 @@ use riven_queue::JobQueue;
 use riven_usenet::UsenetStreamer;
 use riven_vfs::source::{ByteSource, HttpSource, LinkRefresher, UsenetSource};
 use tokio::io::{AsyncSeekExt, AsyncWriteExt};
-use tokio::sync::{Notify, Semaphore, mpsc, oneshot};
+use tokio::sync::{Notify, mpsc, oneshot};
 use tokio_util::sync::CancellationToken;
 
 const GIB: u64 = 1024 * 1024 * 1024;
-const MAX_CONCURRENT_PINS: usize = 2;
+const MIN_CONCURRENT_PINS: usize = 1;
+const MAX_CONCURRENT_PINS_LIMIT: usize = 8;
 const CHUNK_SIZE: u64 = 4 * 1024 * 1024;
 const PROGRESS_BYTES_STEP: u64 = 32 * 1024 * 1024;
 const PROGRESS_TIME_STEP: Duration = Duration::from_secs(2);
@@ -181,7 +182,6 @@ pub struct PinManager {
     link_request_tx: mpsc::Sender<LinkRequest>,
     notify: Arc<Notify>,
     active_tokens: Arc<DashMap<i64, CancellationToken>>,
-    semaphore: Arc<Semaphore>,
 }
 
 impl PinManager {
@@ -196,7 +196,6 @@ impl PinManager {
             link_request_tx,
             notify: Arc::new(Notify::new()),
             active_tokens: Arc::new(DashMap::new()),
-            semaphore: Arc::new(Semaphore::new(MAX_CONCURRENT_PINS)),
         })
     }
 
@@ -504,7 +503,16 @@ impl PinManager {
     }
 
     async fn dispatch_queued(self: &Arc<Self>, app_cancel: &CancellationToken) {
-        let entries = match repo::list_queued_pin_entries(MAX_CONCURRENT_PINS as u64 * 2).await {
+        let fs = self.settings().await;
+        let max_concurrent = usize::try_from(fs.pin_max_concurrent_items)
+            .unwrap_or(2)
+            .clamp(MIN_CONCURRENT_PINS, MAX_CONCURRENT_PINS_LIMIT);
+        let available_slots = max_concurrent.saturating_sub(self.active_tokens.len());
+        if available_slots == 0 {
+            return;
+        }
+
+        let entries = match repo::list_queued_pin_entries(available_slots as u64 * 2).await {
             Ok(list) => list,
             Err(e) => {
                 tracing::warn!(error = %e, "failed to poll queued pin entries");
@@ -513,21 +521,17 @@ impl PinManager {
         };
 
         for entry in entries {
-            if app_cancel.is_cancelled() {
+            if app_cancel.is_cancelled() || self.active_tokens.len() >= max_concurrent {
                 break;
             }
             if self.active_tokens.contains_key(&entry.id) {
                 continue;
             }
-            let Ok(permit) = Arc::clone(&self.semaphore).try_acquire_owned() else {
-                break;
-            };
             let entry_cancel = CancellationToken::new();
             self.active_tokens.insert(entry.id, entry_cancel.clone());
             let manager = Arc::clone(self);
             let app_cancel = app_cancel.clone();
             tokio::spawn(async move {
-                let _permit = permit;
                 let entry_id = entry.id;
                 let res = manager
                     .run_pin_job(entry, entry_cancel.clone(), app_cancel.clone())

@@ -103,6 +103,7 @@ Common settings:
 | `RIVEN_SETTING__FILESYSTEM__PIN_MAX_GB` | `200` | Maximum GiB budget allocated to pinned media files. |
 | `RIVEN_SETTING__FILESYSTEM__PIN_MIN_FREE_GB` | `50` | Hard free-space safety floor (GiB) on the pinned storage disk; pinning refuses to start or aborts if free space drops below this reserve. |
 | `RIVEN_SETTING__FILESYSTEM__PIN_PARALLEL_CHUNKS` | `0` (Auto) | Simultaneous `4 MiB` chunks downloaded per pinned file. `0` = Auto (`6` for Debrid; scales with Usenet primary connections, `2–12`). Set `1–16` to override. |
+| `RIVEN_SETTING__FILESYSTEM__PIN_MAX_CONCURRENT_ITEMS` | `2` | Maximum number of media files pinned to local disk simultaneously (`1–8`). |
 | `RIVEN_SETTING__VFS_CACHE_MAX_SIZE_MB` | `0` | VFS chunk cache size. `0` uses the default. |
 | `RIVEN_SETTING__CORS_ALLOWED_ORIGINS` | empty | Comma-separated list of CORS origins. If empty, falls back to `ORIGIN`; if both are unset, CORS is permissive (warns on startup). |
 | `RIVEN_SETTING__PASSWORD_LOGIN_MODE` | `auto` | Controls username/password sign-in for all users: `auto` (disables password login once an admin has a passkey or OIDC/Plex linked), `enabled` (force on), or `disabled`. See [Admin & Auth Recovery](docs/auth-admin.md). |

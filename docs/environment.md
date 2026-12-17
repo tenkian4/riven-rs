@@ -39,6 +39,7 @@ anything outside the markers survives regeneration. -->
 | `RIVEN_SETTING__DUBBED_ANIME_ONLY` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:25` |
 | `RIVEN_SETTING__FILESYSTEM__MOUNT_PATH` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:218` |
 | `RIVEN_SETTING__FILESYSTEM__PIN_DIR` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:222` |
+| `RIVEN_SETTING__FILESYSTEM__PIN_MAX_CONCURRENT_ITEMS` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:234` |
 | `RIVEN_SETTING__FILESYSTEM__PIN_MAX_GB` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:225` |
 | `RIVEN_SETTING__FILESYSTEM__PIN_MIN_FREE_GB` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:228` |
 | `RIVEN_SETTING__FILESYSTEM__PIN_PARALLEL_CHUNKS` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:231` |

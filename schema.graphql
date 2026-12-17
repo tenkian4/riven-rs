@@ -1564,6 +1564,22 @@ type PinDirMigrationResult {
 	removedCount: Int!
 }
 
+type PinQueueItem {
+	entryId: Int!
+	mediaItemId: Int!
+	title: String!
+	itemType: String!
+	seasonNumber: Int
+	episodeNumber: Int
+	showTitle: String
+	pinState: String!
+	fileSize: Int!
+	pinnedBytes: Int!
+	pinError: String
+	provider: String
+	updatedAt: DateTime
+}
+
 type PinnedStorageSummary {
 	pinDir: String!
 	pinnedBytes: Int!
@@ -1789,6 +1805,10 @@ type QueryRoot {
 	Inspect `statvfs` disk capacity for a candidate pin directory before saving (Admin only).
 	"""
 	pinDirDiskSpace(path: String!): PinDirDiskSpace!
+	"""
+	List active (`pinning`), waiting (`queued`), and `failed` pin downloads (Admin only).
+	"""
+	pinQueue(limit: Int): [PinQueueItem!]!
 	stats: LibraryStats!
 	"""
 	Get completed-item activity counts grouped by date (past year).

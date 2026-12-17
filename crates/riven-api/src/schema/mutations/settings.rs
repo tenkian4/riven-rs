@@ -252,6 +252,9 @@ async fn apply_general_settings(ctx: &Context<'_>, mut settings: serde_json::Val
                 .set_mount_path(&filesystem.mount_path)
                 .await?;
         }
+        if let Ok(pm) = ctx.data::<Arc<crate::pin_manager::PinManager>>() {
+            pm.wake();
+        }
         tracing::info!(
             rematch_count,
             "updated filesystem settings and rematched library profiles"
