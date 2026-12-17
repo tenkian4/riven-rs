@@ -70,17 +70,17 @@
         return "unpinned";
     });
 
-    const activeProgressPct = $derived.by(() => {
-        if (activeEntries.length === 0) return 0;
+    const activeProgress = $derived.by(() => {
         let total = 0;
         let done = 0;
         for (const e of activeEntries) {
             total += Math.max(e.fileSize, 0);
             done += Math.max(e.pinnedBytes ?? 0, 0);
         }
-        if (total <= 0) return 0;
-        return Math.min(99, Math.round((done / total) * 100));
+        const pct = total > 0 ? Math.min(99, Math.round((done / total) * 100)) : 0;
+        return { done, total, pct };
     });
+    const activeProgressPct = $derived(activeProgress.pct);
 
     // Distinct ranking profiles available for TV shows with multiple qualities
     const availableProfiles = $derived.by(() => {
@@ -267,6 +267,28 @@
                                 {formatBytes(remainingBudgetBytes)}
                             </strong>
                         </span>
+                    </div>
+                {/if}
+
+                {#if activeEntries.length > 0}
+                    <div class="border-primary/30 bg-primary/5 space-y-1.5 rounded-lg border p-3">
+                        <div class="flex items-center justify-between text-xs">
+                            <span class="text-primary flex items-center gap-1.5 font-medium">
+                                <Loader2 class="h-3.5 w-3.5 animate-spin" />
+                                Downloading to local disk…
+                            </span>
+                            <span class="text-muted-foreground font-mono">
+                                {formatBytes(activeProgress.done)} / {formatBytes(
+                                    activeProgress.total
+                                )} · {activeProgress.pct}%
+                            </span>
+                        </div>
+                        <div class="bg-muted h-2 w-full overflow-hidden rounded-full">
+                            <div
+                                class="bg-primary h-full transition-all duration-300"
+                                style="width: {activeProgress.pct}%">
+                            </div>
+                        </div>
                     </div>
                 {/if}
 

@@ -583,14 +583,14 @@
         return signature !== "" && signature !== hydration.lastCompletedKey;
     }
 
-    async function hydrateCompletedDetails() {
+    async function hydrateCompletedDetails(force = false) {
         if (hydration.inFlight) {
             return;
         }
 
         const signature = completedDetailsSignature(riven);
 
-        if (!signature || signature === hydration.lastCompletedKey) {
+        if (!signature || (!force && signature === hydration.lastCompletedKey)) {
             return;
         }
 
@@ -1024,10 +1024,10 @@
                                 {/if}
 
                                 <ItemPinButton
-                                    {riven}
+                                    riven={hydratedRiven ?? riven}
                                     title={data.mediaDetails?.details.title ?? ""}
                                     isTv={data.mediaDetails?.type === "tv"}
-                                    onChanged={hydrateCompletedDetails} />
+                                    onChanged={() => hydrateCompletedDetails(true)} />
 
                                 {#if data.mediaDetails?.type === "tv" && !data.metadataUnavailable}
                                     <ItemRequest

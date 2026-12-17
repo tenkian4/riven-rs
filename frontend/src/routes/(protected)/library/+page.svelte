@@ -140,6 +140,18 @@
         }
     });
 
+    const hasActivePins = $derived(
+        canPin && liveItems.some((item) => item.pinState === "pinning")
+    );
+
+    $effect(() => {
+        if (!hasActivePins) return;
+        const timer = setInterval(() => {
+            void Promise.all([refreshLiveLibrary(), refreshPinSummary()]);
+        }, 3000);
+        return () => clearInterval(timer);
+    });
+
     async function toggleRowPin(e: MouseEvent, item: LibraryItem) {
         e.stopPropagation();
         if (busyPinIds.has(item.rivenId)) return;
@@ -1002,11 +1014,28 @@
                                                             Pinned
                                                         </Badge>
                                                     {:else if item.pinState === "pinning"}
+                                                        {@const pinPct =
+                                                            item.fileSizeBytes &&
+                                                            item.fileSizeBytes > 0
+                                                                ? Math.min(
+                                                                      99,
+                                                                      Math.round(
+                                                                          (item.pinnedBytes /
+                                                                              item.fileSizeBytes) *
+                                                                              100
+                                                                      )
+                                                                  )
+                                                                : null}
                                                         <Badge
                                                             variant="secondary"
-                                                            class="border-primary/40 text-primary gap-1 border text-[11px]">
+                                                            title={item.fileSizeBytes
+                                                                ? `${formatBytes(item.pinnedBytes)} / ${formatBytes(item.fileSizeBytes)}`
+                                                                : "Pinning to local disk"}
+                                                            class="border-primary/40 text-primary gap-1 border font-mono text-[11px]">
                                                             <Loader2 class="h-3 w-3 animate-spin" />
-                                                            Pinning
+                                                            {pinPct != null
+                                                                ? `Pinning ${pinPct}%`
+                                                                : "Pinning"}
                                                         </Badge>
                                                     {:else if item.pinState === "partial"}
                                                         <Badge
