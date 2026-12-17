@@ -63,6 +63,7 @@
         toggleLibraryColumnSort
     } from "#lib/utils/library-list.js";
     import { formatBytes } from "#lib/helpers.js";
+    import { formatPinSpeedMbps, PinSpeedTracker } from "#lib/utils/pin-speed.js";
     import {
         fetchPinnedStorageSummary,
         pinMediaItems,
@@ -143,6 +144,21 @@
     const hasActivePins = $derived(
         canPin && liveItems.some((item) => item.pinState === "pinning")
     );
+    const pinSpeedTracker = new PinSpeedTracker();
+    let pinSpeeds = $state<Record<number, number | null>>({});
+
+    $effect(() => {
+        const activeIds = new Set<number | string>();
+        const nextSpeeds: Record<number, number | null> = {};
+        for (const item of liveItems) {
+            if (item.pinState === "pinning") {
+                activeIds.add(item.rivenId);
+                nextSpeeds[item.rivenId] = pinSpeedTracker.observe(item.rivenId, item.pinnedBytes);
+            }
+        }
+        pinSpeedTracker.prune(activeIds);
+        pinSpeeds = nextSpeeds;
+    });
 
     $effect(() => {
         if (!hasActivePins) return;
@@ -1026,16 +1042,20 @@
                                                                       )
                                                                   )
                                                                 : null}
+                                                        {@const pinSpeed = formatPinSpeedMbps(
+                                                            pinSpeeds[item.rivenId]
+                                                        )}
                                                         <Badge
                                                             variant="secondary"
                                                             title={item.fileSizeBytes
-                                                                ? `${formatBytes(item.pinnedBytes)} / ${formatBytes(item.fileSizeBytes)}`
+                                                                ? `${formatBytes(item.pinnedBytes)} / ${formatBytes(item.fileSizeBytes)}${pinSpeed ? ` · ${pinSpeed}` : ""}`
                                                                 : "Pinning to local disk"}
                                                             class="border-primary/40 text-primary gap-1 border font-mono text-[11px]">
                                                             <Loader2 class="h-3 w-3 animate-spin" />
                                                             {pinPct != null
                                                                 ? `Pinning ${pinPct}%`
-                                                                : "Pinning"}
+                                                                : "Pinning"}{#if pinSpeed}
+                                                                · {pinSpeed}{/if}
                                                         </Badge>
                                                     {:else if item.pinState === "partial"}
                                                         <Badge

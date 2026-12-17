@@ -5,6 +5,7 @@
     import * as Dialog from "#lib/components/ui/dialog/index.js";
     import { can } from "#lib/permissions.js";
     import { formatBytes } from "#lib/helpers.js";
+    import { formatPinSpeedMbps, PinSpeedTracker } from "#lib/utils/pin-speed.js";
     import {
         getFilesystemEntryLabel,
         type GqlFilesystemEntry,
@@ -100,6 +101,19 @@
     let storageSummary = $state<PinnedStorageSummary | null>(null);
     let selectedEntryId = $state<number | null>(null);
     let selectedProfile = $state<string>("__ALL__");
+    const speedTracker = new PinSpeedTracker();
+    let liveSpeedMbps = $state<number | null>(null);
+    const liveSpeedLabel = $derived(formatPinSpeedMbps(liveSpeedMbps));
+
+    $effect(() => {
+        if (activeEntries.length === 0) {
+            speedTracker.clear();
+            liveSpeedMbps = null;
+            return;
+        }
+        const key = riven?.id ?? "pin";
+        liveSpeedMbps = speedTracker.observe(key, activeProgress.done);
+    });
 
     // Live poll while any entry for this item is actively pinning/queued
     $effect(() => {
@@ -221,7 +235,8 @@
         {#if busy || aggregateState === "pinning"}
             <Loader2 class="h-3.5 w-3.5 animate-spin" />
             {#if aggregateState === "pinning"}
-                Pinning {activeProgressPct}%
+                Pinning {activeProgressPct}%{#if liveSpeedLabel}
+                    · {liveSpeedLabel}{/if}
             {:else}
                 Working…
             {/if}
@@ -280,7 +295,8 @@
                             <span class="text-muted-foreground font-mono">
                                 {formatBytes(activeProgress.done)} / {formatBytes(
                                     activeProgress.total
-                                )} · {activeProgress.pct}%
+                                )} · {activeProgress.pct}%{#if liveSpeedLabel}
+                                    · {liveSpeedLabel}{/if}
                             </span>
                         </div>
                         <div class="bg-muted h-2 w-full overflow-hidden rounded-full">
