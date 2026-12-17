@@ -62,6 +62,7 @@ impl Default for FilesystemLibraryProfile {
 pub const DEFAULT_PIN_DIR: &str = "/riven-pinned";
 pub const DEFAULT_PIN_MAX_GB: u64 = 200;
 pub const DEFAULT_PIN_MIN_FREE_GB: u64 = 50;
+pub const DEFAULT_PIN_PARALLEL_CHUNKS: u32 = 0;
 
 fn default_pin_dir() -> String {
     DEFAULT_PIN_DIR.to_string()
@@ -73,6 +74,10 @@ fn default_pin_max_gb() -> u64 {
 
 fn default_pin_min_free_gb() -> u64 {
     DEFAULT_PIN_MIN_FREE_GB
+}
+
+fn default_pin_parallel_chunks() -> u32 {
+    DEFAULT_PIN_PARALLEL_CHUNKS
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -107,6 +112,11 @@ pub struct FilesystemSettings {
     /// free space on the `pin_dir` filesystem drops below this threshold.
     #[serde(default = "default_pin_min_free_gb")]
     pub pin_min_free_gb: u64,
+    /// Number of 4 MiB chunks downloaded simultaneously per pinned file.
+    /// `0` = Auto (6 for Debrid; scales with Usenet primary connections, clamped 2–12).
+    /// `1..=16` = explicit manual override.
+    #[serde(default = "default_pin_parallel_chunks")]
+    pub pin_parallel_chunks: u32,
 }
 
 impl Default for FilesystemSettings {
@@ -120,6 +130,7 @@ impl Default for FilesystemSettings {
             pin_dir: default_pin_dir(),
             pin_max_gb: default_pin_max_gb(),
             pin_min_free_gb: default_pin_min_free_gb(),
+            pin_parallel_chunks: default_pin_parallel_chunks(),
         }
     }
 }

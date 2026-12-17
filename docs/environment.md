@@ -41,6 +41,7 @@ anything outside the markers survives regeneration. -->
 | `RIVEN_SETTING__FILESYSTEM__PIN_DIR` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:222` |
 | `RIVEN_SETTING__FILESYSTEM__PIN_MAX_GB` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:225` |
 | `RIVEN_SETTING__FILESYSTEM__PIN_MIN_FREE_GB` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:228` |
+| `RIVEN_SETTING__FILESYSTEM__PIN_PARALLEL_CHUNKS` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:231` |
 | `RIVEN_SETTING__GQL_HOST` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:122` |
 | `RIVEN_SETTING__GQL_PORT` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:127` |
 | `RIVEN_SETTING__LOGGING_ENABLED` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:73` |

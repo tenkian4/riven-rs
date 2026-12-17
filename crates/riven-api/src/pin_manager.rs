@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, Result, bail};
 use dashmap::DashMap;
+use futures::stream::{self, StreamExt};
 use riven_core::settings::{DEFAULT_PIN_DIR, FilesystemSettings};
 use riven_core::stream_link::LinkRequest;
 use riven_db::entities::FileSystemEntry;
@@ -30,6 +31,28 @@ const CHUNK_SIZE: u64 = 4 * 1024 * 1024;
 const PROGRESS_BYTES_STEP: u64 = 32 * 1024 * 1024;
 const PROGRESS_TIME_STEP: Duration = Duration::from_secs(2);
 const FREE_CHECK_BYTES_STEP: u64 = 64 * 1024 * 1024;
+const AUTO_DEBRID_PARALLEL_CHUNKS: usize = 6;
+const MIN_MANUAL_PARALLEL_CHUNKS: usize = 1;
+const MAX_MANUAL_PARALLEL_CHUNKS: usize = 16;
+const MIN_AUTO_USENET_CHUNKS: usize = 2;
+const MAX_AUTO_USENET_CHUNKS: usize = 12;
+
+/// Determine how many `4 MiB` chunks to fetch in parallel for a pin job.
+///
+/// - `configured > 0`: manual override clamped to `1..=16`.
+/// - `configured == 0` (`Auto`): `6` for Debrid (`None`), or
+///   `clamp(primary_conns / 8, 2, 12)` for Usenet (`Some(primary_conns)`).
+pub fn resolve_parallel_chunks(configured: u32, usenet_primary_conns: Option<usize>) -> usize {
+    if configured > 0 {
+        return usize::try_from(configured)
+            .unwrap_or(AUTO_DEBRID_PARALLEL_CHUNKS)
+            .clamp(MIN_MANUAL_PARALLEL_CHUNKS, MAX_MANUAL_PARALLEL_CHUNKS);
+    }
+    match usenet_primary_conns {
+        Some(0) | None => AUTO_DEBRID_PARALLEL_CHUNKS,
+        Some(conns) => (conns / 8).clamp(MIN_AUTO_USENET_CHUNKS, MAX_AUTO_USENET_CHUNKS),
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PinDirMigrationAction {
@@ -522,7 +545,10 @@ impl PinManager {
         }
     }
 
-    async fn resolve_source(&self, entry: &FileSystemEntry) -> Result<Arc<dyn ByteSource>> {
+    async fn resolve_source(
+        &self,
+        entry: &FileSystemEntry,
+    ) -> Result<(Arc<dyn ByteSource>, Option<usize>)> {
         let file_size = u64::try_from(entry.file_size).unwrap_or(0);
         let usenet_id = match (&entry.usenet_info_hash, entry.usenet_file_index) {
             (Some(ih), Some(idx)) => usize::try_from(idx).ok().map(|i| (ih.clone(), i)),
@@ -535,15 +561,26 @@ impl PinManager {
         if let Some((info_hash, file_index)) = usenet_id {
             let streamer =
                 UsenetStreamer::existing_shared().context("Usenet streamer is not initialized")?;
+            let primary_conns = streamer
+                .pool()
+                .providers()
+                .iter()
+                .filter(|p| !p.is_backup())
+                .map(|p| p.capacity())
+                .max()
+                .unwrap_or(0);
             let filename: Arc<str> =
                 Arc::from(entry.path.rsplit('/').next().unwrap_or(&entry.path));
-            return Ok(Arc::new(UsenetSource::new(
-                streamer,
-                Arc::from(info_hash.as_str()),
-                file_index,
-                file_size,
-                &filename,
-            )));
+            return Ok((
+                Arc::new(UsenetSource::new(
+                    streamer,
+                    Arc::from(info_hash.as_str()),
+                    file_index,
+                    file_size,
+                    &filename,
+                )),
+                Some(primary_conns),
+            ));
         }
 
         let stream_url = match entry.stream_url.as_deref().filter(|s| !s.is_empty()) {
@@ -578,12 +615,15 @@ impl PinManager {
             }) as LinkRefresher
         });
 
-        Ok(Arc::new(HttpSource::new(
-            self.stream_client.clone(),
-            Arc::from(stream_url),
-            file_size,
-            refresher,
-        )))
+        Ok((
+            Arc::new(HttpSource::new(
+                self.stream_client.clone(),
+                Arc::from(stream_url),
+                file_size,
+                refresher,
+            )),
+            None,
+        ))
     }
 
     async fn request_stream_url(&self, entry: &FileSystemEntry) -> Result<String> {
@@ -663,7 +703,15 @@ impl PinManager {
         }
 
         repo::mark_entry_pinning(entry.id, offset as i64).await?;
-        let source = self.resolve_source(&entry).await?;
+        let (source, usenet_primary_conns) = self.resolve_source(&entry).await?;
+        let parallel_chunks = resolve_parallel_chunks(fs.pin_parallel_chunks, usenet_primary_conns);
+        tracing::info!(
+            entry_id = entry.id,
+            parallel_chunks,
+            resume_offset = offset,
+            file_size,
+            "starting parallel pin download"
+        );
 
         let mut file = if offset > 0 {
             let mut f = tokio::fs::OpenOptions::new()
@@ -679,6 +727,27 @@ impl PinManager {
         let mut last_progress_bytes = offset;
         let mut last_progress_at = Instant::now();
         let mut last_free_check_bytes = offset;
+
+        let mut ranges = Vec::new();
+        let mut cursor = offset;
+        while cursor < file_size {
+            let end = (cursor + CHUNK_SIZE).min(file_size) - 1;
+            ranges.push((cursor, end));
+            cursor = end + 1;
+        }
+
+        // Fetch up to `parallel_chunks` 4 MiB ranges concurrently while
+        // writing them in order to `.part` so interrupted downloads always
+        // resume cleanly from a contiguous prefix.
+        let mut chunk_stream = stream::iter(ranges)
+            .map(|(start, end)| {
+                let src = Arc::clone(&source);
+                async move {
+                    let data = src.read_range(start, end).await?;
+                    Ok::<_, std::io::Error>((start, data))
+                }
+            })
+            .buffered(parallel_chunks);
 
         while offset < file_size {
             if entry_cancel.is_cancelled() {
@@ -704,8 +773,7 @@ impl PinManager {
                 last_free_check_bytes = offset;
             }
 
-            let end = (offset + CHUNK_SIZE).min(file_size) - 1;
-            let chunk = tokio::select! {
+            let next_item = tokio::select! {
                 () = entry_cancel.cancelled() => {
                     drop(file);
                     drop(tokio::fs::remove_file(&part_path).await);
@@ -715,10 +783,14 @@ impl PinManager {
                     drop(file.flush().await);
                     return Ok(());
                 }
-                res = source.read_range(offset, end) => res.context("Failed reading media bytes")?,
+                item = chunk_stream.next() => item,
             };
+            let Some(res) = next_item else {
+                break;
+            };
+            let (start, chunk) = res.context("Failed reading media bytes")?;
             if chunk.is_empty() {
-                bail!("Unexpected EOF at offset {offset} of {file_size}");
+                bail!("Unexpected EOF at offset {start} of {file_size}");
             }
 
             file.write_all(&chunk).await?;
@@ -792,5 +864,20 @@ mod tests {
     fn disk_space_for_path_reports_nonzero_on_root() {
         let disk = disk_space_for_path("/nonexistent-riven-pin-probe-dir");
         assert!(disk.total_bytes > 0);
+    }
+
+    #[test]
+    fn resolve_parallel_chunks_handles_auto_and_manual_overrides() {
+        // Auto mode (0): Debrid defaults to 6; Usenet scales with primary connections (clamped 2..=12)
+        assert_eq!(resolve_parallel_chunks(0, None), 6);
+        assert_eq!(resolve_parallel_chunks(0, Some(0)), 6);
+        assert_eq!(resolve_parallel_chunks(0, Some(10)), 2);
+        assert_eq!(resolve_parallel_chunks(0, Some(50)), 6);
+        assert_eq!(resolve_parallel_chunks(0, Some(120)), 12);
+
+        // Manual override: clamped to 1..=16 regardless of source type
+        assert_eq!(resolve_parallel_chunks(1, Some(50)), 1);
+        assert_eq!(resolve_parallel_chunks(10, None), 10);
+        assert_eq!(resolve_parallel_chunks(99, Some(50)), 16);
     }
 }
