@@ -878,7 +878,7 @@
         {/snippet}
 
         <!-- Admin Pinned Storage & Pin Queue bar (shown in both Grid and List views) -->
-        {#if canPin && pinSummary && (formData.pinFilter === "pinned" || pinSummary.fileCount > 0 || hasActivePins)}
+        {#if canPin && pinSummary}
             <div
                 class="bg-card/60 border-border mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2 text-xs">
                 <div class="flex items-center gap-2">
