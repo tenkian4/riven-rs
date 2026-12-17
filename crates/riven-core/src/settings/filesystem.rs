@@ -59,7 +59,23 @@ impl Default for FilesystemLibraryProfile {
     }
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub const DEFAULT_PIN_DIR: &str = "/riven-pinned";
+pub const DEFAULT_PIN_MAX_GB: u64 = 200;
+pub const DEFAULT_PIN_MIN_FREE_GB: u64 = 50;
+
+fn default_pin_dir() -> String {
+    DEFAULT_PIN_DIR.to_string()
+}
+
+fn default_pin_max_gb() -> u64 {
+    DEFAULT_PIN_MAX_GB
+}
+
+fn default_pin_min_free_gb() -> u64 {
+    DEFAULT_PIN_MIN_FREE_GB
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct FilesystemSettings {
     pub mount_path: String,
@@ -79,6 +95,33 @@ pub struct FilesystemSettings {
     /// when `library_entries` is `strm`.
     pub strm_base_url: String,
     pub library_profiles: HashMap<String, FilesystemLibraryProfile>,
+    /// Dedicated local directory where pinned media files are saved. Can be
+    /// backed by a separate physical disk while remaining transparently mounted
+    /// inside the VFS.
+    #[serde(default = "default_pin_dir")]
+    pub pin_dir: String,
+    /// Maximum storage budget in GiB allocated to pinned media.
+    #[serde(default = "default_pin_max_gb")]
+    pub pin_max_gb: u64,
+    /// Hard safety floor in GiB: pinning refuses to start or aborts if real
+    /// free space on the `pin_dir` filesystem drops below this threshold.
+    #[serde(default = "default_pin_min_free_gb")]
+    pub pin_min_free_gb: u64,
+}
+
+impl Default for FilesystemSettings {
+    fn default() -> Self {
+        Self {
+            mount_path: String::new(),
+            symlink_path: String::new(),
+            library_entries: LibraryEntries::default(),
+            strm_base_url: String::new(),
+            library_profiles: HashMap::new(),
+            pin_dir: default_pin_dir(),
+            pin_max_gb: default_pin_max_gb(),
+            pin_min_free_gb: default_pin_min_free_gb(),
+        }
+    }
 }
 
 /// How the tree at `symlink_path` holds a media file.

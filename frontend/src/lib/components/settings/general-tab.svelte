@@ -3,6 +3,7 @@
     import { Button } from "#lib/components/ui/button/index.js";
     import { Separator } from "#lib/components/ui/separator/index.js";
     import SettingFieldEditor from "./setting-field-editor.svelte";
+    import PinStorageCard from "./pin-storage-card.svelte";
     import { buildGeneralSections } from "./helpers";
     import type { SettingsSection } from "./types";
 
@@ -88,6 +89,10 @@
                 {#each group.fields as field (field.key)}
                     <SettingFieldEditor {field} bind:value={section.values[field.key]} />
                 {/each}
+                {#if group.title === "Filesystem" && section.values?.filesystem && typeof section.values.filesystem === "object"}
+                    <PinStorageCard
+                        bind:filesystem={section.values.filesystem as Record<string, unknown>} />
+                {/if}
             </section>
         {/each}
 

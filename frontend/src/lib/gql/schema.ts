@@ -479,6 +479,10 @@ export type FileSystemEntry = {
   originalFilename?: Maybe<Scalars['String']['output']>;
   parentOriginalFilename?: Maybe<Scalars['String']['output']>;
   path: Scalars['String']['output'];
+  pinError?: Maybe<Scalars['String']['output']>;
+  pinState: Scalars['String']['output'];
+  pinnedAt?: Maybe<Scalars['DateTime']['output']>;
+  pinnedBytes: Scalars['Int']['output'];
   plugin?: Maybe<Scalars['String']['output']>;
   provider?: Maybe<Scalars['String']['output']>;
   providerDownloadId?: Maybe<Scalars['String']['output']>;
@@ -546,6 +550,7 @@ export type InstanceStatus = {
 
 export type ItemHealthKind =
   | 'DEBRID'
+  | 'LOCAL'
   | 'UNKNOWN'
   | 'USENET';
 
@@ -887,9 +892,20 @@ export type MediaItemListRow = {
    * user has already made the pick that loop exists to make on its own.
    */
   manualScrapeOnly: Scalars['Boolean']['output'];
+  /** Total number of media entries under this item. */
+  mediaEntryCount: Scalars['Int']['output'];
   network?: Maybe<Scalars['String']['output']>;
   networkTimezone?: Maybe<Scalars['String']['output']>;
   parentId?: Maybe<Scalars['Int']['output']>;
+  /**
+   * Aggregated pin state across this item's media entries:
+   * `"unpinned"` | `"pinning"` | `"partial"` | `"pinned"`.
+   */
+  pinState: Scalars['String']['output'];
+  /** Total bytes pinned (or currently downloading) under this item. */
+  pinnedBytes: Scalars['Int']['output'];
+  /** Number of finalized pinned media entries under this item. */
+  pinnedCount: Scalars['Int']['output'];
   /**
    * Absolute artwork URL. The column holds a bare path for anything indexed
    * before the plugins normalised what they wrote, so it is resolved here
@@ -1071,8 +1087,20 @@ export type MutationRoot = {
    * or `seasons` explicitly.
    */
   downloadExplicitNzb: Scalars['String']['output'];
+  /**
+   * Change the configured pinned-storage directory while explicitly moving or deleting
+   * existing pinned files (Admin only).
+   */
+  migratePinDir: PinDirMigrationResult;
   /** Pause items. */
   pauseItems: Scalars['Int']['output'];
+  /** Queue specific media `filesystem_entries` rows to be pinned to local disk (Admin only). */
+  pinFilesystemEntries: PinActionResult;
+  /**
+   * Pin all completed media entries belonging to the given movies, shows, seasons, or episodes,
+   * optionally filtered to a specific `rankingProfile` (Admin only).
+   */
+  pinMediaItems: PinActionResult;
   /**
    * Turns a manually-pasted magnet link/hash into a full [`DiscoveredStream`]
    * card — same shape, same badges as a real scrape result — instead of
@@ -1205,6 +1233,10 @@ export type MutationRoot = {
   setUpgradeCutoff: Scalars['Boolean']['output'];
   /** Unpause items (derives next state from current facts). */
   unpauseItems: Scalars['Int']['output'];
+  /** Cancel/unpin specific media `filesystem_entries` rows and remove local copies (Admin only). */
+  unpinFilesystemEntries: PinActionResult;
+  /** Unpin all media entries belonging to the given movies, shows, seasons, or episodes (Admin only). */
+  unpinMediaItems: PinActionResult;
   /**
    * Update settings for any profile (built-in or custom) by name.
    * For built-in profiles these are stored as overrides that get merged on
@@ -1283,8 +1315,25 @@ export type MutationRootDownloadExplicitNzbArgs = {
 };
 
 
+export type MutationRootMigratePinDirArgs = {
+  action: PinDirMigrationAction;
+  newDir: Scalars['String']['input'];
+};
+
+
 export type MutationRootPauseItemsArgs = {
   ids: Array<Scalars['Int']['input']>;
+};
+
+
+export type MutationRootPinFilesystemEntriesArgs = {
+  entryIds: Array<Scalars['Int']['input']>;
+};
+
+
+export type MutationRootPinMediaItemsArgs = {
+  ids: Array<Scalars['Int']['input']>;
+  rankingProfile?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -1403,6 +1452,16 @@ export type MutationRootUnpauseItemsArgs = {
 };
 
 
+export type MutationRootUnpinFilesystemEntriesArgs = {
+  entryIds: Array<Scalars['Int']['input']>;
+};
+
+
+export type MutationRootUnpinMediaItemsArgs = {
+  ids: Array<Scalars['Int']['input']>;
+};
+
+
 export type MutationRootUpdateProfileSettingsArgs = {
   name: Scalars['String']['input'];
   settings: Scalars['JSON']['input'];
@@ -1494,6 +1553,39 @@ export type PersonDetails = {
    */
   tmdbId?: Maybe<Scalars['Int']['output']>;
   tvdbUrl?: Maybe<Scalars['String']['output']>;
+};
+
+export type PinActionResult = {
+  affectedCount: Scalars['Int']['output'];
+  entryIds: Array<Scalars['Int']['output']>;
+};
+
+export type PinDirDiskSpace = {
+  diskFreeBytes: Scalars['Int']['output'];
+  diskTotalBytes: Scalars['Int']['output'];
+  path: Scalars['String']['output'];
+};
+
+export type PinDirMigrationAction =
+  /** Cancel in-flight pins, delete local copies, reset entries to virtual streaming, and switch path. */
+  | 'DELETE_AND_UNPIN'
+  /** Move existing pinned files to the new path (rename or cross-disk copy + verify). */
+  | 'MOVE';
+
+export type PinDirMigrationResult = {
+  movedCount: Scalars['Int']['output'];
+  newDir: Scalars['String']['output'];
+  removedCount: Scalars['Int']['output'];
+};
+
+export type PinnedStorageSummary = {
+  diskFreeBytes: Scalars['Int']['output'];
+  diskTotalBytes: Scalars['Int']['output'];
+  fileCount: Scalars['Int']['output'];
+  maxPinBytes: Scalars['Int']['output'];
+  minFreeBytes: Scalars['Int']['output'];
+  pinDir: Scalars['String']['output'];
+  pinnedBytes: Scalars['Int']['output'];
 };
 
 export type PlaybackMethod =
@@ -1644,6 +1736,10 @@ export type QueryRoot = {
   nntpProviders: Array<NntpProviderHealth>;
   /** A cast/crew member or a company, both rendered through one shape. */
   personDetails: PersonDetails;
+  /** Inspect `statvfs` disk capacity for a candidate pin directory before saving (Admin only). */
+  pinDirDiskSpace: PinDirDiskSpace;
+  /** Live storage budget and disk-capacity breakdown for pinned media (Admin only). */
+  pinnedStorageSummary: PinnedStorageSummary;
   /**
    * Count of completed downloads grouped by where they came from: `usenet`,
    * or the debrid store that served them (`realdebrid`, `alldebrid`, …).
@@ -1774,6 +1870,7 @@ export type QueryRootDiagnosisArgs = {
 
 
 export type QueryRootItemIdsArgs = {
+  pinFilter?: InputMaybe<Scalars['String']['input']>;
   search?: InputMaybe<Scalars['String']['input']>;
   states?: InputMaybe<Array<MediaItemState>>;
   types?: InputMaybe<Array<MediaItemType>>;
@@ -1783,6 +1880,7 @@ export type QueryRootItemIdsArgs = {
 export type QueryRootItemsArgs = {
   limit?: InputMaybe<Scalars['Int']['input']>;
   page?: InputMaybe<Scalars['Int']['input']>;
+  pinFilter?: InputMaybe<Scalars['String']['input']>;
   search?: InputMaybe<Scalars['String']['input']>;
   sort?: InputMaybe<Scalars['String']['input']>;
   states?: InputMaybe<Array<MediaItemState>>;
@@ -1839,6 +1937,11 @@ export type QueryRootMovieDetailsArgs = {
 export type QueryRootPersonDetailsArgs = {
   id: Scalars['Int']['input'];
   indexer?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type QueryRootPinDirDiskSpaceArgs = {
+  path: Scalars['String']['input'];
 };
 
 

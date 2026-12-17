@@ -571,6 +571,53 @@ impl Filesystem for RivenFs {
 
         let file_size = entry.file_size;
 
+        if let Some(local_path) = entry.pinned_path.as_deref() {
+            match std::fs::File::open(local_path) {
+                Ok(file) => {
+                    let disk_len = file.metadata().map(|m| m.len()).unwrap_or(0);
+                    if file_size == 0 || disk_len == file_size {
+                        let effective_size = if file_size == 0 { disk_len } else { file_size };
+                        tracing::debug!(
+                            target: "streaming",
+                            path = %path,
+                            local_path = %local_path,
+                            "open (pinned local)"
+                        );
+                        let fd = s.state.open(OpenedFile::Local {
+                            path,
+                            file: Arc::new(file),
+                            size: effective_size,
+                        });
+                        reply.opened(FuseFh(fd), FopenFlags::FOPEN_KEEP_CACHE);
+                        return;
+                    }
+                    tracing::warn!(
+                        target: "streaming",
+                        path = %path,
+                        local_path = %local_path,
+                        expected = file_size,
+                        actual = disk_len,
+                        "pinned file size mismatch on disk; falling back to virtual streaming"
+                    );
+                }
+                Err(error) => {
+                    tracing::warn!(
+                        target: "streaming",
+                        path = %path,
+                        local_path = %local_path,
+                        %error,
+                        "pinned file missing on disk; falling back to virtual streaming"
+                    );
+                }
+            }
+            let entry_id = entry.id;
+            s.runtime.spawn(async move {
+                if let Err(e) = riven_db::repo::reset_missing_pinned_entry(entry_id).await {
+                    tracing::warn!(entry_id, error = %e, "failed to reset missing pinned entry");
+                }
+            });
+        }
+
         let usenet_id = match (&entry.usenet_info_hash, entry.usenet_file_index) {
             (Some(ih), Some(idx)) => Some((ih.to_string(), idx)),
             _ => entry
@@ -671,6 +718,19 @@ impl Filesystem for RivenFs {
             stats.inflight.fetch_add(1, Ordering::Relaxed);
             let _guard = InflightGuard(Arc::clone(&stats));
 
+            enum ReadTarget {
+                Subtitle(Arc<[u8]>),
+                Local {
+                    path: Arc<str>,
+                    file: Arc<std::fs::File>,
+                    size: u64,
+                },
+                Streamed {
+                    prefetcher: Arc<Prefetcher>,
+                    path: Arc<str>,
+                },
+            }
+
             // Clone what is needed out of the handle map, then drop the guard.
             let opened = {
                 let Some(entry) = inner.state.file_handles.get(&fh) else {
@@ -678,15 +738,21 @@ impl Filesystem for RivenFs {
                     return;
                 };
                 match &*entry {
-                    OpenedFile::Subtitle { content } => Ok(Arc::clone(content)),
-                    OpenedFile::Streamed { prefetcher, path } => {
-                        Err((Arc::clone(prefetcher), Arc::clone(path)))
-                    }
+                    OpenedFile::Subtitle { content } => ReadTarget::Subtitle(Arc::clone(content)),
+                    OpenedFile::Local { path, file, size } => ReadTarget::Local {
+                        path: Arc::clone(path),
+                        file: Arc::clone(file),
+                        size: *size,
+                    },
+                    OpenedFile::Streamed { prefetcher, path } => ReadTarget::Streamed {
+                        prefetcher: Arc::clone(prefetcher),
+                        path: Arc::clone(path),
+                    },
                 }
             };
 
             match opened {
-                Ok(content) => {
+                ReadTarget::Subtitle(content) => {
                     let len = content.len() as u64;
                     if offset >= len {
                         reply.data(&[]);
@@ -695,41 +761,100 @@ impl Filesystem for RivenFs {
                     let end = (offset + u64::from(size)).min(len);
                     reply.data(&content[offset as usize..end as usize]);
                 }
-                Err((prefetcher, path)) => match prefetcher.read(offset, size as usize).await {
-                    Ok(data) => {
-                        let total_us = began.elapsed().as_micros() as u64;
-                        // Surfaced individually as well as in aggregate: one
-                        // multi-second read is a visible stutter, and the
-                        // offset tells us whether it was a seek or a stall
-                        // mid-sequence.
-                        if total_us >= 1_000_000 {
+                ReadTarget::Local {
+                    path,
+                    file,
+                    size: file_size,
+                } => {
+                    if offset >= file_size {
+                        reply.data(&[]);
+                        return;
+                    }
+                    let want = u64::from(size).min(file_size - offset) as usize;
+                    let read_res = tokio::task::spawn_blocking(move || {
+                        use std::os::unix::fs::FileExt;
+                        let mut buf = vec![0u8; want];
+                        let mut total = 0usize;
+                        while total < want {
+                            match file.read_at(&mut buf[total..], offset + total as u64) {
+                                Ok(0) => break,
+                                Ok(n) => total += n,
+                                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                                Err(e) => return Err(e),
+                            }
+                        }
+                        buf.truncate(total);
+                        Ok::<Vec<u8>, std::io::Error>(buf)
+                    })
+                    .await;
+                    match read_res {
+                        Ok(Ok(data)) => {
+                            let total_us = began.elapsed().as_micros() as u64;
+                            stats.record_read(offset, permit_us, total_us, data.len(), true);
+                            reply.data(&data);
+                        }
+                        Ok(Err(error)) => {
+                            stats.record_read(
+                                offset,
+                                permit_us,
+                                began.elapsed().as_micros() as u64,
+                                0,
+                                false,
+                            );
                             tracing::warn!(
                                 target: "streaming",
-                                path = %path, offset, size,
-                                took_ms = total_us / 1000,
-                                permit_ms = permit_us / 1000,
-                                "slow playback read"
+                                path = %path, offset, size, %error,
+                                "pinned local read failed"
                             );
+                            reply.error(Errno::EIO);
                         }
-                        stats.record_read(offset, permit_us, total_us, data.len(), true);
-                        reply.data(&data);
+                        Err(join_err) => {
+                            tracing::warn!(
+                                target: "streaming",
+                                path = %path, offset, size, error = %join_err,
+                                "pinned local read task failed"
+                            );
+                            reply.error(Errno::EIO);
+                        }
                     }
-                    Err(error) => {
-                        stats.record_read(
-                            offset,
-                            permit_us,
-                            began.elapsed().as_micros() as u64,
-                            0,
-                            false,
-                        );
-                        tracing::warn!(
-                            target: "streaming",
-                            path = %path, offset, size, %error,
-                            "read failed"
-                        );
-                        reply.error(Errno::EIO);
+                }
+                ReadTarget::Streamed { prefetcher, path } => {
+                    match prefetcher.read(offset, size as usize).await {
+                        Ok(data) => {
+                            let total_us = began.elapsed().as_micros() as u64;
+                            // Surfaced individually as well as in aggregate: one
+                            // multi-second read is a visible stutter, and the
+                            // offset tells us whether it was a seek or a stall
+                            // mid-sequence.
+                            if total_us >= 1_000_000 {
+                                tracing::warn!(
+                                    target: "streaming",
+                                    path = %path, offset, size,
+                                    took_ms = total_us / 1000,
+                                    permit_ms = permit_us / 1000,
+                                    "slow playback read"
+                                );
+                            }
+                            stats.record_read(offset, permit_us, total_us, data.len(), true);
+                            reply.data(&data);
+                        }
+                        Err(error) => {
+                            stats.record_read(
+                                offset,
+                                permit_us,
+                                began.elapsed().as_micros() as u64,
+                                0,
+                                false,
+                            );
+                            tracing::warn!(
+                                target: "streaming",
+                                path = %path, offset, size, %error,
+                                "read failed"
+                            );
+                            reply.error(Errno::EIO);
+                        }
                     }
-                },
+                }
             }
         });
     }

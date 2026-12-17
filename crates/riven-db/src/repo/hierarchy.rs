@@ -639,18 +639,23 @@ fn downloads_join(downloaded_only: bool) -> String {
 /// total-bytes-on-disk footing. Uses `UNION ALL` instead of `LATERAL VALUES` so
 /// Postgres estimates rows accurately and picks a hash join.
 const ITEM_SIZES_CTE: &str = "WITH item_sizes AS ( \
-     SELECT item_id, NULLIF(SUM(file_size), 0)::bigint AS total_bytes \
+     SELECT item_id, \
+            NULLIF(SUM(file_size), 0)::bigint AS total_bytes, \
+            COUNT(*)::bigint AS media_entry_count, \
+            COUNT(*) FILTER (WHERE pin_state = 'pinned')::bigint AS pinned_count, \
+            COUNT(*) FILTER (WHERE pin_state IN ('queued', 'pinning'))::bigint AS pinning_count, \
+            COALESCE(SUM(CASE WHEN pin_state = 'pinned' THEN file_size WHEN pin_state = 'pinning' THEN pinned_bytes ELSE 0 END), 0)::bigint AS pinned_bytes \
      FROM ( \
-         SELECT fe.media_item_id AS item_id, fe.file_size \
+         SELECT fe.media_item_id AS item_id, fe.file_size, fe.pin_state, fe.pinned_bytes \
          FROM filesystem_entries fe \
          WHERE fe.entry_type = 'media' \
          UNION ALL \
-         SELECT fe_item.parent_id AS item_id, fe.file_size \
+         SELECT fe_item.parent_id AS item_id, fe.file_size, fe.pin_state, fe.pinned_bytes \
          FROM filesystem_entries fe \
          JOIN media_items fe_item ON fe_item.id = fe.media_item_id \
          WHERE fe.entry_type = 'media' AND fe_item.parent_id IS NOT NULL \
          UNION ALL \
-         SELECT fe_parent.parent_id AS item_id, fe.file_size \
+         SELECT fe_parent.parent_id AS item_id, fe.file_size, fe.pin_state, fe.pinned_bytes \
          FROM filesystem_entries fe \
          JOIN media_items fe_item ON fe_item.id = fe.media_item_id \
          JOIN media_items fe_parent ON fe_parent.id = fe_item.parent_id \
@@ -658,6 +663,18 @@ const ITEM_SIZES_CTE: &str = "WITH item_sizes AS ( \
      ) agg \
      GROUP BY item_id \
  ) ";
+
+fn pin_filter_clause(pin_filter: Option<&str>) -> &'static str {
+    match pin_filter {
+        Some("pinned") => {
+            " AND (COALESCE(item_sizes.pinned_count, 0) > 0 OR COALESCE(item_sizes.pinning_count, 0) > 0)"
+        }
+        Some("virtual") => {
+            " AND COALESCE(item_sizes.media_entry_count, 0) > 0 AND COALESCE(item_sizes.pinned_count, 0) = 0 AND COALESCE(item_sizes.pinning_count, 0) = 0"
+        }
+        _ => "",
+    }
+}
 
 fn item_sort_order(sort: Option<&str>) -> &'static str {
     match sort {
@@ -687,6 +704,7 @@ pub async fn list_items_paginated(
     types: Option<Vec<MediaItemType>>,
     search: Option<String>,
     states: Option<Vec<MediaItemState>>,
+    pin_filter: Option<String>,
 ) -> Result<Vec<MediaItemListRow>> {
     // Disambiguated because `sea_orm::ExprTrait` (in scope for the query
     // builders below) also provides a `max`, making the bare method call
@@ -695,6 +713,7 @@ pub async fn list_items_paginated(
     let limit = limit.clamp(1, 200);
     let offset = (page - 1) * limit;
     let (filters, values) = item_filters(types.as_deref(), search.as_deref(), states.as_deref());
+    let pin_clause = pin_filter_clause(pin_filter.as_deref());
 
     let downloads = downloads_join(sort.as_deref() == Some(SORT_DOWNLOADED_DESC));
     let order = item_sort_order(sort.as_deref());
@@ -713,7 +732,17 @@ pub async fn list_items_paginated(
                 resolved_show.tmdb_id AS show_tmdb_id, \
                 resolved_show.tvdb_id AS show_tvdb_id, \
                 resolved_show.poster_path AS show_poster_path, \
-                item_sizes.total_bytes AS file_size_bytes \
+                item_sizes.total_bytes AS file_size_bytes, \
+                CASE \
+                    WHEN COALESCE(item_sizes.pinning_count, 0) > 0 THEN 'pinning' \
+                    WHEN COALESCE(item_sizes.pinned_count, 0) > 0 \
+                         AND item_sizes.pinned_count >= item_sizes.media_entry_count THEN 'pinned' \
+                    WHEN COALESCE(item_sizes.pinned_count, 0) > 0 THEN 'partial' \
+                    ELSE 'unpinned' \
+                END AS pin_state, \
+                COALESCE(item_sizes.pinned_count, 0)::bigint AS pinned_count, \
+                COALESCE(item_sizes.media_entry_count, 0)::bigint AS media_entry_count, \
+                COALESCE(item_sizes.pinned_bytes, 0)::bigint AS pinned_bytes \
          FROM media_items \
          LEFT JOIN item_sizes ON item_sizes.item_id = media_items.id \
          LEFT JOIN media_items parent_season \
@@ -725,7 +754,7 @@ pub async fn list_items_paginated(
            OR (media_items.item_type = 'season' AND resolved_show.id = media_items.parent_id) \
            OR (media_items.item_type = 'episode' AND resolved_show.id = parent_season.parent_id)\
          {downloads} \
-         WHERE 1=1{filters} {order} LIMIT {limit} OFFSET {offset}"
+         WHERE 1=1{filters}{pin_clause} {order} LIMIT {limit} OFFSET {offset}"
     );
     Ok(
         MediaItemListRow::find_by_statement(Statement::from_sql_and_values(
@@ -750,14 +779,24 @@ pub async fn list_item_ids_filtered(
     types: Option<Vec<MediaItemType>>,
     search: Option<String>,
     states: Option<Vec<MediaItemState>>,
+    pin_filter: Option<String>,
 ) -> Result<Vec<i64>> {
     #[derive(FromQueryResult)]
     struct IdRow {
         id: i64,
     }
     let (filters, values) = item_filters(types.as_deref(), search.as_deref(), states.as_deref());
+    let pin_clause = pin_filter_clause(pin_filter.as_deref());
+    let (cte, join) = if pin_clause.is_empty() {
+        ("", "")
+    } else {
+        (
+            ITEM_SIZES_CTE,
+            " LEFT JOIN item_sizes ON item_sizes.item_id = media_items.id",
+        )
+    };
     let sql = format!(
-        "SELECT media_items.id AS id FROM media_items WHERE 1=1{filters} \
+        "{cte}SELECT media_items.id AS id FROM media_items{join} WHERE 1=1{filters}{pin_clause} \
          ORDER BY media_items.id LIMIT {MAX_ITEM_IDS}"
     );
     Ok(IdRow::find_by_statement(Statement::from_sql_and_values(
@@ -777,10 +816,22 @@ pub async fn count_items_filtered(
     search: Option<String>,
     states: Option<Vec<MediaItemState>>,
     downloaded_only: bool,
+    pin_filter: Option<String>,
 ) -> Result<i64> {
     let (filters, values) = item_filters(types.as_deref(), search.as_deref(), states.as_deref());
     let downloads = downloads_join(downloaded_only);
-    let sql = format!("SELECT COUNT(*) AS count FROM media_items{downloads} WHERE 1=1{filters}");
+    let pin_clause = pin_filter_clause(pin_filter.as_deref());
+    let (cte, join) = if pin_clause.is_empty() {
+        ("", "")
+    } else {
+        (
+            ITEM_SIZES_CTE,
+            " LEFT JOIN item_sizes ON item_sizes.item_id = media_items.id",
+        )
+    };
+    let sql = format!(
+        "{cte}SELECT COUNT(*) AS count FROM media_items{join}{downloads} WHERE 1=1{filters}{pin_clause}"
+    );
     let row = orm()
         .query_one_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,

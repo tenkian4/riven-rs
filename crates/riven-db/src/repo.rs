@@ -6,6 +6,7 @@ pub mod indexer_priority;
 pub mod indexer_stats;
 pub mod insights;
 pub mod media;
+pub mod pin;
 pub mod requests;
 pub mod state;
 pub mod stats;
@@ -22,6 +23,7 @@ pub use indexer_priority::*;
 pub use indexer_stats::*;
 pub use insights::*;
 pub use media::*;
+pub use pin::*;
 pub use requests::*;
 pub use state::*;
 pub use stats::*;
@@ -194,10 +196,32 @@ pub async fn delete_items_by_ids(ids: Vec<i64>) -> Result<u64> {
         .filter_map(|row| row.try_get::<String>("", "info_hash").ok())
         .collect();
 
+    let pinned_paths: Vec<String> = orm()
+        .query_all_raw(Statement::from_sql_and_values(
+            DbBackend::Postgres,
+            "WITH RECURSIVE descendants AS ( \
+                 SELECT id FROM media_items WHERE id = ANY($1) \
+                 UNION ALL \
+                 SELECT mi.id FROM media_items mi \
+                 JOIN descendants d ON mi.parent_id = d.id \
+             ) \
+             SELECT DISTINCT fe.pinned_path AS pinned_path \
+             FROM filesystem_entries fe \
+             JOIN descendants d ON fe.media_item_id = d.id \
+             WHERE fe.pinned_path IS NOT NULL",
+            [ids.clone().into()],
+        ))
+        .await?
+        .into_iter()
+        .filter_map(|row| row.try_get::<String>("", "pinned_path").ok())
+        .collect();
+
     let result = media_items::Entity::delete_many()
         .filter(media_items::Column::Id.is_in(ids.iter().copied()))
         .exec(orm())
         .await?;
+
+    pin::remove_pinned_files_best_effort(&pinned_paths);
 
     if let Err(e) = streams::delete_orphaned_usenet_metas(&info_hashes).await {
         tracing::warn!(

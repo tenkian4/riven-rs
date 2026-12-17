@@ -26,6 +26,13 @@ pub(crate) enum OpenedFile {
         path: Arc<str>,
         prefetcher: Arc<Prefetcher>,
     },
+    /// A pinned media file stored locally on disk and served via positional
+    /// `pread` without touching Debrid/Usenet or allocating a Prefetcher.
+    Local {
+        path: Arc<str>,
+        file: Arc<std::fs::File>,
+        size: u64,
+    },
     /// Subtitles are small and already resident; no streaming machinery.
     Subtitle { content: Arc<[u8]> },
 }
@@ -42,6 +49,7 @@ pub(crate) struct CachedEntry {
     library_profiles: LibraryProfileMembership,
     pub usenet_info_hash: Option<Arc<str>>,
     pub usenet_file_index: Option<usize>,
+    pub pinned_path: Option<Arc<str>>,
 }
 
 impl CachedEntry {
@@ -73,6 +81,10 @@ impl CachedEntry {
             usenet_file_index: entry
                 .usenet_file_index
                 .and_then(|index| usize::try_from(index).ok()),
+            pinned_path: (entry.pin_state == "pinned")
+                .then_some(entry.pinned_path)
+                .flatten()
+                .map(Arc::from),
         }
     }
 

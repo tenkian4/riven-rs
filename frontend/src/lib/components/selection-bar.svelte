@@ -15,9 +15,12 @@
         removeItems,
         setItemsPaused
     } from "#lib/services/library-mutations.js";
+    import { pinMediaItems, unpinMediaItems } from "#lib/services/pin.js";
     import ListChecks from "@lucide/svelte/icons/list-checks";
     import Loading2Circle from "@lucide/svelte/icons/loader-2";
     import Pause from "@lucide/svelte/icons/pause";
+    import Pin from "@lucide/svelte/icons/pin";
+    import PinOff from "@lucide/svelte/icons/pin-off";
     import Play from "@lucide/svelte/icons/play";
     import Trash from "@lucide/svelte/icons/trash";
     import X from "@lucide/svelte/icons/x";
@@ -40,6 +43,7 @@
     const canRetry = $derived(can(page.data.permissions, "RETRY_ITEMS"));
     const canPause = $derived(can(page.data.permissions, "PAUSE_ITEMS"));
     const canDelete = $derived(can(page.data.permissions, "DELETE_ITEMS"));
+    const canPin = $derived(can(page.data.permissions, "MANAGE_SETTINGS"));
 
     let actionInProgress = $state(false);
     // Reset and Remove are confirmed first: they change a lot at once and Remove
@@ -85,6 +89,20 @@
         perform(async (ids) => {
             await removeItems(ids);
             return `Removed ${count(ids.length)}`;
+        });
+    const doPin = () =>
+        perform(async (ids) => {
+            const res = await pinMediaItems(ids);
+            return res.affectedCount > 0
+                ? `Queued ${res.affectedCount} ${res.affectedCount === 1 ? "file" : "files"} to pin`
+                : "Selected items are already pinned or have no downloaded files";
+        });
+    const doUnpin = () =>
+        perform(async (ids) => {
+            const res = await unpinMediaItems(ids);
+            return res.affectedCount > 0
+                ? `Unpinned ${res.affectedCount} ${res.affectedCount === 1 ? "file" : "files"}`
+                : "No pinned files found in selection";
         });
 </script>
 
@@ -141,6 +159,10 @@
             {#if canPause}
                 {@render actionButton("Pause", { component: Pause }, () => doPause(true))}
                 {@render actionButton("Resume", { component: Play }, () => doPause(false))}
+            {/if}
+            {#if canPin}
+                {@render actionButton("Pin", { component: Pin }, doPin)}
+                {@render actionButton("Unpin", { component: PinOff }, doUnpin)}
             {/if}
             {#if canDelete}
                 {@render actionButton(

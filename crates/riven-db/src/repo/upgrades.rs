@@ -124,6 +124,13 @@ pub async fn upgrade_candidates(limit: usize) -> Result<Vec<UpgradeCandidate>> {
           AND m.state::text = 'completed'
           AND m.is_requested
           AND NOT m.manual_scrape_only
+          AND fe.pin_state NOT IN ('queued', 'pinning', 'pinned')
+          AND NOT EXISTS (
+              SELECT 1 FROM filesystem_entries pinned_fe
+              WHERE pinned_fe.media_item_id = m.id
+                AND pinned_fe.entry_type = 'media'
+                AND pinned_fe.pin_state IN ('queued', 'pinning', 'pinned')
+          )
           AND m.aired_at >= CURRENT_DATE - make_interval(days => $1)
           AND (m.last_upgrade_check_at IS NULL
                OR m.last_upgrade_check_at < NOW() - make_interval(hours => $2))
@@ -156,7 +163,15 @@ pub async fn item_upgrade_target(media_item_id: i64) -> Result<Option<UpgradeCan
          AND rp.upgrade_cutoff IS NOT NULL
          AND rp.enabled
         LEFT JOIN streams s ON s.id = fe.stream_id
-        WHERE fe.media_item_id = $1 AND fe.entry_type = 'media'
+        WHERE fe.media_item_id = $1
+          AND fe.entry_type = 'media'
+          AND fe.pin_state NOT IN ('queued', 'pinning', 'pinned')
+          AND NOT EXISTS (
+              SELECT 1 FROM filesystem_entries pinned_fe
+              WHERE pinned_fe.media_item_id = $1
+                AND pinned_fe.entry_type = 'media'
+                AND pinned_fe.pin_state IN ('queued', 'pinning', 'pinned')
+          )
         "#,
         vec![media_item_id.into()],
     ))

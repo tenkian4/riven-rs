@@ -43,6 +43,8 @@ export function healthKindLabel(kind: ItemHealthKind): string {
 			return "Usenet";
 		case "DEBRID":
 			return "Debrid";
+		case "LOCAL":
+			return "Local (Pinned)";
 		case "UNKNOWN":
 			return "Unknown";
 	}

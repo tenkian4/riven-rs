@@ -66,6 +66,7 @@ pub fn build_schema(
     stremio_addon_token: StremioAddonToken,
     gql_port: GqlPort,
     stream_client: StreamHttpClient,
+    pin_manager: Arc<crate::pin_manager::PinManager>,
 ) -> AppSchema {
     let builder = Schema::build(
         QueryRoot::default(),
@@ -83,6 +84,7 @@ pub fn build_schema(
     .data(stremio_addon_token)
     .data(gql_port)
     .data(stream_client)
+    .data(pin_manager)
     .data(queries::logs::LogDirectory(log_directory));
     let builder = plugin_dashboard::register_with_schema(builder);
     builder
@@ -169,6 +171,11 @@ mod tests {
         ("updateSettings", "ManageSettings"),
         ("sendTestNotification", "ManageSettings"),
         ("completeInitialSetup", "ManageSettings"),
+        ("pinFilesystemEntries", "ManageSettings"),
+        ("unpinFilesystemEntries", "ManageSettings"),
+        ("pinMediaItems", "ManageSettings"),
+        ("unpinMediaItems", "ManageSettings"),
+        ("migratePinDir", "ManageSettings"),
     ];
 
     /// Field names on `MutationRoot`, read from the SDL rather than from source,

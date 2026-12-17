@@ -49,6 +49,7 @@ macro_rules! sql_migrations {
                 migrations.push(Box::new(M045ItemScrapeReports));
                 migrations.push(Box::new(M046QualityUpgrades));
                 migrations.push(Box::new(M047ItemRequestFutureSeasons));
+                migrations.push(Box::new(M048FilesystemEntryPinning));
                 migrations
             }
         }
@@ -125,6 +126,12 @@ sql_migration!(
     M047ItemRequestFutureSeasons,
     "m047_item_request_future_seasons",
     "047_item_request_future_seasons.sql"
+);
+
+sql_migration!(
+    M048FilesystemEntryPinning,
+    "m048_filesystem_entry_pinning",
+    "048_filesystem_entry_pinning.sql"
 );
 
 /// Authentication tables, generated from riven's own entities.

@@ -1120,19 +1120,25 @@ pub async fn delete_filesystem_entries(entry_ids: &[i64]) -> Result<Vec<i64>> {
             DbBackend::Postgres,
             "DELETE FROM filesystem_entries \
              WHERE id = ANY($1) AND entry_type = 'media' \
-             RETURNING media_item_id, usenet_info_hash",
+             RETURNING media_item_id, usenet_info_hash, pinned_path",
             [entry_ids.to_vec().into()],
         ))
         .await?;
 
     let mut media_item_ids: BTreeSet<i64> = BTreeSet::new();
     let mut info_hashes: BTreeSet<String> = BTreeSet::new();
+    let mut pinned_paths: Vec<String> = Vec::new();
     for row in &rows {
         media_item_ids.insert(row.try_get::<i64>("", "media_item_id")?);
         if let Some(hash) = row.try_get::<Option<String>>("", "usenet_info_hash")? {
             info_hashes.insert(hash);
         }
+        if let Some(path) = row.try_get::<Option<String>>("", "pinned_path")? {
+            pinned_paths.push(path);
+        }
     }
+
+    super::pin::remove_pinned_files_best_effort(&pinned_paths);
 
     delete_orphaned_usenet_metas(&info_hashes.into_iter().collect::<Vec<_>>()).await?;
 

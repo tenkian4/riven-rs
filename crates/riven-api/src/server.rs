@@ -122,6 +122,13 @@ pub async fn start_server(config: StartServerConfig) -> Result<()> {
 
     let auth = authn::build(&public_url, &oidc_providers).await?;
 
+    let pin_manager = crate::pin_manager::PinManager::new(
+        job_queue.clone(),
+        stream_client.clone(),
+        link_request_tx.clone(),
+    );
+    pin_manager.spawn(cancel.clone());
+
     let schema = build_schema(
         registry.clone(),
         job_queue.clone(),
@@ -137,6 +144,7 @@ pub async fn start_server(config: StartServerConfig) -> Result<()> {
         )),
         crate::schema::GqlPort(port),
         crate::schema::StreamHttpClient(stream_client.clone()),
+        pin_manager.clone(),
     );
 
     start_event_controller(job_queue.clone());

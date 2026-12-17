@@ -30,6 +30,10 @@
     import HeartPulse from "@lucide/svelte/icons/heart-pulse";
     import Ban from "@lucide/svelte/icons/ban";
     import Film from "@lucide/svelte/icons/film";
+    import HardDrive from "@lucide/svelte/icons/hard-drive";
+    import Loader2 from "@lucide/svelte/icons/loader-2";
+    import Pin from "@lucide/svelte/icons/pin";
+    import PinOff from "@lucide/svelte/icons/pin-off";
     import * as Select from "#lib/components/ui/select/index.js";
     import { ItemStore } from "#lib/stores/library-items.svelte.js";
     import { can } from "#lib/permissions.js";
@@ -59,6 +63,12 @@
         toggleLibraryColumnSort
     } from "#lib/utils/library-list.js";
     import { formatBytes } from "#lib/helpers.js";
+    import {
+        fetchPinnedStorageSummary,
+        pinMediaItems,
+        unpinMediaItems,
+        type PinnedStorageSummary
+    } from "#lib/services/pin.js";
 
     let { data }: PageProps = $props();
     let liveItems = $state.raw<LibraryItem[]>([]);
@@ -103,7 +113,66 @@
     const canPause = $derived(can(page.data.permissions, "PAUSE_ITEMS"));
     const canDelete = $derived(can(page.data.permissions, "DELETE_ITEMS"));
     const canScrape = $derived(can(page.data.permissions, "SCRAPE_ITEMS"));
-    const canSelect = $derived(canReset || canRetry || canPause || canDelete);
+    const canPin = $derived(can(page.data.permissions, "MANAGE_SETTINGS"));
+    const canSelect = $derived(canReset || canRetry || canPause || canDelete || canPin);
+
+    const storageOptions = [
+        { value: "all", label: "All Storage" },
+        { value: "pinned", label: "Pinned" },
+        { value: "virtual", label: "Virtual" }
+    ] as const;
+
+    let pinSummary = $state<PinnedStorageSummary | null>(null);
+    let busyPinIds = $state<Set<number>>(new Set());
+
+    async function refreshPinSummary() {
+        if (!canPin) return;
+        try {
+            pinSummary = await fetchPinnedStorageSummary();
+        } catch {
+            pinSummary = null;
+        }
+    }
+
+    $effect(() => {
+        if (canPin) {
+            void refreshPinSummary();
+        }
+    });
+
+    async function toggleRowPin(e: MouseEvent, item: LibraryItem) {
+        e.stopPropagation();
+        if (busyPinIds.has(item.rivenId)) return;
+        const nextBusy = new Set(busyPinIds);
+        nextBusy.add(item.rivenId);
+        busyPinIds = nextBusy;
+        try {
+            const isPinnedOrActive =
+                item.pinState === "pinned" ||
+                item.pinState === "partial" ||
+                item.pinState === "pinning";
+            if (isPinnedOrActive) {
+                const res = await unpinMediaItems([item.rivenId]);
+                toast.success(
+                    `Unpinned ${res.affectedCount} ${res.affectedCount === 1 ? "file" : "files"}`
+                );
+            } else {
+                const res = await pinMediaItems([item.rivenId]);
+                toast.success(
+                    res.affectedCount > 0
+                        ? `Queued ${res.affectedCount} ${res.affectedCount === 1 ? "file" : "files"} to pin`
+                        : "Already pinned or no downloaded files"
+                );
+            }
+            await Promise.all([refreshLiveLibrary(), refreshPinSummary()]);
+        } catch (err) {
+            toast.error(err instanceof Error ? err.message : "Pin action failed");
+        } finally {
+            const after = new Set(busyPinIds);
+            after.delete(item.rivenId);
+            busyPinIds = after;
+        }
+    }
 
     type LibraryView = "grid" | "list";
     const VIEW_KEY = "riven.library.view";
@@ -251,6 +320,12 @@
             url.searchParams.set("sort", formData.sort);
         } else {
             url.searchParams.delete("sort");
+        }
+
+        if (formData.pinFilter && formData.pinFilter !== "all") {
+            url.searchParams.set("storage", formData.pinFilter);
+        } else {
+            url.searchParams.delete("storage");
         }
 
         if (formData.limit && formData.limit !== 24) {
@@ -498,6 +573,36 @@
                     </Select.Root>
                 </div>
 
+                {#if canPin}
+                    <!-- Storage filter (Admin only) -->
+                    <div class="min-w-28">
+                        <Select.Root
+                            type="single"
+                            value={formData.pinFilter}
+                            onValueChange={async (val) => {
+                                formData.pinFilter =
+                                    val === "pinned" || val === "virtual" ? val : "all";
+                                await tick();
+                                search();
+                            }}>
+                            <Select.Trigger
+                                aria-label="Storage filter"
+                                class="text-muted-foreground hover:bg-muted/50 data-value:text-foreground data-[state=open]:bg-muted h-9 gap-1.5 border-0 bg-transparent">
+                                <HardDrive class="size-3.5 shrink-0" />
+                                <span class="truncate">
+                                    {storageOptions.find((o) => o.value === formData.pinFilter)
+                                        ?.label ?? "All Storage"}
+                                </span>
+                            </Select.Trigger>
+                            <Select.Content>
+                                {#each storageOptions as option (option.value)}
+                                    <Select.Item value={option.value} label={option.label} />
+                                {/each}
+                            </Select.Content>
+                        </Select.Root>
+                    </div>
+                {/if}
+
                 <!-- Per page -->
                 <div class="min-w-24">
                     <Select.Root
@@ -730,6 +835,25 @@
                 </div>
             {:else}
                 <!-- Desktop table view (matches Episode List View pattern) -->
+                {#if canPin && pinSummary && (formData.pinFilter === "pinned" || pinSummary.fileCount > 0)}
+                    <div
+                        class="bg-card/60 border-border mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2 text-xs">
+                        <div class="flex items-center gap-2">
+                            <HardDrive class="text-primary h-3.5 w-3.5" />
+                            <span>
+                                <strong class="text-foreground">
+                                    {formatBytes(pinSummary.pinnedBytes)}
+                                </strong>
+                                / {formatBytes(pinSummary.maxPinBytes)} pinned ({pinSummary.fileCount}
+                                {pinSummary.fileCount === 1 ? "file" : "files"})
+                            </span>
+                        </div>
+                        <span class="text-muted-foreground">
+                            {formatBytes(pinSummary.diskFreeBytes)} free on
+                            <code>{pinSummary.pinDir}</code>
+                        </span>
+                    </div>
+                {/if}
                 <div class="hidden overflow-x-auto rounded-lg border md:block">
                     <Table.Root>
                         <Table.Header>
@@ -768,6 +892,9 @@
                                     )}
                                 </Table.Head>
                                 <Table.Head>Status</Table.Head>
+                                {#if canPin}
+                                    <Table.Head class="whitespace-nowrap">Storage</Table.Head>
+                                {/if}
                                 <Table.Head class="hidden lg:table-cell">Added by</Table.Head>
                                 <Table.Head class="px-2 text-right md:px-4">Actions</Table.Head>
                             </Table.Row>
@@ -860,6 +987,64 @@
                                     <Table.Cell>
                                         <StatusBadge state={item.state} />
                                     </Table.Cell>
+                                    {#if canPin}
+                                        <Table.Cell class="whitespace-nowrap">
+                                            {@const rowBusy = busyPinIds.has(item.rivenId)}
+                                            {#if item.mediaEntryCount === 0}
+                                                <span class="text-muted-foreground text-xs">—</span>
+                                            {:else}
+                                                <div class="flex items-center gap-1.5">
+                                                    {#if item.pinState === "pinned"}
+                                                        <Badge
+                                                            variant="secondary"
+                                                            class="border-primary/40 bg-primary/15 text-primary gap-1 border text-[11px]">
+                                                            <Pin class="h-3 w-3 fill-current" />
+                                                            Pinned
+                                                        </Badge>
+                                                    {:else if item.pinState === "pinning"}
+                                                        <Badge
+                                                            variant="secondary"
+                                                            class="border-primary/40 text-primary gap-1 border text-[11px]">
+                                                            <Loader2 class="h-3 w-3 animate-spin" />
+                                                            Pinning
+                                                        </Badge>
+                                                    {:else if item.pinState === "partial"}
+                                                        <Badge
+                                                            variant="secondary"
+                                                            class="border-primary/30 text-primary gap-1 border text-[11px]">
+                                                            <Pin class="h-3 w-3" />
+                                                            {item.pinnedCount}/{item.mediaEntryCount}
+                                                        </Badge>
+                                                    {:else}
+                                                        <span class="text-muted-foreground text-xs">
+                                                            Virtual
+                                                        </span>
+                                                    {/if}
+                                                    <Button
+                                                        type="button"
+                                                        variant="ghost"
+                                                        size="icon"
+                                                        disabled={rowBusy}
+                                                        aria-label={item.pinState === "unpinned"
+                                                            ? `Pin ${item.title}`
+                                                            : `Unpin ${item.title}`}
+                                                        title={item.pinState === "unpinned"
+                                                            ? "Pin to local disk"
+                                                            : "Unpin (return to virtual)"}
+                                                        onclick={(e) => toggleRowPin(e, item)}
+                                                        class="text-muted-foreground hover:text-foreground h-6 w-6">
+                                                        {#if rowBusy}
+                                                            <Loader2 class="h-3 w-3 animate-spin" />
+                                                        {:else if item.pinState === "unpinned"}
+                                                            <Pin class="h-3 w-3" />
+                                                        {:else}
+                                                            <PinOff class="h-3 w-3" />
+                                                        {/if}
+                                                    </Button>
+                                                </div>
+                                            {/if}
+                                        </Table.Cell>
+                                    {/if}
                                     <Table.Cell class="text-muted-foreground hidden text-xs lg:table-cell">
                                         {item.addedBy ?? "—"}
                                     </Table.Cell>

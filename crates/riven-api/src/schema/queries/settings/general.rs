@@ -216,6 +216,16 @@ fn general_settings_schema_fields(
                         .with_placeholder("/mount")
                         .with_description("Where the virtual filesystem should be mounted.")
                         .lock_if_env_set("RIVEN_SETTING__FILESYSTEM__MOUNT_PATH"),
+                    SettingField::new("pin_dir", "Pinned storage directory", FieldType::Text)
+                        .with_placeholder("/riven-pinned")
+                        .with_description("Local folder (or separate disk mount) where pinned media files are saved while remaining mounted in the VFS.")
+                        .lock_if_env_set("RIVEN_SETTING__FILESYSTEM__PIN_DIR"),
+                    SettingField::new("pin_max_gb", "Max pinned storage (GB)", FieldType::Number)
+                        .with_description("Maximum GiB budget allocated to pinned media files.")
+                        .lock_if_env_set("RIVEN_SETTING__FILESYSTEM__PIN_MAX_GB"),
+                    SettingField::new("pin_min_free_gb", "Minimum free disk reserve (GB)", FieldType::Number)
+                        .with_description("Hard safety floor: pinning refuses to start or aborts if free space on the pinned storage disk drops below this reserve.")
+                        .lock_if_env_set("RIVEN_SETTING__FILESYSTEM__PIN_MIN_FREE_GB"),
                     SettingField::new("library_profiles", "Library profiles", FieldType::Dictionary)
                         .with_description("Custom library folders that show a filtered subset of your content.")
                         .with_key_placeholder("profile_key")

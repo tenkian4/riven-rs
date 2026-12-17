@@ -561,6 +561,10 @@ type FileSystemEntry {
 	sourceId: String
 	usenetInfoHash: String
 	usenetFileIndex: Int
+	pinState: String!
+	pinnedBytes: Int!
+	pinnedAt: DateTime
+	pinError: String
 	downloadUrl: String
 	streamUrl: String
 	"""
@@ -636,6 +640,7 @@ type InstanceStatus {
 enum ItemHealthKind {
 	USENET
 	DEBRID
+	LOCAL
 	UNKNOWN
 }
 
@@ -1033,6 +1038,23 @@ type MediaItemListRow {
 	"""
 	fileSizeBytes: Int
 	"""
+	Aggregated pin state across this item's media entries:
+	`"unpinned"` | `"pinning"` | `"partial"` | `"pinned"`.
+	"""
+	pinState: String!
+	"""
+	Number of finalized pinned media entries under this item.
+	"""
+	pinnedCount: Int!
+	"""
+	Total number of media entries under this item.
+	"""
+	mediaEntryCount: Int!
+	"""
+	Total bytes pinned (or currently downloading) under this item.
+	"""
+	pinnedBytes: Int!
+	"""
 	Absolute artwork URL for the parent show, resolved the same way as the
 	row's own poster.
 	"""
@@ -1365,6 +1387,28 @@ type MutationRoot {
 	"""
 	rescanUsenetHealth(infoHash: String!, fileIndex: Int!): String!
 	"""
+	Queue specific media `filesystem_entries` rows to be pinned to local disk (Admin only).
+	"""
+	pinFilesystemEntries(entryIds: [Int!]!): PinActionResult!
+	"""
+	Cancel/unpin specific media `filesystem_entries` rows and remove local copies (Admin only).
+	"""
+	unpinFilesystemEntries(entryIds: [Int!]!): PinActionResult!
+	"""
+	Pin all completed media entries belonging to the given movies, shows, seasons, or episodes,
+	optionally filtered to a specific `rankingProfile` (Admin only).
+	"""
+	pinMediaItems(ids: [Int!]!, rankingProfile: String): PinActionResult!
+	"""
+	Unpin all media entries belonging to the given movies, shows, seasons, or episodes (Admin only).
+	"""
+	unpinMediaItems(ids: [Int!]!): PinActionResult!
+	"""
+	Change the configured pinned-storage directory while explicitly moving or deleting
+	existing pinned files (Admin only).
+	"""
+	migratePinDir(newDir: String!, action: PinDirMigrationAction!): PinDirMigrationResult!
+	"""
 	Accepts Seerr's webhook payload (wrapped in a GraphQL envelope by the
 	JSON payload template `validate_webhook_settings` configures on Seerr)
 	and either acknowledges a `TEST_NOTIFICATION` ping or upserts the
@@ -1487,6 +1531,44 @@ type PersonDetails {
 	crewCredits: [PersonCredit!]!
 }
 
+type PinActionResult {
+	affectedCount: Int!
+	entryIds: [Int!]!
+}
+
+type PinDirDiskSpace {
+	path: String!
+	diskTotalBytes: Int!
+	diskFreeBytes: Int!
+}
+
+enum PinDirMigrationAction {
+	"""
+	Move existing pinned files to the new path (rename or cross-disk copy + verify).
+	"""
+	MOVE
+	"""
+	Cancel in-flight pins, delete local copies, reset entries to virtual streaming, and switch path.
+	"""
+	DELETE_AND_UNPIN
+}
+
+type PinDirMigrationResult {
+	newDir: String!
+	movedCount: Int!
+	removedCount: Int!
+}
+
+type PinnedStorageSummary {
+	pinDir: String!
+	pinnedBytes: Int!
+	fileCount: Int!
+	maxPinBytes: Int!
+	minFreeBytes: Int!
+	diskTotalBytes: Int!
+	diskFreeBytes: Int!
+}
+
 enum PlaybackMethod {
 	DIRECT_PLAY
 	DIRECT_STREAM
@@ -1549,14 +1631,14 @@ type QueryRoot {
 	(`repo::MAX_ITEM_IDS`); compare its length with `items.totalItems` to see
 	whether it was cut short.
 	"""
-	itemIds(types: [MediaItemType!], search: String, states: [MediaItemState!]): [Int!]!
+	itemIds(types: [MediaItemType!], search: String, states: [MediaItemState!], pinFilter: String): [Int!]!
 	"""
 	`sort` is one of `date_desc` (default), `date_asc`, `title_asc`,
 	`title_desc`, `released_desc`, `released_asc`, `size_desc`,
 	`size_asc`, or `downloaded_desc` — the last orders by each item's
 	newest download and leaves out items with nothing downloaded.
 	"""
-	items(page: Int, limit: Int, sort: String, types: [MediaItemType!], search: String, states: [MediaItemState!]): ItemsPage!
+	items(page: Int, limit: Int, sort: String, types: [MediaItemType!], search: String, states: [MediaItemState!], pinFilter: String): ItemsPage!
 	"""
 	Return all quality profiles as an ordered array of
 	`{ id, label, description, settings }` objects.
@@ -1694,6 +1776,14 @@ type QueryRoot {
 	Everything the dashboard's insight panels show, in one round trip.
 	"""
 	libraryInsights: LibraryInsights!
+	"""
+	Live storage budget and disk-capacity breakdown for pinned media (Admin only).
+	"""
+	pinnedStorageSummary: PinnedStorageSummary!
+	"""
+	Inspect `statvfs` disk capacity for a candidate pin directory before saving (Admin only).
+	"""
+	pinDirDiskSpace(path: String!): PinDirDiskSpace!
 	stats: LibraryStats!
 	"""
 	Get completed-item activity counts grouped by date (past year).

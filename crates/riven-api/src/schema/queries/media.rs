@@ -152,8 +152,9 @@ impl MediaQuery {
         types: Option<Vec<MediaItemType>>,
         search: Option<String>,
         states: Option<Vec<MediaItemState>>,
+        pin_filter: Option<String>,
     ) -> Result<Vec<i64>> {
-        Ok(repo::list_item_ids_filtered(types, search, states).await?)
+        Ok(repo::list_item_ids_filtered(types, search, states, pin_filter).await?)
     }
 
     /// `sort` is one of `date_desc` (default), `date_asc`, `title_asc`,
@@ -169,6 +170,7 @@ impl MediaQuery {
         types: Option<Vec<MediaItemType>>,
         search: Option<String>,
         states: Option<Vec<MediaItemState>>,
+        pin_filter: Option<String>,
     ) -> Result<ItemsPage> {
         let page = page.unwrap_or(1);
         let limit = limit.unwrap_or(20);
@@ -180,10 +182,11 @@ impl MediaQuery {
             types.clone(),
             search.clone(),
             states.clone(),
+            pin_filter.clone(),
         )
         .await?;
         let total_items =
-            repo::count_items_filtered(types, search, states, downloaded_only).await?;
+            repo::count_items_filtered(types, search, states, downloaded_only, pin_filter).await?;
         let total_pages = ((total_items + limit - 1) / limit).max(1);
         Ok(ItemsPage {
             items,

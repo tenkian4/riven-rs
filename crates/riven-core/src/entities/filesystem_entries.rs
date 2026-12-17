@@ -74,6 +74,17 @@ pub struct Model {
     #[sea_orm(column_type = "Text", nullable)]
     pub usenet_info_hash: Option<String>,
     pub usenet_file_index: Option<i32>,
+    #[sea_orm(column_type = "Text")]
+    pub pin_state: String,
+    /// Local path on disk once finalized. Skipped from GraphQL so server
+    /// filesystem paths are not exposed to non-admin callers.
+    #[graphql(skip)]
+    #[sea_orm(column_type = "Text", nullable)]
+    pub pinned_path: Option<String>,
+    pub pinned_bytes: i64,
+    pub pinned_at: Option<DateTimeUtc>,
+    #[sea_orm(column_type = "Text", nullable)]
+    pub pin_error: Option<String>,
 }
 
 #[async_graphql::ComplexObject]

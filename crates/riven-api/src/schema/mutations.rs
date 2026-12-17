@@ -1,6 +1,7 @@
 mod item_health;
 mod item_request;
 mod library;
+mod pin;
 mod settings;
 mod streams;
 mod usenet_health;
@@ -27,5 +28,6 @@ pub struct MutationRoot(
     streams::StreamsMutations,
     item_health::ItemHealthMutations,
     usenet_health::UsenetHealthMutations,
+    pin::PinMutations,
     SeerrMutations,
 );

@@ -44,6 +44,10 @@ export type GqlFilesystemEntry = Pick<
 	| "plugin"
 	| "rankingProfileName"
 	| "mediaMetadata"
+	| "pinState"
+	| "pinnedBytes"
+	| "pinnedAt"
+	| "pinError"
 >;
 
 /** "1080p (Best Remux)"-style label for a version picker, else `fallback`. */
@@ -128,6 +132,7 @@ const MEDIA_METADATA_FIELDS = `
 const FILESYSTEM_ENTRY_FIELDS = `
     id fileSize originalFilename downloadUrl
     provider providerDownloadId path plugin rankingProfileName
+    pinState pinnedBytes pinnedAt pinError
     ${MEDIA_METADATA_FIELDS}
 `;
 
@@ -158,6 +163,7 @@ const RAW_FILESYSTEM_ENTRY_FIELDS = `
     originalFilename downloadUrl plugin provider providerDownloadId
     libraryProfiles language parentOriginalFilename subtitleContent
     fileHash videoFileSize opensubtitlesId streamId resolution rankingProfileName
+    pinState pinnedBytes pinnedAt pinError
     ${MEDIA_METADATA_FIELDS}
 `;
 

@@ -1,0 +1,329 @@
+use anyhow::Result;
+use chrono::Utc;
+use riven_core::entities::filesystem_entries;
+use riven_core::types::FileSystemEntryType;
+use sea_orm::{
+    ColumnTrait, ConnectionTrait, DbBackend, EntityTrait, FromQueryResult, QueryFilter, QueryOrder,
+    Statement,
+};
+
+use crate::entities::FileSystemEntry;
+use crate::orm;
+
+pub const PIN_STATE_UNPINNED: &str = "unpinned";
+pub const PIN_STATE_QUEUED: &str = "queued";
+pub const PIN_STATE_PINNING: &str = "pinning";
+pub const PIN_STATE_PINNED: &str = "pinned";
+pub const PIN_STATE_FAILED: &str = "failed";
+
+#[derive(Debug, Clone, Default, FromQueryResult)]
+pub struct PinnedStorageTotals {
+    pub pinned_bytes: i64,
+    pub file_count: i64,
+}
+
+/// Best-effort deletion of local pinned files (and any companion `.part` file).
+pub fn remove_pinned_files_best_effort(paths: &[String]) {
+    for path in paths {
+        if path.is_empty() {
+            continue;
+        }
+        if let Err(e) = std::fs::remove_file(path)
+            && e.kind() != std::io::ErrorKind::NotFound
+        {
+            tracing::warn!(path = %path, error = %e, "failed to remove pinned file from disk");
+        }
+        let part = format!("{path}.part");
+        drop(std::fs::remove_file(&part));
+    }
+}
+
+/// Queue specific media filesystem entries for pinning. Entries already
+/// `queued`, `pinning`, or `pinned` are left untouched; returns the IDs that
+/// transitioned into `queued`.
+pub async fn queue_entries_for_pin(entry_ids: &[i64]) -> Result<Vec<i64>> {
+    if entry_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let rows = orm()
+        .query_all_raw(Statement::from_sql_and_values(
+            DbBackend::Postgres,
+            "UPDATE filesystem_entries \
+             SET pin_state = 'queued', \
+                 pin_error = NULL, \
+                 pinned_bytes = CASE WHEN pin_state = 'failed' THEN 0 ELSE pinned_bytes END, \
+                 updated_at = NOW() \
+             WHERE id = ANY($1) \
+               AND entry_type = 'media' \
+               AND pin_state IN ('unpinned', 'failed') \
+             RETURNING id",
+            [entry_ids.to_vec().into()],
+        ))
+        .await?;
+    Ok(rows
+        .into_iter()
+        .filter_map(|r| r.try_get::<i64>("", "id").ok())
+        .collect())
+}
+
+/// Resolve all descendant media filesystem entry IDs for a list of media item
+/// IDs (movies, shows, seasons, episodes), optionally filtered to a single
+/// `ranking_profile_name`.
+pub async fn resolve_media_entry_ids_for_items(
+    item_ids: &[i64],
+    ranking_profile: Option<&str>,
+) -> Result<Vec<i64>> {
+    if item_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut values: Vec<sea_orm::Value> = vec![item_ids.to_vec().into()];
+    let profile_clause = if let Some(profile) = ranking_profile
+        && !profile.trim().is_empty()
+    {
+        values.push(profile.trim().to_string().into());
+        format!(" AND fe.ranking_profile_name = ${}", values.len())
+    } else {
+        String::new()
+    };
+
+    let sql = format!(
+        "WITH RECURSIVE descendants AS ( \
+             SELECT id FROM media_items WHERE id = ANY($1) \
+             UNION ALL \
+             SELECT mi.id FROM media_items mi \
+             JOIN descendants d ON mi.parent_id = d.id \
+         ) \
+         SELECT fe.id \
+         FROM filesystem_entries fe \
+         JOIN descendants d ON fe.media_item_id = d.id \
+         WHERE fe.entry_type = 'media'{profile_clause} \
+         ORDER BY fe.id ASC"
+    );
+
+    let rows = orm()
+        .query_all_raw(Statement::from_sql_and_values(
+            DbBackend::Postgres,
+            sql,
+            values,
+        ))
+        .await?;
+    Ok(rows
+        .into_iter()
+        .filter_map(|r| r.try_get::<i64>("", "id").ok())
+        .collect())
+}
+
+/// Reset the given entries to `unpinned` and return any previously stored
+/// `pinned_path` values so the caller can remove them from disk.
+pub async fn unpin_entries(entry_ids: &[i64]) -> Result<Vec<String>> {
+    if entry_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let rows = orm()
+        .query_all_raw(Statement::from_sql_and_values(
+            DbBackend::Postgres,
+            "UPDATE filesystem_entries \
+             SET pin_state = 'unpinned', \
+                 pinned_path = NULL, \
+                 pinned_bytes = 0, \
+                 pinned_at = NULL, \
+                 pin_error = NULL, \
+                 updated_at = NOW() \
+             WHERE id = ANY($1) AND entry_type = 'media' \
+             RETURNING pinned_path",
+            [entry_ids.to_vec().into()],
+        ))
+        .await?;
+    Ok(rows
+        .into_iter()
+        .filter_map(|r| {
+            r.try_get::<Option<String>>("", "pinned_path")
+                .ok()
+                .flatten()
+        })
+        .collect())
+}
+
+/// Reset a single entry back to `unpinned` (e.g. when VFS detects a pinned file
+/// disappeared from disk).
+pub async fn reset_missing_pinned_entry(entry_id: i64) -> Result<()> {
+    orm()
+        .execute_raw(Statement::from_sql_and_values(
+            DbBackend::Postgres,
+            "UPDATE filesystem_entries \
+             SET pin_state = 'unpinned', \
+                 pinned_path = NULL, \
+                 pinned_bytes = 0, \
+                 pinned_at = NULL, \
+                 pin_error = 'Local pinned file missing on disk; fell back to virtual streaming', \
+                 updated_at = NOW() \
+             WHERE id = $1 AND pin_state = 'pinned'",
+            [entry_id.into()],
+        ))
+        .await?;
+    Ok(())
+}
+
+/// Mark an entry as actively `pinning`.
+pub async fn mark_entry_pinning(entry_id: i64, pinned_bytes: i64) -> Result<()> {
+    orm()
+        .execute_raw(Statement::from_sql_and_values(
+            DbBackend::Postgres,
+            "UPDATE filesystem_entries \
+             SET pin_state = 'pinning', \
+                 pinned_bytes = $2, \
+                 pin_error = NULL, \
+                 updated_at = NOW() \
+             WHERE id = $1 AND pin_state IN ('queued', 'pinning')",
+            [entry_id.into(), pinned_bytes.into()],
+        ))
+        .await?;
+    Ok(())
+}
+
+/// Update live download byte progress while `pinning`.
+pub async fn update_entry_pin_progress(entry_id: i64, pinned_bytes: i64) -> Result<()> {
+    orm()
+        .execute_raw(Statement::from_sql_and_values(
+            DbBackend::Postgres,
+            "UPDATE filesystem_entries \
+             SET pinned_bytes = $2, updated_at = NOW() \
+             WHERE id = $1 AND pin_state = 'pinning'",
+            [entry_id.into(), pinned_bytes.into()],
+        ))
+        .await?;
+    Ok(())
+}
+
+/// Mark an entry as finalized `pinned` with its local path.
+pub async fn mark_entry_pinned(entry_id: i64, pinned_path: &str, file_size: i64) -> Result<()> {
+    let now = Utc::now();
+    orm()
+        .execute_raw(Statement::from_sql_and_values(
+            DbBackend::Postgres,
+            "UPDATE filesystem_entries \
+             SET pin_state = 'pinned', \
+                 pinned_path = $2, \
+                 pinned_bytes = $3, \
+                 pinned_at = $4, \
+                 pin_error = NULL, \
+                 updated_at = $4 \
+             WHERE id = $1 AND pin_state IN ('queued', 'pinning')",
+            [
+                entry_id.into(),
+                pinned_path.to_string().into(),
+                file_size.into(),
+                now.into(),
+            ],
+        ))
+        .await?;
+    Ok(())
+}
+
+/// Mark an entry as `failed` with an error message (unless it was already
+/// unpinned while in flight).
+pub async fn mark_entry_pin_failed(entry_id: i64, error: &str) -> Result<()> {
+    orm()
+        .execute_raw(Statement::from_sql_and_values(
+            DbBackend::Postgres,
+            "UPDATE filesystem_entries \
+             SET pin_state = 'failed', \
+                 pin_error = $2, \
+                 updated_at = NOW() \
+             WHERE id = $1 AND pin_state IN ('queued', 'pinning')",
+            [entry_id.into(), error.to_string().into()],
+        ))
+        .await?;
+    Ok(())
+}
+
+/// Update `pinned_path` after moving a pinned file to a new directory.
+pub async fn update_entry_pinned_path(entry_id: i64, new_path: &str) -> Result<()> {
+    orm()
+        .execute_raw(Statement::from_sql_and_values(
+            DbBackend::Postgres,
+            "UPDATE filesystem_entries \
+             SET pinned_path = $2, updated_at = NOW() \
+             WHERE id = $1 AND pin_state = 'pinned'",
+            [entry_id.into(), new_path.to_string().into()],
+        ))
+        .await?;
+    Ok(())
+}
+
+/// On startup, any entry stuck in `pinning` from a previous crash/restart is
+/// put back to `queued` so the pin worker resumes it cleanly.
+pub async fn requeue_interrupted_pins() -> Result<u64> {
+    let res = orm()
+        .execute_raw(Statement::from_string(
+            DbBackend::Postgres,
+            "UPDATE filesystem_entries \
+             SET pin_state = 'queued', updated_at = NOW() \
+             WHERE pin_state = 'pinning'",
+        ))
+        .await?;
+    Ok(res.rows_affected())
+}
+
+/// Fetch queued entries ready for the pin worker.
+pub async fn list_queued_pin_entries(limit: u64) -> Result<Vec<FileSystemEntry>> {
+    use sea_orm::QuerySelect;
+    Ok(filesystem_entries::Entity::find()
+        .filter(filesystem_entries::Column::EntryType.eq(FileSystemEntryType::Media))
+        .filter(filesystem_entries::Column::PinState.eq(PIN_STATE_QUEUED))
+        .order_by_asc(filesystem_entries::Column::Id)
+        .limit(limit)
+        .all(orm())
+        .await?)
+}
+
+/// Fetch all currently finalized pinned entries.
+pub async fn list_pinned_entries() -> Result<Vec<FileSystemEntry>> {
+    Ok(filesystem_entries::Entity::find()
+        .filter(filesystem_entries::Column::EntryType.eq(FileSystemEntryType::Media))
+        .filter(filesystem_entries::Column::PinState.eq(PIN_STATE_PINNED))
+        .order_by_asc(filesystem_entries::Column::Id)
+        .all(orm())
+        .await?)
+}
+
+/// Reset ALL pinned/queued/pinning/failed entries to `unpinned` and return
+/// their previously stored `pinned_path` values.
+pub async fn unpin_all_entries() -> Result<Vec<String>> {
+    let rows = orm()
+        .query_all_raw(Statement::from_string(
+            DbBackend::Postgres,
+            "UPDATE filesystem_entries \
+             SET pin_state = 'unpinned', \
+                 pinned_path = NULL, \
+                 pinned_bytes = 0, \
+                 pinned_at = NULL, \
+                 pin_error = NULL, \
+                 updated_at = NOW() \
+             WHERE entry_type = 'media' AND pin_state <> 'unpinned' \
+             RETURNING pinned_path",
+        ))
+        .await?;
+    Ok(rows
+        .into_iter()
+        .filter_map(|r| {
+            r.try_get::<Option<String>>("", "pinned_path")
+                .ok()
+                .flatten()
+        })
+        .collect())
+}
+
+/// Total bytes and count of finalized + in-flight pinned media files.
+pub async fn get_pinned_storage_totals() -> Result<PinnedStorageTotals> {
+    let row = PinnedStorageTotals::find_by_statement(Statement::from_string(
+        DbBackend::Postgres,
+        "SELECT COALESCE(SUM(CASE WHEN pin_state = 'pinned' THEN file_size ELSE pinned_bytes END), 0)::bigint AS pinned_bytes, \
+                COUNT(*) FILTER (WHERE pin_state = 'pinned')::bigint AS file_count \
+         FROM filesystem_entries \
+         WHERE entry_type = 'media' AND pin_state IN ('pinned', 'pinning')",
+    ))
+    .one(orm())
+    .await?;
+    Ok(row.unwrap_or_default())
+}

@@ -48,6 +48,15 @@ pub struct MediaItemListRow {
     /// Total downloaded media bytes belonging to this item (for shows/seasons,
     /// summed across descendant episodes); `None` when nothing is downloaded.
     pub file_size_bytes: Option<i64>,
+    /// Aggregated pin state across this item's media entries:
+    /// `"unpinned"` | `"pinning"` | `"partial"` | `"pinned"`.
+    pub pin_state: String,
+    /// Number of finalized pinned media entries under this item.
+    pub pinned_count: i64,
+    /// Total number of media entries under this item.
+    pub media_entry_count: i64,
+    /// Total bytes pinned (or currently downloading) under this item.
+    pub pinned_bytes: i64,
 }
 
 #[async_graphql::ComplexObject]

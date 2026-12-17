@@ -17,6 +17,10 @@ export interface GqlMediaItem {
 	airedAt?: string | null;
 	createdAt: string;
 	fileSizeBytes?: number | null;
+	pinState: string;
+	pinnedCount: number;
+	mediaEntryCount: number;
+	pinnedBytes: number;
 	addedBy?: string | null;
 	network?: string | null;
 	seasonNumber?: number | null;
@@ -44,8 +48,9 @@ export const ITEMS_QUERY = `
         $types: [MediaItemType!]
         $search: String
         $states: [MediaItemState!]
+        $pinFilter: String
     ) {
-        items(page: $page, limit: $limit, sort: $sort, types: $types, search: $search, states: $states) {
+        items(page: $page, limit: $limit, sort: $sort, types: $types, search: $search, states: $states, pinFilter: $pinFilter) {
             items {
                 id
                 itemType
@@ -58,6 +63,10 @@ export const ITEMS_QUERY = `
                 airedAt
                 createdAt
                 fileSizeBytes
+                pinState
+                pinnedCount
+                mediaEntryCount
+                pinnedBytes
                 addedBy
                 network
                 seasonNumber
@@ -78,8 +87,8 @@ export const ITEMS_QUERY = `
 
 /** The id of every item the library would list across all its pages. */
 export const ITEM_IDS_QUERY = `
-    query ItemIds($types: [MediaItemType!], $search: String, $states: [MediaItemState!]) {
-        itemIds(types: $types, search: $search, states: $states)
+    query ItemIds($types: [MediaItemType!], $search: String, $states: [MediaItemState!], $pinFilter: String) {
+        itemIds(types: $types, search: $search, states: $states, pinFilter: $pinFilter)
     }
 `;
 
@@ -101,6 +110,7 @@ export type LibrarySearch = {
 	type: string[];
 	states: string[];
 	search: string;
+	pinFilter: "all" | "pinned" | "virtual";
 };
 
 /** Library filters from the URL, with defaults for missing/invalid values. */
@@ -112,6 +122,9 @@ export function parseLibrarySearch(params: URLSearchParams): LibrarySearch {
 	const sort = params.get("sort") ?? "";
 	const type = params.getAll("type").filter(Boolean);
 	const states = params.getAll("states").filter(Boolean);
+	const rawPin = params.get("storage") ?? "all";
+	const pinFilter: "all" | "pinned" | "virtual" =
+		rawPin === "pinned" || rawPin === "virtual" ? rawPin : "all";
 
 	return {
 		page: int("page", 1),
@@ -120,6 +133,7 @@ export function parseLibrarySearch(params: URLSearchParams): LibrarySearch {
 		type: type.length ? type : ["movie", "show"],
 		states: states.length ? states : ["All"],
 		search: params.get("search") ?? "",
+		pinFilter,
 	};
 }
 
@@ -133,6 +147,7 @@ export function itemsQueryVariables(search: LibrarySearch) {
 		types: search.type.map((t) => t.toUpperCase()),
 		search: search.search || undefined,
 		states: states.length > 0 ? states : undefined,
+		pinFilter: search.pinFilter !== "all" ? search.pinFilter : undefined,
 	};
 }
 
@@ -180,6 +195,10 @@ export function transformItems(items: GqlMediaItem[]) {
 			airedAt: item.airedAt ?? null,
 			createdAt: item.createdAt,
 			fileSizeBytes: item.fileSizeBytes ?? null,
+			pinState: item.pinState ?? "unpinned",
+			pinnedCount: item.pinnedCount ?? 0,
+			mediaEntryCount: item.mediaEntryCount ?? 0,
+			pinnedBytes: item.pinnedBytes ?? 0,
 			addedBy: item.addedBy ?? null,
 			network: item.network ?? null,
 			seasonNumber: item.seasonNumber ?? null,

@@ -365,6 +365,11 @@ mod tests {
             source_id: None,
             usenet_info_hash: None,
             usenet_file_index: None,
+            pin_state: "unpinned".to_string(),
+            pinned_path: None,
+            pinned_bytes: 0,
+            pinned_at: None,
+            pin_error: None,
         }
     }
 

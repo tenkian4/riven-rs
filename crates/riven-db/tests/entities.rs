@@ -80,6 +80,11 @@ fn sample_entry(path: &str, original_filename: Option<&str>) -> FileSystemEntry 
         ranking_profile_name: None,
         usenet_info_hash: None,
         usenet_file_index: None,
+        pin_state: "unpinned".to_string(),
+        pinned_path: None,
+        pinned_bytes: 0,
+        pinned_at: None,
+        pin_error: None,
     }
 }
 

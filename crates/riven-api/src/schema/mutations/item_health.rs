@@ -39,6 +39,7 @@ impl From<CoreStatus> for ItemHealthStatus {
 pub enum ItemHealthKind {
     Usenet,
     Debrid,
+    Local,
     Unknown,
 }
 
@@ -47,6 +48,7 @@ impl From<CoreKind> for ItemHealthKind {
         match value {
             CoreKind::Usenet => Self::Usenet,
             CoreKind::Debrid => Self::Debrid,
+            CoreKind::Local => Self::Local,
             CoreKind::Unknown => Self::Unknown,
         }
     }

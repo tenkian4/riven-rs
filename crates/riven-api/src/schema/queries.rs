@@ -7,6 +7,7 @@ mod indexer_stats;
 mod insights;
 pub(crate) mod logs;
 mod media;
+mod pin;
 mod queues;
 mod ratings;
 pub(crate) mod settings;
@@ -26,6 +27,7 @@ pub use indexer_stats::IndexerStatsQuery;
 pub use insights::InsightsQuery;
 pub use logs::LogsQuery;
 pub use media::MediaQuery;
+pub use pin::PinQuery;
 pub use queues::QueuesQuery;
 pub use ratings::CoreRatingsQuery;
 pub use settings::CoreSettingsQuery;
@@ -55,4 +57,5 @@ pub struct CoreQuery(
     ActivityQuery,
     DiagnosticsQuery,
     InsightsQuery,
+    PinQuery,
 );

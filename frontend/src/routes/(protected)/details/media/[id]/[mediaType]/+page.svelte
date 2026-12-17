@@ -34,6 +34,7 @@
     import ItemRequest from "#lib/components/media/riven/item-request.svelte";
     import ItemAction from "#lib/components/media/riven/item-action.svelte";
     import PlayExternalButton from "#lib/components/media/riven/play-external-button.svelte";
+    import ItemPinButton from "#lib/components/media/riven/item-pin-button.svelte";
     import ItemManualScrape from "#lib/components/media/riven/item-manual-scrape.svelte";
     import BlacklistLink from "#lib/components/media/riven/blacklist-link.svelte";
     import Diagnosis from "#lib/components/media/riven/diagnosis.svelte";
@@ -1021,6 +1022,12 @@
                                 {#if riven.state === "Completed" || riven.state === "Ongoing" || riven.state === "PartiallyCompleted"}
                                     <PlayExternalButton mediaItemId={riven.id} />
                                 {/if}
+
+                                <ItemPinButton
+                                    {riven}
+                                    title={data.mediaDetails?.details.title ?? ""}
+                                    isTv={data.mediaDetails?.type === "tv"}
+                                    onChanged={hydrateCompletedDetails} />
 
                                 {#if data.mediaDetails?.type === "tv" && !data.metadataUnavailable}
                                     <ItemRequest

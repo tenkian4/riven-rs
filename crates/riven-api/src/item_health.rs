@@ -38,6 +38,7 @@ pub enum ItemHealthStatus {
 pub enum ItemHealthKind {
     Usenet,
     Debrid,
+    Local,
     Unknown,
 }
 
@@ -682,7 +683,47 @@ pub async fn check_media_item_health(
             let usenet_sem = Arc::clone(&usenet_sem);
             let debrid_sem = Arc::clone(&debrid_sem);
             async move {
-                let result = if let Some((info_hash, file_index)) = usenet_target(&entry) {
+                let result = if entry.pin_state == "pinned"
+                    && let Some(local_path) = entry.pinned_path.as_deref()
+                {
+                    let filename = display_filename(&entry);
+                    let expected = u64::try_from(entry.file_size).unwrap_or(0);
+                    let (status, detail) = match std::fs::metadata(local_path) {
+                        Ok(meta) if expected == 0 || meta.len() == expected => (
+                            ItemHealthStatus::Healthy,
+                            "Verified on local pinned disk".to_string(),
+                        ),
+                        Ok(meta) => (
+                            ItemHealthStatus::Unhealthy,
+                            format!(
+                                "Pinned file size mismatch on disk ({} vs {} bytes)",
+                                meta.len(),
+                                expected
+                            ),
+                        ),
+                        Err(_) => (
+                            ItemHealthStatus::Unhealthy,
+                            "Pinned file missing on disk (will fall back to virtual streaming)"
+                                .to_string(),
+                        ),
+                    };
+                    FileHealthResultData {
+                        entry_id: entry.id,
+                        media_item_id: entry.media_item_id,
+                        filename,
+                        item_label,
+                        provider: Some("Pinned (Local)".to_string()),
+                        kind: ItemHealthKind::Local,
+                        status,
+                        detail,
+                        total_segments: None,
+                        sampled_segments: None,
+                        missing_segments: None,
+                        missing_pct: None,
+                        http_status: None,
+                        stream_refreshed: false,
+                    }
+                } else if let Some((info_hash, file_index)) = usenet_target(&entry) {
                     let _permit = usenet_sem.acquire().await;
                     probe_usenet_entry(&entry, &info_hash, file_index, item_label).await
                 } else {
