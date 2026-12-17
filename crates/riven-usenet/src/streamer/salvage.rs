@@ -63,6 +63,52 @@ fn degraded_playback_enabled() -> bool {
     ENABLED.load(Ordering::Relaxed)
 }
 
+/// Bytes standing in for a permanently missing segment during degraded playback.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum GapFiller {
+    #[default]
+    Zeros,
+    /// MPEG-TS null packets (188-byte stride), letting demuxers drop the gap
+    /// and resync cleanly instead of chewing through raw zeros.
+    Ts188,
+    /// BDAV/M2TS null packets (4-byte zero timestamp + 188-byte null packet).
+    Ts192,
+}
+
+const TS_NULL_HEADER: [u8; 4] = [0x47, 0x1F, 0xFF, 0x10];
+
+impl GapFiller {
+    pub(crate) fn for_filename(filename: &str) -> Self {
+        let ext = filename.rsplit_once('.').map_or("", |(_, e)| e);
+        if ext.eq_ignore_ascii_case("ts") {
+            Self::Ts188
+        } else if ext.eq_ignore_ascii_case("m2ts") || ext.eq_ignore_ascii_case("mts") {
+            Self::Ts192
+        } else {
+            Self::Zeros
+        }
+    }
+
+    /// Generate `len` filler bytes for a missing span starting at `file_offset`.
+    /// Partial packets straddling either edge of the gap stay zero so a demuxer
+    /// never discards real bytes adjacent to the hole.
+    pub(crate) fn fill(self, file_offset: u64, len: usize) -> Vec<u8> {
+        let mut out = vec![0u8; len];
+        let (packet, prefix) = match self {
+            Self::Zeros => return out,
+            Self::Ts188 => (188usize, 0usize),
+            Self::Ts192 => (192usize, 4usize),
+        };
+        let rem = (file_offset % packet as u64) as usize;
+        let mut pos = if rem == 0 { 0 } else { packet - rem };
+        while pos + packet <= len {
+            out[pos + prefix..pos + prefix + TS_NULL_HEADER.len()].copy_from_slice(&TS_NULL_HEADER);
+            pos += packet;
+        }
+        out
+    }
+}
+
 /// One read's hole budget.
 ///
 /// The enabled flag is snapshotted at construction so a settings flip mid-read
@@ -71,13 +117,15 @@ fn degraded_playback_enabled() -> bool {
 pub(crate) struct ReadSalvage {
     enabled: bool,
     used: usize,
+    filler: GapFiller,
 }
 
 impl ReadSalvage {
-    pub(crate) fn new() -> Self {
+    pub(crate) fn for_filename(filename: &str) -> Self {
         Self {
             enabled: degraded_playback_enabled(),
             used: 0,
+            filler: GapFiller::for_filename(filename),
         }
     }
 
@@ -91,6 +139,7 @@ impl ReadSalvage {
         Self {
             enabled: false,
             used: 0,
+            filler: GapFiller::Zeros,
         }
     }
 
@@ -102,6 +151,7 @@ impl ReadSalvage {
         Self {
             enabled: true,
             used: 0,
+            filler: GapFiller::Zeros,
         }
     }
 
@@ -116,6 +166,11 @@ impl ReadSalvage {
         true
     }
 
+    /// Build the filler bytes for a claimed hole starting at `file_offset`.
+    pub(crate) fn fill(&self, file_offset: u64, len: usize) -> Vec<u8> {
+        self.filler.fill(file_offset, len)
+    }
+
     /// Holes this read has papered over.
     pub(crate) fn used(&self) -> usize {
         self.used
@@ -128,10 +183,7 @@ mod tests {
 
     #[test]
     fn a_read_gets_a_couple_of_holes_and_no_more() {
-        let mut salvage = ReadSalvage {
-            enabled: true,
-            used: 0,
-        };
+        let mut salvage = ReadSalvage::allowing();
         for _ in 0..MAX_HOLES_PER_READ {
             assert!(salvage.claim(700_000));
         }
@@ -145,10 +197,7 @@ mod tests {
     /// A hole of unknown length would shift every byte after it in the read.
     #[test]
     fn an_unknown_length_is_never_salvaged() {
-        let mut salvage = ReadSalvage {
-            enabled: true,
-            used: 0,
-        };
+        let mut salvage = ReadSalvage::allowing();
         assert!(!salvage.claim(0));
         assert_eq!(salvage.used(), 0);
     }
@@ -157,5 +206,26 @@ mod tests {
     fn a_disabled_budget_refuses_everything() {
         let mut salvage = ReadSalvage::refusing();
         assert!(!salvage.claim(700_000));
+    }
+
+    #[test]
+    fn gap_filler_emits_aligned_mpeg_ts_and_m2ts_null_packets() {
+        assert_eq!(GapFiller::for_filename("movie.mkv"), GapFiller::Zeros);
+        assert_eq!(GapFiller::for_filename("clip.TS"), GapFiller::Ts188);
+        assert_eq!(GapFiller::for_filename("disc.m2ts"), GapFiller::Ts192);
+
+        // Start 10 bytes into a 188B packet: first 178 bytes stay zero, then one
+        // complete aligned null packet at [178..366], trailing 10 bytes stay zero.
+        let buf = GapFiller::Ts188.fill(10, 178 + 188 + 10);
+        assert!(buf[..178].iter().all(|&b| b == 0));
+        assert_eq!(&buf[178..182], &TS_NULL_HEADER);
+        assert!(buf[182..].iter().all(|&b| b == 0));
+
+        // M2TS: 4-byte zero timestamp prefix before the 4-byte null header.
+        let m2ts = GapFiller::Ts192.fill(0, 192 * 2);
+        assert_eq!(&m2ts[0..4], &[0, 0, 0, 0]);
+        assert_eq!(&m2ts[4..8], &TS_NULL_HEADER);
+        assert_eq!(&m2ts[192..196], &[0, 0, 0, 0]);
+        assert_eq!(&m2ts[196..200], &TS_NULL_HEADER);
     }
 }

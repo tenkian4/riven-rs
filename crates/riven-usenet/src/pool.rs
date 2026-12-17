@@ -22,7 +22,7 @@ use crate::yenc;
 
 mod missing;
 
-pub use missing::MissingCache;
+pub use missing::{BackboneMissingCache, MissingCache, backbone_for_host};
 
 /// Decoded article bodies, keyed by message-id. **Staging, not retention:** the
 /// VFS read-ahead cache above holds the same bytes at the same granularity, so
@@ -49,6 +49,7 @@ pub struct SegmentPool {
     providers: Vec<Arc<ClientPool>>,
     cache: SegmentCache,
     missing: MissingCache,
+    backbone_missing: BackboneMissingCache,
     inflight: InFlight,
     /// Memoized decoded sizes keyed by message-id. An evicted entry only costs
     /// a fallback to walking segments, never correctness.
@@ -67,6 +68,7 @@ impl SegmentPool {
             providers: providers.into_iter().map(ClientPool::new).collect(),
             cache: SegmentCache::with_budget(SEGMENT),
             missing: MissingCache::default(),
+            backbone_missing: BackboneMissingCache::default(),
             inflight: InFlight::default(),
             decoded_sizes: ByteLru::with_budget(SEGMENT_SIZES),
             metrics: FetchMetrics::default(),
@@ -136,7 +138,7 @@ impl SegmentPool {
     /// and within each class, providers that keep answering `430` last.
     fn attempt_order(&self) -> Vec<&Arc<ClientPool>> {
         let mut order: Vec<&Arc<ClientPool>> = self.providers.iter().collect();
-        order.sort_by_key(|p| (p.is_backup(), p.is_demoted(), p.priority()));
+        order.sort_by_key(|p| (p.is_backup(), p.in_cooldown(), p.is_demoted(), p.priority()));
         order
     }
 
@@ -225,6 +227,11 @@ impl SegmentPool {
                 message_id = %message_id,
                 "transient 430 recheck found article via STAT; retrying BODY fetch"
             );
+            for provider in &self.providers {
+                if let Some(backbone) = provider.backbone() {
+                    self.backbone_missing.remove(backbone, message_id);
+                }
+            }
             let (retry_res, retry_attempted, retry_all_not_found) =
                 self.fetch_from_providers_once(message_id, priority).await;
             if let Ok(bytes) = retry_res {
@@ -255,11 +262,14 @@ impl SegmentPool {
         const MAX_PARALLEL: usize = 2;
 
         let order = self.attempt_order();
-        let mut next = 0;
+        let mut tried = vec![false; order.len()];
+        let mut current_idx: Option<usize> = None;
         let mut running = futures::stream::FuturesUnordered::new();
         let mut hedge_at: Option<Instant> = None;
-        // The provider a hedge was raced against, charged if the hedge wins.
+        // The provider a hedge was raced against, charged if a *different*
+        // provider's hedge wins.
         let mut hedged_against: Option<&Arc<ClientPool>> = None;
+        let mut same_provider_hedged = false;
         let mut all_not_found = true;
         let mut attempted = false;
         let mut last_err: Option<NntpError> = None;
@@ -275,20 +285,70 @@ impl SegmentPool {
 
         loop {
             if running.is_empty() {
-                let Some(provider) = order.get(next) else {
+                let mut picked = None;
+                for (idx, candidate) in order.iter().enumerate() {
+                    if tried[idx] {
+                        continue;
+                    }
+                    if let Some(backbone) = candidate.backbone()
+                        && self.backbone_missing.contains(backbone, message_id)
+                    {
+                        tracing::debug!(
+                            host = candidate.host(),
+                            backbone,
+                            message_id = %message_id,
+                            "skipping provider; backbone already confirmed article 430"
+                        );
+                        tried[idx] = true;
+                        attempted = true;
+                        last_err = Some(NntpError::ArticleNotFound(
+                            "backbone negative-cache hit".into(),
+                        ));
+                        continue;
+                    }
+                    picked = Some(idx);
+                    break;
+                }
+                let Some(idx) = picked else {
                     break;
                 };
-                next += 1;
+                tried[idx] = true;
+                current_idx = Some(idx);
+                let provider = order[idx];
                 attempted = true;
-                hedge_at = Some(Instant::now() + provider.hedge_delay());
+                same_provider_hedged = false;
+                let hedge_delay = provider.hedge_delay();
+                hedge_at =
+                    (hedge_delay < provider.article_budget()).then(|| Instant::now() + hedge_delay);
                 running.push(attempt(provider));
             }
 
-            // A hedge goes only to a primary, and only while the one fetch it
-            // would race is still in flight.
+            // Pick a hedge target while a single primary fetch is in flight:
+            // 1. Prefer the next untried, healthy, non-backup primary provider
+            //    whose backbone hasn't already answered 430.
+            // 2. Otherwise, if the current primary has a spare connection slot,
+            //    hedge on a second socket of the same provider to defeat single-
+            //    socket TCP/TLS stalls.
+            let current_provider = order[current_idx.expect("running is non-empty")];
+            let next_peer_idx = if !current_provider.is_backup() {
+                (0..order.len()).find(|&idx| {
+                    !tried[idx]
+                        && !order[idx].is_backup()
+                        && !order[idx].in_cooldown()
+                        && order[idx]
+                            .backbone()
+                            .is_none_or(|b| !self.backbone_missing.contains(b, message_id))
+                })
+            } else {
+                None
+            };
+            let can_same_provider_hedge = next_peer_idx.is_none()
+                && !current_provider.is_backup()
+                && !same_provider_hedged
+                && current_provider.effective_capacity() >= 2
+                && current_provider.has_spare_slot(priority);
             let can_hedge = running.len() < MAX_PARALLEL
-                && order.get(next).is_some_and(|p| !p.is_backup())
-                && !order[next - 1].is_backup();
+                && (next_peer_idx.is_some() || can_same_provider_hedge);
             let hedge_timer = async {
                 match hedge_at.filter(|_| can_hedge) {
                     Some(at) => tokio::time::sleep_until(at).await,
@@ -315,11 +375,18 @@ impl SegmentPool {
                     }
                     Err(NntpError::ArticleNotFound(status)) => {
                         provider.record_not_found();
+                        if let Some(backbone) = provider.backbone() {
+                            self.backbone_missing.insert(backbone, message_id);
+                        }
                         last_err = Some(NntpError::ArticleNotFound(status));
                     }
                     Err(error) => {
                         let stalled = matches!(error, NntpError::Timeout);
-                        provider.record_failure();
+                        match &error {
+                            NntpError::TooManyConnections(_) => provider.record_connection_limit(),
+                            NntpError::AuthRequired(_) => provider.record_fatal_failure(),
+                            _ => provider.record_failure(),
+                        }
                         if stalled {
                             tracing::warn!(
                                 host = provider.host(),
@@ -341,17 +408,27 @@ impl SegmentPool {
                     }
                 },
                 () = hedge_timer => {
-                    hedged_against = Some(order[next - 1]);
-                    let provider = &order[next];
-                    next += 1;
+                    hedged_against = Some(current_provider);
                     hedge_at = None;
                     self.metrics.record_hedge();
-                    tracing::debug!(
-                        host = provider.host(),
-                        message_id = %message_id,
-                        "fetch is slow; hedging the same article to the next provider"
-                    );
-                    running.push(attempt(provider));
+                    if let Some(peer_idx) = next_peer_idx {
+                        tried[peer_idx] = true;
+                        let provider = order[peer_idx];
+                        tracing::debug!(
+                            host = provider.host(),
+                            message_id = %message_id,
+                            "fetch is slow; hedging the same article to the next provider"
+                        );
+                        running.push(attempt(provider));
+                    } else {
+                        same_provider_hedged = true;
+                        tracing::debug!(
+                            host = current_provider.host(),
+                            message_id = %message_id,
+                            "fetch is slow; hedging the same article on a second socket of the same provider"
+                        );
+                        running.push(attempt(current_provider));
+                    }
                 }
             }
         }
@@ -1229,6 +1306,74 @@ mod tests {
         assert!(
             !pool.missing().contains("flaky@test"),
             "recovered transient miss must not be cached as missing"
+        );
+    }
+
+    #[tokio::test]
+    async fn single_provider_stalled_socket_is_defeated_by_same_provider_hedge() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let conn_count = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let conn_count_srv = conn_count.clone();
+        let _server = tokio::spawn(async move {
+            loop {
+                let Ok((mut socket, _)) = listener.accept().await else {
+                    break;
+                };
+                let n = conn_count_srv.fetch_add(1, Ordering::SeqCst);
+                tokio::spawn(async move {
+                    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+                    if socket.write_all(b"200 Ready\r\n").await.is_err() {
+                        return;
+                    }
+                    let (r, mut w) = socket.into_split();
+                    let mut reader = BufReader::new(r);
+                    let mut line = String::new();
+                    while reader.read_line(&mut line).await.unwrap_or(0) > 0 {
+                        if line.starts_with("BODY") {
+                            if n == 0 {
+                                // First socket hangs longer than hedge_delay (1s)
+                                tokio::time::sleep(Duration::from_secs(5)).await;
+                            }
+                            let article = crate::yenc::tests::encode_single(
+                                FAKE_SEGMENT_PAYLOAD,
+                                "stalled.bin",
+                            );
+                            let mut reply = Vec::from(&b"222 0 <stalled@test>\r\n"[..]);
+                            reply.extend_from_slice(&article);
+                            reply.extend_from_slice(b"\r\n.\r\n");
+                            if w.write_all(&reply).await.is_err() {
+                                break;
+                            }
+                        }
+                        line.clear();
+                    }
+                });
+            }
+        });
+
+        let mut p = provider(addr, 2, 0);
+        p.config.article_timeout = Duration::from_secs(6);
+        let pool = SegmentPool::new(vec![p]);
+
+        let started = Instant::now();
+        let bytes = pool
+            .fetch_segment_with_priority("stalled@test", RequestPriority::Playback)
+            .await
+            .unwrap();
+        assert_eq!(bytes.as_ref(), FAKE_SEGMENT_PAYLOAD);
+        assert!(
+            started.elapsed() < Duration::from_secs(3),
+            "same-provider hedge must win well before the 5s stalled socket ({:?})",
+            started.elapsed()
+        );
+        assert!(conn_count.load(Ordering::SeqCst) >= 2);
+        assert_eq!(pool.metrics().hedges(), 1);
+        assert_eq!(pool.metrics().hedges_won(), 1);
+        assert_eq!(
+            pool.providers()[0].consecutive_failure(),
+            0,
+            "same-provider socket hedge win must not demote the provider"
         );
     }
 }

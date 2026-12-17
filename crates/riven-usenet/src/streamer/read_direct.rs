@@ -35,7 +35,7 @@ impl UsenetStreamer {
 
         // One budget for the whole read, so a range spanning several articles
         // cannot quietly fake more of itself than a single article's worth.
-        let mut salvage = ReadSalvage::new();
+        let mut salvage = ReadSalvage::for_filename(&file.filename);
         let result = match &file.source {
             NzbMetaSource::Direct { offsets, segments } => {
                 self.read_direct(offsets, segments, start, end_inclusive, &mut salvage)
@@ -152,8 +152,9 @@ impl UsenetStreamer {
                 .get(index + 1)
                 .zip(offsets.get(index))
                 .map_or(0, |(end, begin)| end.saturating_sub(*begin));
+            let hole_offset = offsets.get(index).copied().unwrap_or(start);
             let decoded = self
-                .fetch_article_or_hole(segment.message_id, hole_len, salvage)
+                .fetch_article_or_hole(segment.message_id, hole_offset, hole_len, salvage)
                 .await?;
             if skip >= decoded.len() {
                 skip -= decoded.len();
@@ -187,6 +188,7 @@ impl UsenetStreamer {
     pub(super) async fn fetch_article_or_hole(
         &self,
         message_id: &str,
+        file_offset: u64,
         hole_len: u64,
         salvage: &mut ReadSalvage,
     ) -> Result<Bytes, StreamerError> {
@@ -202,10 +204,11 @@ impl UsenetStreamer {
                 }
                 tracing::debug!(
                     message_id,
+                    file_offset,
                     hole_len,
                     "article dead on every provider; substituting a hole"
                 );
-                Ok(Bytes::from(vec![0u8; hole_len as usize]))
+                Ok(Bytes::from(salvage.fill(file_offset, hole_len as usize)))
             }
             Err(error) => Err(error.into()),
         }
@@ -394,6 +397,7 @@ mod tests {
         let result = streamer
             .fetch_article_or_hole(
                 "dead@test",
+                0,
                 PAYLOAD.len() as u64,
                 &mut super::ReadSalvage::allowing(),
             )
@@ -418,6 +422,7 @@ mod tests {
         let bytes = streamer
             .fetch_article_or_hole(
                 "dead@test",
+                0,
                 PAYLOAD.len() as u64,
                 &mut super::ReadSalvage::allowing(),
             )

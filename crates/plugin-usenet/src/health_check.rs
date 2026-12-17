@@ -7,7 +7,7 @@ use anyhow::Result;
 use redis::AsyncCommands;
 use riven_core::settings::PluginSettings;
 use riven_usenet::segments::SegmentList;
-use riven_usenet::streamer::{NzbMeta, NzbMetaSource};
+use riven_usenet::streamer::{NzbMetaFile, NzbMetaSource};
 use riven_usenet::{RequestPriority, SegmentPool, UsenetStreamer};
 use sea_orm::{DbBackend, FromQueryResult, Statement};
 use serde::{Deserialize, Serialize};
@@ -136,8 +136,11 @@ async fn run_once(
             None => HcState::default(),
         };
 
-        let meta = match streamer.load_meta(&info_hash).await {
-            Ok(m) => m,
+        let idx = file_index
+            .and_then(|i| usize::try_from(i).ok())
+            .unwrap_or(0);
+        let file = match streamer.load_file_meta(&info_hash, idx).await {
+            Ok(f) => f,
             Err(error) => {
                 tracing::debug!(
                     entry_id,
@@ -150,7 +153,7 @@ async fn run_once(
             }
         };
 
-        let segments = sample_segments(&meta, file_index);
+        let segments = sample_segments(&file);
         if segments.is_empty() {
             set_state(&mut redis, &key, &prior, PER_ENTRY_INTERVAL).await;
             continue;
@@ -177,6 +180,24 @@ async fn run_once(
 
         let new_failures = prior.failures.saturating_add(1);
         if new_failures >= max_failures {
+            if streamer.is_streaming(&info_hash) {
+                tracing::info!(
+                    entry_id,
+                    info_hash = %info_hash,
+                    file = %path,
+                    "usenet health check: failure threshold breached but release is actively streaming; deferring removal"
+                );
+                set_state(
+                    &mut redis,
+                    &key,
+                    &HcState {
+                        failures: new_failures,
+                    },
+                    FAILURE_BACKOFF,
+                )
+                .await;
+                continue;
+            }
             tracing::warn!(
                 entry_id,
                 media_item_id,
@@ -253,13 +274,7 @@ async fn set_state(
 /// by altmount's strategic sample: the head catches DMCA takedowns that
 /// start at the release's first segment, the tail catches truncated
 /// uploads, and the middle catches generic retention loss.
-fn sample_segments(meta: &NzbMeta, file_index: Option<i32>) -> SegmentList {
-    let idx = file_index
-        .and_then(|i| usize::try_from(i).ok())
-        .unwrap_or(0);
-    let Some(target) = meta.files.get(idx).or_else(|| meta.files.first()) else {
-        return SegmentList::default();
-    };
+fn sample_segments(target: &NzbMetaFile) -> SegmentList {
     let all: SegmentList = match &target.source {
         NzbMetaSource::Direct { segments, .. } => segments.clone(),
         NzbMetaSource::Rar { parts, .. } => parts.iter().flat_map(|p| p.segments.iter()).collect(),
@@ -290,21 +305,21 @@ fn sample_segments(meta: &NzbMeta, file_index: Option<i32>) -> SegmentList {
 }
 
 async fn stat_sample(pool: &SegmentPool, segments: &SegmentList) -> (usize, usize) {
-    let mut alive = 0usize;
-    let mut total = 0usize;
-    for seg in segments {
-        total += 1;
-        match pool
-            .stat_segment_with_priority(seg.message_id, RequestPriority::Background)
-            .await
-        {
-            Ok(true) => alive += 1,
-            Ok(false) => {}
-            Err(error) => {
-                tracing::debug!(message_id = %seg.message_id, %error, "health check STAT errored; treating as unknown");
-                return (0, 0);
-            }
+    let ids: Vec<String> = segments.iter().map(|s| s.message_id.to_owned()).collect();
+    if ids.is_empty() {
+        return (0, 0);
+    }
+    match pool
+        .stat_batch_with_priority(&ids, RequestPriority::Background)
+        .await
+    {
+        Ok(results) => {
+            let alive = results.iter().filter(|&&ok| ok).count();
+            (alive, results.len())
+        }
+        Err(error) => {
+            tracing::debug!(%error, "health check pipelined STAT errored; treating as unknown");
+            (0, 0)
         }
     }
-    (alive, total)
 }

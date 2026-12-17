@@ -268,9 +268,11 @@ impl UsenetStreamer {
                 .take(horizon + 1)
                 .skip(index)
             {
+                let hole_offset = dec_start.saturating_add(produced as u64);
                 let decoded = self
                     .fetch_article_or_hole(
                         segment.message_id,
+                        hole_offset,
                         exact_segment_len(part, position),
                         salvage,
                     )

@@ -104,6 +104,30 @@ impl UsenetStreamer {
         self.pool.clone()
     }
 
+    /// True if any FUSE/HTTP playback handle is currently open against `info_hash`.
+    pub fn is_streaming(&self, info_hash: &str) -> bool {
+        crate::state::global_active_streams().is_streaming(info_hash)
+    }
+
+    /// Project a single file's segment metadata out of Postgres without loading
+    /// the entire season-pack `NzbMeta` row into RAM.
+    pub async fn load_file_meta(
+        &self,
+        info_hash: &str,
+        file_index: usize,
+    ) -> Result<NzbMetaFile, StreamerError> {
+        if let Some(hit) = self.state.meta_cache.get(info_hash) {
+            if let Some(file) = hit.files.get(file_index).or_else(|| hit.files.first()) {
+                return Ok(file.clone());
+            }
+            return Err(StreamerError::BadFileIndex(file_index));
+        }
+        store::load_file(&self.db, info_hash, file_index)
+            .await?
+            .map(|loaded| loaded.file)
+            .ok_or_else(|| StreamerError::NotIngested(info_hash.to_string()))
+    }
+
     /// Load NZB meta for `info_hash`. Order: in-memory LRU → Postgres.
     /// Postgres is the source of truth; the LRU just absorbs the hot path
     /// during playback. There's no Redis layer and no TTL: as long as the

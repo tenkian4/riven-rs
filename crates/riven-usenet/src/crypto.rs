@@ -11,23 +11,49 @@
 //! `start - 16` serves as the chaining IV. For `start == 0` we use the
 //! encryption record's initial IV.
 
+use std::num::NonZeroUsize;
+use std::sync::OnceLock;
+
 use aes::Aes256;
 use cbc::Decryptor;
 use cbc::cipher::{Array, BlockModeDecrypt, BlockSizeUser, KeyIvInit};
 use hmac::Hmac;
+use lru::LruCache;
+use parking_lot::Mutex;
 use sha2::Sha256;
 
 type AesBlock = Array<u8, <Aes256 as BlockSizeUser>::BlockSize>;
+type KeyCacheKey = (String, [u8; 16], u8);
+
+const DERIVED_KEY_CACHE_CAPACITY: usize = 64;
+
+fn derived_key_cache() -> &'static Mutex<LruCache<KeyCacheKey, [u8; 32]>> {
+    static CACHE: OnceLock<Mutex<LruCache<KeyCacheKey, [u8; 32]>>> = OnceLock::new();
+    CACHE.get_or_init(|| {
+        let cap = NonZeroUsize::new(DERIVED_KEY_CACHE_CAPACITY).unwrap_or(NonZeroUsize::MIN);
+        Mutex::new(LruCache::new(cap))
+    })
+}
 
 /// AES-256 block size in bytes.
 pub const AES_BLOCK: usize = 16;
 
 /// PBKDF2-HMAC-SHA256(password, salt, 1 << log2_count) → 32-byte key.
+///
+/// Results are cached in a small process-wide LRU so random-access reads across
+/// an encrypted RAR5 file do not re-run tens of thousands of PBKDF2 iterations
+/// on every FUSE read.
 pub fn derive_key(password: &str, salt: &[u8; 16], log2_count: u8) -> [u8; 32] {
+    let cache_key = (password.to_owned(), *salt, log2_count);
+    if let Some(&cached) = derived_key_cache().lock().get(&cache_key) {
+        return cached;
+    }
+
     let iterations = 1u32 << log2_count;
     let mut key = [0u8; 32];
     pbkdf2::pbkdf2::<Hmac<Sha256>>(password.as_bytes(), salt, iterations, &mut key)
         .expect("pbkdf2 with non-zero iterations and 32-byte output");
+    derived_key_cache().lock().put(cache_key, key);
     key
 }
 
@@ -79,5 +105,18 @@ mod tests {
         let iv = [0u8; 16];
         let mut data = vec![0u8; 17];
         assert!(decrypt_blocks_in_place(&key, &iv, &mut data).is_none());
+    }
+
+    #[test]
+    fn derive_key_caches_repeated_lookups() {
+        let salt = [42u8; 16];
+        let first = derive_key("cache-test-pass", &salt, 4);
+        let second = derive_key("cache-test-pass", &salt, 4);
+        assert_eq!(first, second);
+        assert!(
+            derived_key_cache()
+                .lock()
+                .contains(&("cache-test-pass".to_owned(), salt, 4))
+        );
     }
 }

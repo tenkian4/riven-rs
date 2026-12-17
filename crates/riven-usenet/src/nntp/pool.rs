@@ -42,6 +42,13 @@ const SUCCESS_PROMOTE_THRESHOLD: u32 = 10;
 /// while playback crawled along on the slow one. A provider that is still
 /// unhealthy is simply demoted again after a few more misses.
 const DEMOTION_TTL: Duration = Duration::from_secs(5 * 60);
+/// Initial cooldown when a provider trips its soft circuit breaker on
+/// repeated transport/dial failures, doubling up to [`MAX_COOLDOWN`].
+const INITIAL_COOLDOWN: Duration = Duration::from_secs(15);
+const MAX_COOLDOWN: Duration = Duration::from_secs(120);
+/// How often a `502` / connection-limit-throttled pool regrows its effective
+/// connection ceiling by +1 slot until back to configured capacity.
+const THROTTLE_REGROW_STEP: Duration = Duration::from_secs(5);
 
 /// Default floor on the time one article gets against one provider, used
 /// wherever [`NntpServerConfig::article_timeout`] is not set to something else.
@@ -92,27 +99,57 @@ struct SlotsState {
     in_use: usize,
     playback_active: usize,
     waiters: [usize; 3],
+    /// Adaptive ceiling applied after a `502` / connection-limit refusal.
+    throttle_cap: Option<usize>,
+    last_throttle_step: Option<Instant>,
 }
 
 impl SlotsState {
+    fn maybe_regrow_throttle(&mut self, capacity: usize) {
+        let Some(cap) = self.throttle_cap else {
+            return;
+        };
+        let Some(last) = self.last_throttle_step else {
+            return;
+        };
+        let steps = (last.elapsed().as_secs() / THROTTLE_REGROW_STEP.as_secs()) as usize;
+        if steps == 0 {
+            return;
+        }
+        let next = cap.saturating_add(steps);
+        if next >= capacity {
+            self.throttle_cap = None;
+            self.last_throttle_step = None;
+        } else {
+            self.throttle_cap = Some(next);
+            self.last_throttle_step = Some(Instant::now());
+        }
+    }
+
+    fn effective_limit(&self, capacity: usize) -> usize {
+        self.throttle_cap
+            .map_or(capacity, |cap| cap.min(capacity).max(1))
+    }
+
     fn effective_cap(
         &self,
         priority: RequestPriority,
         capacity: usize,
         streams_active: bool,
     ) -> usize {
-        if !streams_active || capacity <= 1 {
-            return capacity;
+        let limit = self.effective_limit(capacity);
+        if !streams_active || limit <= 1 {
+            return limit;
         }
         match priority {
-            RequestPriority::Playback => capacity,
+            RequestPriority::Playback => limit,
             RequestPriority::Normal => {
-                let headroom = (capacity / 4).max(1).min(capacity - 1);
-                capacity - headroom
+                let headroom = (limit / 4).max(1).min(limit - 1);
+                limit - headroom
             }
             RequestPriority::Background => {
-                let headroom = (capacity / 2).max(1).min(capacity - 1);
-                capacity - headroom
+                let headroom = (limit / 2).max(1).min(limit - 1);
+                limit - headroom
             }
         }
     }
@@ -152,6 +189,7 @@ impl PrioritySlots {
 
     fn try_acquire(self: &Arc<Self>, priority: RequestPriority) -> Option<PriorityPermit> {
         let mut guard = self.state.lock();
+        guard.maybe_regrow_throttle(self.capacity);
         let streams_active =
             guard.playback_active > 0 || crate::state::global_active_streams().has_active();
         if !guard.can_acquire(priority, self.capacity, streams_active) {
@@ -165,6 +203,29 @@ impl PrioritySlots {
             slots: Arc::clone(self),
             priority,
         })
+    }
+
+    fn has_spare_slot(&self, priority: RequestPriority) -> bool {
+        let mut guard = self.state.lock();
+        guard.maybe_regrow_throttle(self.capacity);
+        let streams_active =
+            guard.playback_active > 0 || crate::state::global_active_streams().has_active();
+        guard.can_acquire(priority, self.capacity, streams_active)
+    }
+
+    fn record_connection_limit(&self) -> usize {
+        let mut guard = self.state.lock();
+        let current = guard.effective_limit(self.capacity);
+        let reduced = current.min(guard.in_use.max(1)).saturating_sub(1).max(1);
+        guard.throttle_cap = Some(reduced);
+        guard.last_throttle_step = Some(Instant::now());
+        reduced
+    }
+
+    fn effective_capacity(&self) -> usize {
+        let mut guard = self.state.lock();
+        guard.maybe_regrow_throttle(self.capacity);
+        guard.effective_limit(self.capacity)
     }
 
     async fn acquire(self: &Arc<Self>, priority: RequestPriority) -> PriorityPermit {
@@ -210,6 +271,7 @@ impl PrioritySlots {
             notified.as_mut().enable();
             {
                 let mut guard = self.state.lock();
+                guard.maybe_regrow_throttle(self.capacity);
                 let streams_active =
                     guard.playback_active > 0 || crate::state::global_active_streams().has_active();
                 if guard.can_acquire(priority, self.capacity, streams_active) {
@@ -253,6 +315,7 @@ impl Drop for PriorityPermit {
 
 pub struct ClientPool {
     config: Arc<NntpServerConfig>,
+    backbone: Option<&'static str>,
     priority: i32,
     is_backup: bool,
     slots: Arc<PrioritySlots>,
@@ -273,7 +336,6 @@ pub struct ClientPool {
 /// backends; an install here typically has two, so removing one is closer to an
 /// outage than a mitigation. Demotion reorders instead — a bad provider is
 /// still tried, just last.
-#[derive(Default)]
 struct Health {
     /// EWMA of successful `BODY` durations in milliseconds. Zero until the
     /// first article lands, which reads as "no estimate yet".
@@ -283,9 +345,50 @@ struct Health {
     consecutive_success: AtomicU32,
     /// When the current demotion began, so it can lapse after `DEMOTION_TTL`.
     demoted_since: Mutex<Option<Instant>>,
+    /// Soft circuit-breaker cooldown after repeated transport/auth failures.
+    cooldown_until: Mutex<Option<Instant>>,
+    cooldown_duration: Mutex<Duration>,
+}
+
+impl Default for Health {
+    fn default() -> Self {
+        Self {
+            latency_ms: AtomicU64::new(0),
+            consecutive_not_found: AtomicU32::new(0),
+            consecutive_failure: AtomicU32::new(0),
+            consecutive_success: AtomicU32::new(0),
+            demoted_since: Mutex::new(None),
+            cooldown_until: Mutex::new(None),
+            cooldown_duration: Mutex::new(INITIAL_COOLDOWN),
+        }
+    }
 }
 
 impl Health {
+    fn in_cooldown(&self) -> bool {
+        let mut until = self.cooldown_until.lock();
+        match *until {
+            Some(deadline) if Instant::now() < deadline => true,
+            Some(_) => {
+                *until = None;
+                false
+            }
+            None => false,
+        }
+    }
+
+    fn trip_cooldown(&self) -> Duration {
+        let mut dur = self.cooldown_duration.lock();
+        let applied = *dur;
+        *dur = (*dur * 2).min(MAX_COOLDOWN);
+        *self.cooldown_until.lock() = Some(Instant::now() + applied);
+        applied
+    }
+
+    fn clear_cooldown(&self) {
+        *self.cooldown_until.lock() = None;
+        *self.cooldown_duration.lock() = INITIAL_COOLDOWN;
+    }
     fn is_demoted(&self) -> bool {
         let over_threshold = self.consecutive_not_found.load(Ordering::Relaxed)
             >= NOT_FOUND_DEMOTE_THRESHOLD
@@ -351,8 +454,10 @@ impl ClientPool {
     /// clean up first and hide the checkout path entirely.
     fn unreaped(provider: NntpProvider) -> Arc<Self> {
         let capacity = provider.config.max_connections.max(1) as usize;
+        let backbone = crate::pool::backbone_for_host(&provider.config.host);
         Arc::new(Self {
             config: Arc::new(provider.config),
+            backbone,
             priority: provider.priority,
             is_backup: provider.is_backup,
             slots: PrioritySlots::new(capacity),
@@ -366,6 +471,45 @@ impl ClientPool {
 
     pub fn host(&self) -> &str {
         &self.config.host
+    }
+
+    pub fn backbone(&self) -> Option<&'static str> {
+        self.backbone
+    }
+
+    pub fn has_spare_slot(&self, priority: RequestPriority) -> bool {
+        self.slots.has_spare_slot(priority)
+    }
+
+    pub fn effective_capacity(&self) -> usize {
+        self.slots.effective_capacity()
+    }
+
+    pub fn record_connection_limit(&self) {
+        let reduced = self.slots.record_connection_limit();
+        tracing::warn!(
+            host = %self.config.host,
+            effective_capacity = reduced,
+            configured_capacity = self.capacity(),
+            "nntp provider hit connection limit; temporarily throttling pool ceiling"
+        );
+    }
+
+    pub fn in_cooldown(&self) -> bool {
+        self.health.in_cooldown()
+    }
+
+    pub fn record_fatal_failure(&self) {
+        self.health.consecutive_success.store(0, Ordering::Relaxed);
+        self.health
+            .consecutive_failure
+            .store(FAILURE_DEMOTE_THRESHOLD, Ordering::Relaxed);
+        let cooldown = self.health.trip_cooldown();
+        tracing::warn!(
+            host = %self.config.host,
+            cooldown_secs = cooldown.as_secs(),
+            "nntp provider hit fatal error; entering circuit-breaker cooldown"
+        );
     }
 
     pub fn priority(&self) -> i32 {
@@ -445,11 +589,13 @@ impl ClientPool {
             .consecutive_failure
             .fetch_add(1, Ordering::Relaxed)
             .saturating_add(1);
-        if count == FAILURE_DEMOTE_THRESHOLD {
+        if count >= FAILURE_DEMOTE_THRESHOLD && count.is_multiple_of(FAILURE_DEMOTE_THRESHOLD) {
+            let cooldown = self.health.trip_cooldown();
             tracing::info!(
                 host = %self.config.host,
                 consecutive_failure = count,
                 latency_ms = self.health.latency_ms.load(Ordering::Relaxed),
+                cooldown_secs = cooldown.as_secs(),
                 "nntp provider demoted behind healthier providers"
             );
         }
@@ -459,6 +605,7 @@ impl ClientPool {
     /// provider's [`ClientPool::article_budget`].
     pub fn record_success(&self, latency: Duration) {
         self.health.record_latency(latency);
+        self.health.clear_cooldown();
         let count = self
             .health
             .consecutive_success
@@ -539,7 +686,18 @@ impl ClientPool {
             });
         }
 
-        let client = NntpClient::connect(self.config.clone(), self.traffic.clone()).await?;
+        let client = match NntpClient::connect(self.config.clone(), self.traffic.clone()).await {
+            Ok(client) => client,
+            Err(NntpError::TooManyConnections(msg)) => {
+                self.record_connection_limit();
+                return Err(NntpError::TooManyConnections(msg));
+            }
+            Err(NntpError::AuthRequired(msg)) => {
+                self.record_fatal_failure();
+                return Err(NntpError::AuthRequired(msg));
+            }
+            Err(err) => return Err(err),
+        };
         self.open.fetch_add(1, Ordering::Relaxed);
         self.leased.fetch_add(1, Ordering::Relaxed);
         Ok(Lease {
@@ -1083,5 +1241,50 @@ mod tests {
         for h in bg_handles {
             h.await.unwrap();
         }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn connection_limit_throttles_ceiling_and_regrows_over_time() {
+        let addr: std::net::SocketAddr = "127.0.0.1:9".parse().unwrap();
+        let pool = ClientPool::unreaped(test_provider(addr, 6));
+        assert_eq!(pool.effective_capacity(), 6);
+
+        pool.record_connection_limit();
+        assert_eq!(pool.effective_capacity(), 1);
+
+        tokio::time::advance(THROTTLE_REGROW_STEP * 2).await;
+        assert_eq!(pool.effective_capacity(), 3);
+
+        tokio::time::advance(THROTTLE_REGROW_STEP * 5).await;
+        assert_eq!(pool.effective_capacity(), 6);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn circuit_breaker_cooldown_trips_on_failures_and_clears_on_success() {
+        let addr: std::net::SocketAddr = "127.0.0.1:9".parse().unwrap();
+        let pool = ClientPool::unreaped(test_provider(addr, 4));
+        assert!(!pool.in_cooldown());
+
+        for _ in 0..FAILURE_DEMOTE_THRESHOLD {
+            pool.record_failure();
+        }
+        assert!(pool.in_cooldown());
+
+        tokio::time::advance(INITIAL_COOLDOWN + Duration::from_secs(1)).await;
+        assert!(!pool.in_cooldown());
+
+        // Second consecutive trip doubles the cooldown.
+        for _ in 0..FAILURE_DEMOTE_THRESHOLD {
+            pool.record_failure();
+        }
+        assert!(pool.in_cooldown());
+        tokio::time::advance(INITIAL_COOLDOWN + Duration::from_secs(1)).await;
+        assert!(pool.in_cooldown(), "second trip must back off longer");
+
+        pool.record_success(Duration::from_millis(20));
+        assert!(
+            !pool.in_cooldown(),
+            "success clears circuit-breaker cooldown"
+        );
     }
 }

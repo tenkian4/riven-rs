@@ -81,6 +81,112 @@ impl MissingCache {
     }
 }
 
+/// Entries retained per backbone before the oldest is forgotten.
+const BACKBONE_MISSING_CAPACITY: usize = 10_000;
+
+/// How long a per-backbone `430` answer stays cached before that backbone is
+/// probed again. Shorter than [`MISSING_TTL`] because a single backbone can
+/// lag propagation slightly behind another.
+const BACKBONE_MISSING_TTL: Duration = Duration::from_secs(5 * 60);
+
+/// Resolve a provider hostname to its canonical Usenet backbone identifier so
+/// multiple providers sharing the same upstream spool don't repeat `430`
+/// round-trips for the same article. Returns `None` for unknown hosts or local
+/// addresses so unrelated providers are never falsely conflated.
+pub fn backbone_for_host(host: &str) -> Option<&'static str> {
+    let normalized = host.trim().trim_end_matches('.').to_ascii_lowercase();
+    const BACKBONE_SUFFIXES: &[(&str, &str)] = &[
+        // Omicron / Highwinds
+        ("newsgroup.ninja", "omicron"),
+        ("newshosting.com", "omicron"),
+        ("eweka.nl", "omicron"),
+        ("easynews.com", "omicron"),
+        ("usenetserver.com", "omicron"),
+        ("astraweb.com", "omicron"),
+        ("pureusenet.nl", "omicron"),
+        ("sunnyusenet.com", "omicron"),
+        ("xlned.com", "omicron"),
+        ("usenetbucket.com", "omicron"),
+        ("fastusenet.org", "omicron"),
+        ("bintube.com", "omicron"),
+        ("newsleecher.com", "omicron"),
+        ("extremeusenet.nl", "omicron"),
+        // UsenetExpress
+        ("newsdemon.com", "usenetexpress"),
+        ("usenetexpress.com", "usenetexpress"),
+        ("newsgroupdirect.com", "usenetexpress"),
+        ("thundernews.com", "usenetexpress"),
+        ("thecubenet.com", "usenetexpress"),
+        ("usenetprime.com", "usenetexpress"),
+        ("maximumusenet.com", "usenetexpress"),
+        ("usenetnews.net", "usenetexpress"),
+        // Abavia
+        ("xsnews.nl", "abavia"),
+        ("cheapnews.eu", "abavia"),
+        ("bulknews.eu", "abavia"),
+        ("easyusenet.nl", "abavia"),
+        // Independent backbones
+        ("usenet.farm", "usenetfarm"),
+        ("vipernews.com", "vipernews"),
+    ];
+    for &(suffix, backbone) in BACKBONE_SUFFIXES {
+        if normalized == suffix || normalized.ends_with(&format!(".{suffix}")) {
+            return Some(backbone);
+        }
+    }
+    None
+}
+
+/// Per-backbone negative cache for `430` responses so sibling providers on the
+/// same backbone skip redundant network probes.
+pub struct BackboneMissingCache {
+    inner: Mutex<LruCache<String, Instant>>,
+    ttl: Duration,
+}
+
+impl Default for BackboneMissingCache {
+    fn default() -> Self {
+        Self::with_capacity(BACKBONE_MISSING_CAPACITY)
+    }
+}
+
+impl BackboneMissingCache {
+    fn with_capacity(capacity: usize) -> Self {
+        let capacity = NonZeroUsize::new(capacity).unwrap_or(NonZeroUsize::MIN);
+        Self {
+            inner: Mutex::new(LruCache::new(capacity)),
+            ttl: BACKBONE_MISSING_TTL,
+        }
+    }
+
+    fn key(backbone: &str, message_id: &str) -> String {
+        format!("{backbone}\n{message_id}")
+    }
+
+    pub fn contains(&self, backbone: &str, message_id: &str) -> bool {
+        let k = Self::key(backbone, message_id);
+        let mut inner = self.inner.lock();
+        let Some(recorded) = inner.peek(&k) else {
+            return false;
+        };
+        if recorded.elapsed() < self.ttl {
+            return true;
+        }
+        inner.pop(&k);
+        false
+    }
+
+    pub fn insert(&self, backbone: &str, message_id: &str) {
+        self.inner
+            .lock()
+            .put(Self::key(backbone, message_id), Instant::now());
+    }
+
+    pub fn remove(&self, backbone: &str, message_id: &str) {
+        self.inner.lock().pop(&Self::key(backbone, message_id));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -113,5 +219,32 @@ mod tests {
         tokio::time::advance(Duration::from_secs(2)).await;
         assert!(!cache.contains("blip@test"));
         assert_eq!(cache.len(), 0, "an expired entry is not a dead segment");
+    }
+
+    #[test]
+    fn backbone_mapping_groups_same_backbone_hosts_and_separates_independent_ones() {
+        assert_eq!(backbone_for_host("news.newsgroup.ninja"), Some("omicron"));
+        assert_eq!(backbone_for_host("news.newshosting.com"), Some("omicron"));
+        assert_eq!(
+            backbone_for_host("news.newsdemon.com"),
+            Some("usenetexpress")
+        );
+        assert_eq!(backbone_for_host("eu.newsdemon.com"), Some("usenetexpress"));
+        assert_ne!(
+            backbone_for_host("news.newsgroup.ninja"),
+            backbone_for_host("news.newsdemon.com")
+        );
+        assert_eq!(backbone_for_host("127.0.0.1"), None);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn backbone_missing_cache_isolates_backbones_and_expires() {
+        let cache = BackboneMissingCache::with_capacity(8);
+        cache.insert("omicron", "seg-1@test");
+        assert!(cache.contains("omicron", "seg-1@test"));
+        assert!(!cache.contains("usenetexpress", "seg-1@test"));
+
+        tokio::time::advance(BACKBONE_MISSING_TTL + Duration::from_secs(1)).await;
+        assert!(!cache.contains("omicron", "seg-1@test"));
     }
 }
