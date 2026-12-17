@@ -85,6 +85,7 @@ fn sample_entry(path: &str, original_filename: Option<&str>) -> FileSystemEntry 
         pinned_bytes: 0,
         pinned_at: None,
         pin_error: None,
+        pin_priority: 0,
     }
 }
 

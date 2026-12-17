@@ -480,6 +480,7 @@ export type FileSystemEntry = {
   parentOriginalFilename?: Maybe<Scalars['String']['output']>;
   path: Scalars['String']['output'];
   pinError?: Maybe<Scalars['String']['output']>;
+  pinPriority: Scalars['Int']['output'];
   pinState: Scalars['String']['output'];
   pinnedAt?: Maybe<Scalars['DateTime']['output']>;
   pinnedBytes: Scalars['Int']['output'];
@@ -1164,6 +1165,11 @@ export type MutationRoot = {
   /** Remove items by ID. */
   removeItems: Scalars['Int']['output'];
   /**
+   * Re-order active and queued pin items; promoting an item above the active
+   * limit cleanly pauses/flushes the preempted download and resumes it later (Admin only).
+   */
+  reorderPinQueue: PinActionResult;
+  /**
    * Bulk-request movies and shows in a single call.
    *
    * Items are deduplicated by their primary external ID (TMDB for movies,
@@ -1224,6 +1230,8 @@ export type MutationRoot = {
    * else previews the show template as a single test episode.
    */
   sendTestNotification: Scalars['Boolean']['output'];
+  /** Update the maximum number of simultaneous pin downloads (1–8) on the fly (Admin only). */
+  setPinConcurrency: PinConcurrencyResult;
   /**
    * Enable or disable a ranking profile (built-in or custom) by name.
    * Enabled profiles are used for multi-version scraping and downloading.
@@ -1390,6 +1398,11 @@ export type MutationRootRemoveItemsArgs = {
 };
 
 
+export type MutationRootReorderPinQueueArgs = {
+  entryIds: Array<Scalars['Int']['input']>;
+};
+
+
 export type MutationRootRequestItemsArgs = {
   movies: Array<MovieRequestInput>;
   shows: Array<ShowRequestInput>;
@@ -1437,6 +1450,11 @@ export type MutationRootSeerrHandleWebhookArgs = {
 
 export type MutationRootSendTestNotificationArgs = {
   itemType: MediaItemType;
+};
+
+
+export type MutationRootSetPinConcurrencyArgs = {
+  maxConcurrentItems: Scalars['Int']['input'];
 };
 
 
@@ -1565,6 +1583,10 @@ export type PinActionResult = {
   entryIds: Array<Scalars['Int']['output']>;
 };
 
+export type PinConcurrencyResult = {
+  maxConcurrentItems: Scalars['Int']['output'];
+};
+
 export type PinDirDiskSpace = {
   diskFreeBytes: Scalars['Int']['output'];
   diskTotalBytes: Scalars['Int']['output'];
@@ -1590,6 +1612,7 @@ export type PinQueueItem = {
   itemType: Scalars['String']['output'];
   mediaItemId: Scalars['Int']['output'];
   pinError?: Maybe<Scalars['String']['output']>;
+  pinPriority: Scalars['Int']['output'];
   pinState: Scalars['String']['output'];
   pinnedBytes: Scalars['Int']['output'];
   provider?: Maybe<Scalars['String']['output']>;
@@ -1603,8 +1626,10 @@ export type PinnedStorageSummary = {
   diskFreeBytes: Scalars['Int']['output'];
   diskTotalBytes: Scalars['Int']['output'];
   fileCount: Scalars['Int']['output'];
+  maxConcurrentItems: Scalars['Int']['output'];
   maxPinBytes: Scalars['Int']['output'];
   minFreeBytes: Scalars['Int']['output'];
+  parallelChunks: Scalars['Int']['output'];
   pinDir: Scalars['String']['output'];
   pinnedBytes: Scalars['Int']['output'];
 };

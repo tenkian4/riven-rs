@@ -34,6 +34,7 @@
     import Film from "@lucide/svelte/icons/film";
     import HardDrive from "@lucide/svelte/icons/hard-drive";
     import Loader2 from "@lucide/svelte/icons/loader-2";
+    import MoveDiagonal2 from "@lucide/svelte/icons/move-diagonal-2";
     import Pin from "@lucide/svelte/icons/pin";
     import PinOff from "@lucide/svelte/icons/pin-off";
     import * as Select from "#lib/components/ui/select/index.js";
@@ -129,6 +130,61 @@
     let pinSummary = $state<PinnedStorageSummary | null>(null);
     let pinQueueDialogOpen = $state(false);
     let busyPinIds = $state<Set<number>>(new Set());
+
+    const PIN_DIALOG_SIZE_KEY = "riven.pinQueue.dialogSize";
+    const PIN_DIALOG_MIN_W = 540;
+    const PIN_DIALOG_MIN_H = 340;
+    let pinDialogSize = $state<{ w: number; h: number }>(loadPinDialogSize());
+
+    function loadPinDialogSize(): { w: number; h: number } {
+        if (typeof localStorage === "undefined") return { w: 780, h: 560 };
+        try {
+            const raw = localStorage.getItem(PIN_DIALOG_SIZE_KEY);
+            if (raw) {
+                const parsed = JSON.parse(raw) as { w?: number; h?: number };
+                if (typeof parsed.w === "number" && typeof parsed.h === "number") {
+                    return {
+                        w: Math.max(PIN_DIALOG_MIN_W, parsed.w),
+                        h: Math.max(PIN_DIALOG_MIN_H, parsed.h)
+                    };
+                }
+            }
+        } catch {
+            // Ignore corrupt storage value.
+        }
+        return { w: 780, h: 560 };
+    }
+
+    function startPinDialogResize(event: PointerEvent) {
+        event.preventDefault();
+        const handle = event.currentTarget as HTMLElement;
+        handle.setPointerCapture(event.pointerId);
+        const startX = event.clientX;
+        const startY = event.clientY;
+        const start = { ...pinDialogSize };
+        const clamp = (v: number, min: number, max: number) =>
+            Math.min(Math.max(v, min), Math.max(min, max));
+
+        const move = (e: PointerEvent) => {
+            pinDialogSize = {
+                w: clamp(start.w + 2 * (e.clientX - startX), PIN_DIALOG_MIN_W, window.innerWidth - 32),
+                h: clamp(start.h + 2 * (e.clientY - startY), PIN_DIALOG_MIN_H, window.innerHeight - 32)
+            };
+        };
+        const end = () => {
+            handle.removeEventListener("pointermove", move);
+            handle.removeEventListener("pointerup", end);
+            handle.removeEventListener("pointercancel", end);
+            try {
+                localStorage.setItem(PIN_DIALOG_SIZE_KEY, JSON.stringify(pinDialogSize));
+            } catch {
+                // Storage unavailable.
+            }
+        };
+        handle.addEventListener("pointermove", move);
+        handle.addEventListener("pointerup", end);
+        handle.addEventListener("pointercancel", end);
+    }
 
     async function refreshPinSummary() {
         if (!canPin) return;
@@ -1308,10 +1364,23 @@
 
         {#if canPin}
             <Dialog.Root bind:open={pinQueueDialogOpen}>
-                <Dialog.Content class="max-h-[85vh] max-w-2xl overflow-y-auto">
-                    <PinQueuePanel
-                        compact
-                        onChanged={() => Promise.all([refreshLiveLibrary(), refreshPinSummary()])} />
+                <Dialog.Content
+                    style="width: min({pinDialogSize.w}px, calc(100vw - 2rem)); max-width: calc(100vw - 2rem); height: min({pinDialogSize.h}px, calc(100vh - 2rem)); max-height: calc(100vh - 2rem);"
+                    class="flex flex-col overflow-hidden p-5">
+                    <div class="min-h-0 flex-1 overflow-y-auto pr-1">
+                        <PinQueuePanel
+                            compact
+                            onChanged={() =>
+                                Promise.all([refreshLiveLibrary(), refreshPinSummary()])} />
+                    </div>
+                    <button
+                        type="button"
+                        aria-label="Resize Pin Queue window"
+                        title="Drag to resize"
+                        onpointerdown={startPinDialogResize}
+                        class="text-muted-foreground/60 hover:text-foreground absolute right-1.5 bottom-1.5 hidden cursor-nwse-resize p-1 md:block">
+                        <MoveDiagonal2 class="h-4 w-4" />
+                    </button>
                 </Dialog.Content>
             </Dialog.Root>
         {/if}

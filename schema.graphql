@@ -565,6 +565,7 @@ type FileSystemEntry {
 	pinnedBytes: Int!
 	pinnedAt: DateTime
 	pinError: String
+	pinPriority: Int!
 	downloadUrl: String
 	streamUrl: String
 	"""
@@ -1414,6 +1415,15 @@ type MutationRoot {
 	"""
 	migratePinDir(newDir: String!, action: PinDirMigrationAction!): PinDirMigrationResult!
 	"""
+	Update the maximum number of simultaneous pin downloads (1–8) on the fly (Admin only).
+	"""
+	setPinConcurrency(maxConcurrentItems: Int!): PinConcurrencyResult!
+	"""
+	Re-order active and queued pin items; promoting an item above the active
+	limit cleanly pauses/flushes the preempted download and resumes it later (Admin only).
+	"""
+	reorderPinQueue(entryIds: [Int!]!): PinActionResult!
+	"""
 	Accepts Seerr's webhook payload (wrapped in a GraphQL envelope by the
 	JSON payload template `validate_webhook_settings` configures on Seerr)
 	and either acknowledges a `TEST_NOTIFICATION` ping or upserts the
@@ -1541,6 +1551,10 @@ type PinActionResult {
 	entryIds: [Int!]!
 }
 
+type PinConcurrencyResult {
+	maxConcurrentItems: Int!
+}
+
 type PinDirDiskSpace {
 	path: String!
 	diskTotalBytes: Int!
@@ -1578,6 +1592,7 @@ type PinQueueItem {
 	pinError: String
 	provider: String
 	updatedAt: DateTime
+	pinPriority: Int!
 }
 
 type PinnedStorageSummary {
@@ -1588,6 +1603,8 @@ type PinnedStorageSummary {
 	minFreeBytes: Int!
 	diskTotalBytes: Int!
 	diskFreeBytes: Int!
+	maxConcurrentItems: Int!
+	parallelChunks: Int!
 }
 
 enum PlaybackMethod {

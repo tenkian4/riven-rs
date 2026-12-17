@@ -8,6 +8,8 @@ export interface PinnedStorageSummary {
     minFreeBytes: number;
     diskTotalBytes: number;
     diskFreeBytes: number;
+    maxConcurrentItems: number;
+    parallelChunks: number;
 }
 
 export interface PinDirDiskSpace {
@@ -43,6 +45,7 @@ export interface PinQueueItem {
     pinError?: string | null;
     provider?: string | null;
     updatedAt?: string | null;
+    pinPriority: number;
 }
 
 const PIN_QUEUE_QUERY = `
@@ -61,6 +64,24 @@ const PIN_QUEUE_QUERY = `
             pinError
             provider
             updatedAt
+            pinPriority
+        }
+    }
+`;
+
+const SET_PIN_CONCURRENCY_MUTATION = `
+    mutation SetPinConcurrency($maxConcurrentItems: Int!) {
+        setPinConcurrency(maxConcurrentItems: $maxConcurrentItems) {
+            maxConcurrentItems
+        }
+    }
+`;
+
+const REORDER_PIN_QUEUE_MUTATION = `
+    mutation ReorderPinQueue($entryIds: [Int!]!) {
+        reorderPinQueue(entryIds: $entryIds) {
+            affectedCount
+            entryIds
         }
     }
 `;
@@ -75,6 +96,8 @@ const PINNED_STORAGE_SUMMARY_QUERY = `
             minFreeBytes
             diskTotalBytes
             diskFreeBytes
+            maxConcurrentItems
+            parallelChunks
         }
     }
 `;
@@ -202,4 +225,20 @@ export async function migratePinDir(
 export async function fetchPinQueue(limit = 100): Promise<PinQueueItem[]> {
     const data = await gqlClient<{ pinQueue: PinQueueItem[] }>(PIN_QUEUE_QUERY, { limit });
     return data.pinQueue;
+}
+
+export async function setPinConcurrency(maxConcurrentItems: number): Promise<number> {
+    const data = await gqlClient<{ setPinConcurrency: { maxConcurrentItems: number } }>(
+        SET_PIN_CONCURRENCY_MUTATION,
+        { maxConcurrentItems }
+    );
+    return data.setPinConcurrency.maxConcurrentItems;
+}
+
+export async function reorderPinQueue(entryIds: number[]): Promise<PinActionResult> {
+    const data = await gqlClient<{ reorderPinQueue: PinActionResult }>(
+        REORDER_PIN_QUEUE_MUTATION,
+        { entryIds }
+    );
+    return data.reorderPinQueue;
 }

@@ -16,6 +16,8 @@ pub struct PinnedStorageSummary {
     pub min_free_bytes: i64,
     pub disk_total_bytes: i64,
     pub disk_free_bytes: i64,
+    pub max_concurrent_items: i32,
+    pub parallel_chunks: i32,
 }
 
 #[derive(SimpleObject, Debug, Clone)]
@@ -40,6 +42,7 @@ pub struct PinQueueItem {
     pub pin_error: Option<String>,
     pub provider: Option<String>,
     pub updated_at: Option<DateTime<Utc>>,
+    pub pin_priority: i32,
 }
 
 #[derive(Default)]
@@ -60,6 +63,8 @@ impl PinQuery {
             min_free_bytes: data.min_free_bytes,
             disk_total_bytes: data.disk_total_bytes,
             disk_free_bytes: data.disk_free_bytes,
+            max_concurrent_items: data.max_concurrent_items,
+            parallel_chunks: data.parallel_chunks,
         })
     }
 
@@ -95,6 +100,7 @@ impl PinQuery {
                 pin_error: r.pin_error,
                 provider: r.provider,
                 updated_at: r.updated_at,
+                pin_priority: r.pin_priority,
             })
             .collect())
     }

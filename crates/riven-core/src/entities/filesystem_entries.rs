@@ -85,6 +85,7 @@ pub struct Model {
     pub pinned_at: Option<DateTimeUtc>,
     #[sea_orm(column_type = "Text", nullable)]
     pub pin_error: Option<String>,
+    pub pin_priority: i32,
 }
 
 #[async_graphql::ComplexObject]

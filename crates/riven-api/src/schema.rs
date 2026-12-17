@@ -176,6 +176,8 @@ mod tests {
         ("pinMediaItems", "ManageSettings"),
         ("unpinMediaItems", "ManageSettings"),
         ("migratePinDir", "ManageSettings"),
+        ("setPinConcurrency", "ManageSettings"),
+        ("reorderPinQueue", "ManageSettings"),
     ];
 
     /// Field names on `MutationRoot`, read from the SDL rather than from source,

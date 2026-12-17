@@ -8,7 +8,7 @@ use std::ffi::CString;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, Result, bail};
@@ -76,6 +76,8 @@ pub struct PinnedStorageSummaryData {
     pub min_free_bytes: i64,
     pub disk_total_bytes: i64,
     pub disk_free_bytes: i64,
+    pub max_concurrent_items: i32,
+    pub parallel_chunks: i32,
 }
 
 #[derive(Debug, Clone)]
@@ -176,12 +178,20 @@ fn parse_usenet_url(url: &str) -> Option<(String, usize)> {
     Some((hash.to_string(), idx))
 }
 
+#[derive(Clone)]
+struct ActivePinHandle {
+    cancel: CancellationToken,
+    /// `true` when cancelled via Unpin/Delete (remove `.part`); `false` when
+    /// preempted by queue reordering or lowering concurrency (keep `.part` to resume).
+    delete_part: Arc<AtomicBool>,
+}
+
 pub struct PinManager {
     job_queue: Arc<JobQueue>,
     stream_client: reqwest::Client,
     link_request_tx: mpsc::Sender<LinkRequest>,
     notify: Arc<Notify>,
-    active_tokens: Arc<DashMap<i64, CancellationToken>>,
+    active_tokens: Arc<DashMap<i64, ActivePinHandle>>,
 }
 
 impl PinManager {
@@ -213,12 +223,26 @@ impl PinManager {
         self.notify.notify_one();
     }
 
-    /// Cancel any in-flight downloads for the given `filesystem_entries` IDs.
+    /// Cancel any in-flight downloads for the given `filesystem_entries` IDs
+    /// and remove their `.part` files (used on Unpin/Delete).
     pub fn cancel_entries(&self, entry_ids: &[i64]) {
         for id in entry_ids {
-            if let Some((_, token)) = self.active_tokens.remove(id) {
-                token.cancel();
+            if let Some((_, handle)) = self.active_tokens.remove(id) {
+                handle.delete_part.store(true, Ordering::SeqCst);
+                handle.cancel.cancel();
             }
+        }
+    }
+
+    /// Preempt in-flight downloads while preserving their `.part` progress so
+    /// they cleanly move back to `queued` and resume later.
+    async fn preempt_entries(&self, entry_ids: &[i64]) {
+        for &id in entry_ids {
+            if let Some((_, handle)) = self.active_tokens.remove(&id) {
+                handle.delete_part.store(false, Ordering::SeqCst);
+                handle.cancel.cancel();
+            }
+            drop(repo::requeue_entry_preserving_progress(id).await);
         }
     }
 
@@ -228,6 +252,77 @@ impl PinManager {
         self.cancel_entries(&keys);
     }
 
+    /// Ensure active downloads match the top `pin_max_concurrent_items` entries
+    /// in the unified priority queue: preempts any active entry that fell below
+    /// the cutoff and wakes the worker so promoted entries start immediately.
+    pub async fn reconcile_active_slots(&self) -> Result<()> {
+        let fs = self.settings().await;
+        let max_concurrent = usize::try_from(fs.pin_max_concurrent_items)
+            .unwrap_or(2)
+            .clamp(MIN_CONCURRENT_PINS, MAX_CONCURRENT_PINS_LIMIT);
+        let queue = repo::list_pin_queue(200).await?;
+        let top_ids: HashSet<i64> = queue
+            .iter()
+            .filter(|r| r.pin_state == "pinning" || r.pin_state == "queued")
+            .take(max_concurrent)
+            .map(|r| r.entry_id)
+            .collect();
+        let to_preempt: Vec<i64> = self
+            .active_tokens
+            .iter()
+            .map(|e| *e.key())
+            .filter(|id| !top_ids.contains(id))
+            .collect();
+        if !to_preempt.is_empty() {
+            self.preempt_entries(&to_preempt).await;
+        }
+        self.wake();
+        Ok(())
+    }
+
+    /// Update `filesystem.pin_max_concurrent_items` live and reconcile active slots.
+    pub async fn set_pin_concurrency(&self, raw_max_concurrent: u32) -> Result<i32> {
+        let clamped =
+            raw_max_concurrent.clamp(MIN_CONCURRENT_PINS as u32, MAX_CONCURRENT_PINS_LIMIT as u32);
+        let mut stored = repo::get_setting("general")
+            .await?
+            .unwrap_or_else(|| serde_json::json!({}));
+        if !stored.is_object() {
+            stored = serde_json::json!({});
+        }
+        let fs_val = stored
+            .as_object_mut()
+            .expect("object")
+            .entry("filesystem")
+            .or_insert_with(|| serde_json::json!({}));
+        if !fs_val.is_object() {
+            *fs_val = serde_json::json!({});
+        }
+        fs_val.as_object_mut().expect("object").insert(
+            "pin_max_concurrent_items".to_string(),
+            serde_json::json!(clamped),
+        );
+        repo::set_setting("general", stored).await?;
+
+        {
+            let mut live = self.job_queue.filesystem_settings.write().await;
+            live.pin_max_concurrent_items = clamped;
+        }
+        self.job_queue
+            .filesystem_settings_revision
+            .fetch_add(1, Ordering::Relaxed);
+        self.reconcile_active_slots().await?;
+        Ok(clamped as i32)
+    }
+
+    /// Re-order active and queued pin items, preempting any active item pushed
+    /// below the concurrent limit and starting promoted items immediately.
+    pub async fn reorder_queue(&self, entry_ids: &[i64]) -> Result<Vec<i64>> {
+        let updated = repo::reorder_pin_queue(entry_ids).await?;
+        self.reconcile_active_slots().await?;
+        Ok(updated)
+    }
+
     pub async fn storage_summary(&self) -> Result<PinnedStorageSummaryData> {
         let fs = self.settings().await;
         let pin_dir = validate_pin_dir(&fs.pin_dir).unwrap_or_else(|_| DEFAULT_PIN_DIR.to_string());
@@ -235,6 +330,9 @@ impl PinManager {
         let disk = disk_space_for_path(&pin_dir);
         let max_pin_bytes = fs.pin_max_gb.saturating_mul(GIB);
         let min_free_bytes = fs.pin_min_free_gb.saturating_mul(GIB);
+        let max_concurrent = fs
+            .pin_max_concurrent_items
+            .clamp(MIN_CONCURRENT_PINS as u32, MAX_CONCURRENT_PINS_LIMIT as u32);
         Ok(PinnedStorageSummaryData {
             pin_dir,
             pinned_bytes: totals.pinned_bytes,
@@ -243,6 +341,8 @@ impl PinManager {
             min_free_bytes: i64::try_from(min_free_bytes).unwrap_or(i64::MAX),
             disk_total_bytes: i64::try_from(disk.total_bytes).unwrap_or(i64::MAX),
             disk_free_bytes: i64::try_from(disk.free_bytes).unwrap_or(i64::MAX),
+            max_concurrent_items: max_concurrent as i32,
+            parallel_chunks: fs.pin_parallel_chunks as i32,
         })
     }
 
@@ -528,13 +628,25 @@ impl PinManager {
                 continue;
             }
             let entry_cancel = CancellationToken::new();
-            self.active_tokens.insert(entry.id, entry_cancel.clone());
+            let delete_part = Arc::new(AtomicBool::new(false));
+            self.active_tokens.insert(
+                entry.id,
+                ActivePinHandle {
+                    cancel: entry_cancel.clone(),
+                    delete_part: Arc::clone(&delete_part),
+                },
+            );
             let manager = Arc::clone(self);
             let app_cancel = app_cancel.clone();
             tokio::spawn(async move {
                 let entry_id = entry.id;
                 let res = manager
-                    .run_pin_job(entry, entry_cancel.clone(), app_cancel.clone())
+                    .run_pin_job(
+                        entry,
+                        entry_cancel.clone(),
+                        Arc::clone(&delete_part),
+                        app_cancel.clone(),
+                    )
                     .await;
                 manager.active_tokens.remove(&entry_id);
                 if let Err(err) = res
@@ -659,6 +771,7 @@ impl PinManager {
         &self,
         entry: FileSystemEntry,
         entry_cancel: CancellationToken,
+        delete_part: Arc<AtomicBool>,
         app_cancel: CancellationToken,
     ) -> Result<()> {
         let fs = self.settings().await;
@@ -755,8 +868,13 @@ impl PinManager {
 
         while offset < file_size {
             if entry_cancel.is_cancelled() {
-                drop(file);
-                drop(tokio::fs::remove_file(&part_path).await);
+                if delete_part.load(Ordering::SeqCst) {
+                    drop(file);
+                    drop(tokio::fs::remove_file(&part_path).await);
+                } else {
+                    drop(file.flush().await);
+                    drop(repo::update_entry_pin_progress(entry.id, offset as i64).await);
+                }
                 return Ok(());
             }
             if app_cancel.is_cancelled() {
@@ -779,8 +897,13 @@ impl PinManager {
 
             let next_item = tokio::select! {
                 () = entry_cancel.cancelled() => {
-                    drop(file);
-                    drop(tokio::fs::remove_file(&part_path).await);
+                    if delete_part.load(Ordering::SeqCst) {
+                        drop(file);
+                        drop(tokio::fs::remove_file(&part_path).await);
+                    } else {
+                        drop(file.flush().await);
+                        drop(repo::update_entry_pin_progress(entry.id, offset as i64).await);
+                    }
                     return Ok(());
                 }
                 () = app_cancel.cancelled() => {

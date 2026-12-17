@@ -36,6 +36,11 @@ pub struct PinDirMigrationResult {
     pub removed_count: i32,
 }
 
+#[derive(SimpleObject, Debug, Clone)]
+pub struct PinConcurrencyResult {
+    pub max_concurrent_items: i32,
+}
+
 #[derive(Default)]
 pub struct PinMutations;
 
@@ -117,6 +122,38 @@ impl PinMutations {
             new_dir: res.new_dir,
             moved_count: res.moved_count,
             removed_count: res.removed_count,
+        })
+    }
+
+    /// Update the maximum number of simultaneous pin downloads (1–8) on the fly (Admin only).
+    async fn set_pin_concurrency(
+        &self,
+        ctx: &Context<'_>,
+        max_concurrent_items: i32,
+    ) -> Result<PinConcurrencyResult> {
+        require(ctx, Capability::ManageSettings)?;
+        let manager = ctx.data::<Arc<PinManager>>()?;
+        let clamped = manager
+            .set_pin_concurrency(u32::try_from(max_concurrent_items.max(1)).unwrap_or(1))
+            .await?;
+        Ok(PinConcurrencyResult {
+            max_concurrent_items: clamped,
+        })
+    }
+
+    /// Re-order active and queued pin items; promoting an item above the active
+    /// limit cleanly pauses/flushes the preempted download and resumes it later (Admin only).
+    async fn reorder_pin_queue(
+        &self,
+        ctx: &Context<'_>,
+        entry_ids: Vec<i64>,
+    ) -> Result<PinActionResult> {
+        require(ctx, Capability::ManageSettings)?;
+        let manager = ctx.data::<Arc<PinManager>>()?;
+        let updated = manager.reorder_queue(&entry_ids).await?;
+        Ok(PinActionResult {
+            affected_count: i32::try_from(updated.len()).unwrap_or(i32::MAX),
+            entry_ids: updated,
         })
     }
 }

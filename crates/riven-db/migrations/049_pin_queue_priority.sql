@@ -1,0 +1,2 @@
+ALTER TABLE filesystem_entries
+    ADD COLUMN IF NOT EXISTS pin_priority INTEGER NOT NULL DEFAULT 0;

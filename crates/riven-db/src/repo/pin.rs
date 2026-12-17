@@ -37,10 +37,12 @@ pub struct PinQueueRow {
     pub pin_error: Option<String>,
     pub provider: Option<String>,
     pub updated_at: Option<chrono::DateTime<Utc>>,
+    pub pin_priority: i32,
 }
 
-/// Active, queued, and failed pin jobs ordered with `pinning` first, then
-/// `queued` (FIFO), then `failed`.
+/// Active, queued, and failed pin jobs. Active (`pinning`) and waiting (`queued`)
+/// items share one unified priority order (`pin_priority ASC, id ASC`), with
+/// `failed` items listed below them.
 pub async fn list_pin_queue(limit: i64) -> Result<Vec<PinQueueRow>> {
     let limit = limit.clamp(1, 200);
     let sql = format!(
@@ -56,7 +58,8 @@ pub async fn list_pin_queue(limit: i64) -> Result<Vec<PinQueueRow>> {
                 fe.pinned_bytes AS pinned_bytes, \
                 fe.pin_error AS pin_error, \
                 NULLIF(TRIM(COALESCE(NULLIF(fe.provider, ''), fe.plugin)), '') AS provider, \
-                fe.updated_at AS updated_at \
+                fe.updated_at AS updated_at, \
+                fe.pin_priority AS pin_priority \
          FROM filesystem_entries fe \
          JOIN media_items mi ON mi.id = fe.media_item_id \
          LEFT JOIN media_items parent_season \
@@ -66,11 +69,8 @@ pub async fn list_pin_queue(limit: i64) -> Result<Vec<PinQueueRow>> {
            OR (mi.item_type = 'season' AND resolved_show.id = mi.parent_id) \
          WHERE fe.entry_type = 'media' \
            AND fe.pin_state IN ('pinning', 'queued', 'failed') \
-         ORDER BY CASE fe.pin_state \
-                      WHEN 'pinning' THEN 0 \
-                      WHEN 'queued' THEN 1 \
-                      ELSE 2 \
-                  END, \
+         ORDER BY CASE WHEN fe.pin_state = 'failed' THEN 1 ELSE 0 END, \
+                  fe.pin_priority ASC, \
                   fe.id ASC \
          LIMIT {limit}"
     );
@@ -79,6 +79,60 @@ pub async fn list_pin_queue(limit: i64) -> Result<Vec<PinQueueRow>> {
             .all(orm())
             .await?,
     )
+}
+
+/// Re-order active and queued pin entries according to `entry_ids`.
+/// Any other active/queued entries not listed are placed after them.
+pub async fn reorder_pin_queue(entry_ids: &[i64]) -> Result<Vec<i64>> {
+    if entry_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut updated = Vec::with_capacity(entry_ids.len());
+    for (idx, &entry_id) in entry_ids.iter().enumerate() {
+        let prio = i32::try_from(idx).unwrap_or(i32::MAX);
+        let res = orm()
+            .execute_raw(Statement::from_sql_and_values(
+                DbBackend::Postgres,
+                "UPDATE filesystem_entries \
+                 SET pin_priority = $2, updated_at = NOW() \
+                 WHERE id = $1 \
+                   AND entry_type = 'media' \
+                   AND pin_state IN ('pinning', 'queued')",
+                [entry_id.into(), prio.into()],
+            ))
+            .await?;
+        if res.rows_affected() > 0 {
+            updated.push(entry_id);
+        }
+    }
+    let tail_prio = i32::try_from(entry_ids.len()).unwrap_or(i32::MAX);
+    orm()
+        .execute_raw(Statement::from_sql_and_values(
+            DbBackend::Postgres,
+            "UPDATE filesystem_entries \
+             SET pin_priority = $2 + id::integer, updated_at = NOW() \
+             WHERE entry_type = 'media' \
+               AND pin_state IN ('pinning', 'queued') \
+               AND NOT (id = ANY($1))",
+            [entry_ids.to_vec().into(), tail_prio.into()],
+        ))
+        .await?;
+    Ok(updated)
+}
+
+/// Move a preempted `pinning` entry back to `queued` while preserving its
+/// `pinned_bytes` progress and `.part` file on disk so it resumes seamlessly.
+pub async fn requeue_entry_preserving_progress(entry_id: i64) -> Result<()> {
+    orm()
+        .execute_raw(Statement::from_sql_and_values(
+            DbBackend::Postgres,
+            "UPDATE filesystem_entries \
+             SET pin_state = 'queued', updated_at = NOW() \
+             WHERE id = $1 AND pin_state = 'pinning'",
+            [entry_id.into()],
+        ))
+        .await?;
+    Ok(())
 }
 
 /// Best-effort deletion of local pinned files (and any companion `.part` file).
@@ -107,9 +161,15 @@ pub async fn queue_entries_for_pin(entry_ids: &[i64]) -> Result<Vec<i64>> {
     let rows = orm()
         .query_all_raw(Statement::from_sql_and_values(
             DbBackend::Postgres,
-            "UPDATE filesystem_entries \
+            "WITH next_prio AS ( \
+                 SELECT COALESCE(MAX(pin_priority) + 1, 0) AS base \
+                 FROM filesystem_entries \
+                 WHERE entry_type = 'media' AND pin_state IN ('pinning', 'queued') \
+             ) \
+             UPDATE filesystem_entries \
              SET pin_state = 'queued', \
                  pin_error = NULL, \
+                 pin_priority = (SELECT base FROM next_prio), \
                  pinned_bytes = CASE WHEN pin_state = 'failed' THEN 0 ELSE pinned_bytes END, \
                  updated_at = NOW() \
              WHERE id = ANY($1) \
@@ -324,12 +384,13 @@ pub async fn requeue_interrupted_pins() -> Result<u64> {
     Ok(res.rows_affected())
 }
 
-/// Fetch queued entries ready for the pin worker.
+/// Fetch queued entries ready for the pin worker, respecting `pin_priority`.
 pub async fn list_queued_pin_entries(limit: u64) -> Result<Vec<FileSystemEntry>> {
     use sea_orm::QuerySelect;
     Ok(filesystem_entries::Entity::find()
         .filter(filesystem_entries::Column::EntryType.eq(FileSystemEntryType::Media))
         .filter(filesystem_entries::Column::PinState.eq(PIN_STATE_QUEUED))
+        .order_by_asc(filesystem_entries::Column::PinPriority)
         .order_by_asc(filesystem_entries::Column::Id)
         .limit(limit)
         .all(orm())

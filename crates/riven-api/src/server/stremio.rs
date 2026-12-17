@@ -370,6 +370,7 @@ mod tests {
             pinned_bytes: 0,
             pinned_at: None,
             pin_error: None,
+            pin_priority: 0,
         }
     }
 
