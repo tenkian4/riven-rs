@@ -70,6 +70,10 @@ pub enum NntpError {
     TooManyConnections(String),
     #[error("protocol error: {0}")]
     Protocol(&'static str),
+    /// Article body failed yEnc/CRC decoding (e.g. truncated upload).
+    /// Fails over to the next provider without penalizing provider health.
+    #[error("corrupt article: {0}")]
+    CorruptArticle(String),
     #[error("timed out")]
     Timeout,
 }

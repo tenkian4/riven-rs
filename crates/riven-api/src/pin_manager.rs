@@ -653,8 +653,9 @@ impl PinManager {
                     && !entry_cancel.is_cancelled()
                     && !app_cancel.is_cancelled()
                 {
-                    tracing::warn!(entry_id, error = %err, "pin download failed");
-                    drop(repo::mark_entry_pin_failed(entry_id, &err.to_string()).await);
+                    let detail = format!("{err:#}");
+                    tracing::warn!(entry_id, error = %detail, "pin download failed");
+                    drop(repo::mark_entry_pin_failed(entry_id, &detail).await);
                 }
                 manager.wake();
             });

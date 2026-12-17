@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { formatPinSpeedMbps, PinSpeedTracker } from "./pin-speed.ts";
+import { formatPinSpeedMbps, PinSpeedTracker, summarizePinError } from "./pin-speed.ts";
 
 test("PinSpeedTracker computes smoothed Mbps across consecutive byte observations", () => {
     const tracker = new PinSpeedTracker();
@@ -30,4 +30,20 @@ test("formatPinSpeedMbps formats fractional and integer Mbps cleanly", () => {
     assert.equal(formatPinSpeedMbps(0), null);
     assert.equal(formatPinSpeedMbps(4.56), "4.6 Mbps");
     assert.equal(formatPinSpeedMbps(142.4), "142 Mbps");
+});
+
+test("summarizePinError extracts quick status and preserves full detail", () => {
+    const yenc = summarizePinError(
+        "Failed reading media bytes: corrupt article: yenc decode failed (abc@JBinUp.local): article body ended before =yend marker"
+    );
+    assert.equal(yenc.summary, "Corrupt Usenet article (bad upload)");
+    assert.ok(yenc.detail?.includes("=yend marker"));
+
+    const budget = summarizePinError("Pin storage budget exceeded (198 / 200 GB)");
+    assert.equal(budget.summary, "Pin storage budget exceeded");
+    assert.ok(budget.detail?.includes("198 / 200 GB"));
+
+    const empty = summarizePinError(null);
+    assert.equal(empty.summary, "Pin download failed");
+    assert.equal(empty.detail, null);
 });

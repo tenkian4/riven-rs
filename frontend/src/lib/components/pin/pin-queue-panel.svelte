@@ -6,7 +6,11 @@
     import { can } from "#lib/permissions.js";
     import { formatBytes } from "#lib/helpers.js";
     import { formatLibrarySourceProviders } from "#lib/utils/library-list.js";
-    import { formatPinSpeedMbps, PinSpeedTracker } from "#lib/utils/pin-speed.js";
+    import {
+        formatPinSpeedMbps,
+        PinSpeedTracker,
+        summarizePinError
+    } from "#lib/utils/pin-speed.js";
     import {
         fetchPinnedStorageSummary,
         fetchPinQueue,
@@ -20,6 +24,8 @@
     import ArrowDown from "@lucide/svelte/icons/arrow-down";
     import ArrowUp from "@lucide/svelte/icons/arrow-up";
     import ArrowUpToLine from "@lucide/svelte/icons/arrow-up-to-line";
+    import ChevronDown from "@lucide/svelte/icons/chevron-down";
+    import ChevronRight from "@lucide/svelte/icons/chevron-right";
     import Clock from "@lucide/svelte/icons/clock";
     import GripVertical from "@lucide/svelte/icons/grip-vertical";
     import HardDrive from "@lucide/svelte/icons/hard-drive";
@@ -53,6 +59,14 @@
     let reordering = $state(false);
     let draggingEntryId = $state<number | null>(null);
     let dragOverEntryId = $state<number | null>(null);
+    let expandedErrorIds = $state<Set<number>>(new Set());
+
+    function toggleErrorDetail(entryId: number) {
+        const next = new Set(expandedErrorIds);
+        if (next.has(entryId)) next.delete(entryId);
+        else next.add(entryId);
+        expandedErrorIds = next;
+    }
 
     const speedTracker = new PinSpeedTracker();
     let speeds = $state<Record<number, number | null>>({});
@@ -609,47 +623,69 @@
                     <div class="space-y-2">
                         {#each failedItems as item (item.entryId)}
                             {@const isBusy = busyIds.has(item.entryId)}
+                            {@const errInfo = summarizePinError(item.pinError)}
+                            {@const isExpanded = expandedErrorIds.has(item.entryId)}
                             <div
-                                class="border-destructive/30 bg-destructive/5 flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3">
-                                <div class="min-w-0 flex-1">
-                                    <span class="truncate text-sm font-medium">
-                                        {formatItemTitle(item)}
-                                    </span>
-                                    {#if item.pinError}
-                                        <p class="text-destructive mt-0.5 text-xs">
-                                            {item.pinError}
-                                        </p>
-                                    {/if}
+                                class="border-destructive/30 bg-destructive/5 space-y-2 rounded-lg border p-3">
+                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                    <div class="min-w-0 flex-1">
+                                        <span class="truncate text-sm font-medium">
+                                            {formatItemTitle(item)}
+                                        </span>
+                                        <div class="mt-0.5 flex flex-wrap items-center gap-2">
+                                            <span class="text-destructive text-xs">
+                                                {errInfo.summary}
+                                            </span>
+                                            {#if errInfo.detail}
+                                                <button
+                                                    type="button"
+                                                    onclick={() => toggleErrorDetail(item.entryId)}
+                                                    aria-expanded={isExpanded}
+                                                    class="text-muted-foreground hover:text-foreground inline-flex items-center gap-0.5 text-[11px] font-medium transition-colors">
+                                                    {#if isExpanded}
+                                                        <ChevronDown class="h-3 w-3" />
+                                                    {:else}
+                                                        <ChevronRight class="h-3 w-3" />
+                                                    {/if}
+                                                    Details
+                                                </button>
+                                            {/if}
+                                        </div>
+                                    </div>
+                                    <div class="flex shrink-0 items-center gap-1.5">
+                                        <Badge
+                                            variant="secondary"
+                                            class="border-destructive/40 bg-destructive/10 text-destructive gap-1 border text-xs">
+                                            <AlertCircle class="h-3 w-3" />
+                                            Failed
+                                        </Badge>
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="sm"
+                                            disabled={isBusy}
+                                            onclick={() => handleRetry(item.entryId)}
+                                            class="h-7 gap-1 px-2 text-xs">
+                                            <RefreshCw class="h-3 w-3" />
+                                            Retry
+                                        </Button>
+                                        <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="icon"
+                                            disabled={isBusy}
+                                            aria-label="Dismiss failed pin for {item.title}"
+                                            title="Dismiss"
+                                            onclick={() => handleCancel(item.entryId)}
+                                            class="text-muted-foreground hover:text-destructive h-7 w-7">
+                                            <X class="h-3.5 w-3.5" />
+                                        </Button>
+                                    </div>
                                 </div>
-                                <div class="flex shrink-0 items-center gap-1.5">
-                                    <Badge
-                                        variant="secondary"
-                                        class="border-destructive/40 bg-destructive/10 text-destructive gap-1 border text-xs">
-                                        <AlertCircle class="h-3 w-3" />
-                                        Failed
-                                    </Badge>
-                                    <Button
-                                        type="button"
-                                        variant="outline"
-                                        size="sm"
-                                        disabled={isBusy}
-                                        onclick={() => handleRetry(item.entryId)}
-                                        class="h-7 gap-1 px-2 text-xs">
-                                        <RefreshCw class="h-3 w-3" />
-                                        Retry
-                                    </Button>
-                                    <Button
-                                        type="button"
-                                        variant="ghost"
-                                        size="icon"
-                                        disabled={isBusy}
-                                        aria-label="Dismiss failed pin for {item.title}"
-                                        title="Dismiss"
-                                        onclick={() => handleCancel(item.entryId)}
-                                        class="text-muted-foreground hover:text-destructive h-7 w-7">
-                                        <X class="h-3.5 w-3.5" />
-                                    </Button>
-                                </div>
+                                {#if isExpanded && errInfo.detail}
+                                    <pre
+                                        class="bg-background/80 border-destructive/20 text-muted-foreground overflow-x-auto rounded-md border px-2.5 py-2 font-mono text-[11px] whitespace-pre-wrap break-all">{errInfo.detail}</pre>
+                                {/if}
                             </div>
                         {/each}
                     </div>

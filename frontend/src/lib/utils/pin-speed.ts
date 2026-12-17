@@ -60,3 +60,49 @@ export function formatPinSpeedMbps(mbps: number | null | undefined): string | nu
     if (mbps < 10) return `${mbps.toFixed(1)} Mbps`;
     return `${Math.round(mbps)} Mbps`;
 }
+
+export function summarizePinError(raw: string | null | undefined): {
+    summary: string;
+    detail: string | null;
+} {
+    const trimmed = raw?.trim() ?? "";
+    if (!trimmed) {
+        return { summary: "Pin download failed", detail: null };
+    }
+    const lower = trimmed.toLowerCase();
+    let summary: string;
+    if (
+        lower.includes("yenc") ||
+        lower.includes("=yend") ||
+        lower.includes("corrupt article") ||
+        lower.includes("crc")
+    ) {
+        summary = "Corrupt Usenet article (bad upload)";
+    } else if (
+        lower.includes("article not found") ||
+        lower.includes("missing on every provider") ||
+        lower.includes("430")
+    ) {
+        summary = "Missing Usenet articles (incomplete release)";
+    } else if (lower.includes("budget exceeded")) {
+        summary = "Pin storage budget exceeded";
+    } else if (lower.includes("free disk space") || lower.includes("safety floor")) {
+        summary = "Insufficient free disk space";
+    } else if (
+        lower.includes("404") ||
+        lower.includes("403") ||
+        lower.includes("410") ||
+        lower.includes("no stream url")
+    ) {
+        summary = "Debrid link unavailable";
+    } else if (lower.includes("timed out") || lower.includes("timeout")) {
+        summary = "Provider timed out";
+    } else {
+        const colonIdx = trimmed.indexOf(": ");
+        summary = colonIdx > 0 ? trimmed.slice(0, colonIdx) : trimmed;
+    }
+    return {
+        summary,
+        detail: trimmed !== summary ? trimmed : null
+    };
+}

@@ -385,6 +385,7 @@ impl SegmentPool {
                         match &error {
                             NntpError::TooManyConnections(_) => provider.record_connection_limit(),
                             NntpError::AuthRequired(_) => provider.record_fatal_failure(),
+                            NntpError::CorruptArticle(_) => {}
                             _ => provider.record_failure(),
                         }
                         if stalled {
@@ -463,7 +464,9 @@ impl SegmentPool {
             Ok(Ok(decoded)) => decoded,
             Ok(Err(error)) => {
                 tracing::warn!(message_id = %message_id, %error, "yenc decode failed");
-                return Err(NntpError::Protocol("yenc decode failed"));
+                return Err(NntpError::CorruptArticle(format!(
+                    "yenc decode failed ({message_id}): {error}"
+                )));
             }
             Err(error) => {
                 tracing::warn!(message_id = %message_id, %error, "yenc decode task panicked");
@@ -1279,7 +1282,8 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(bytes.as_ref(), FAKE_SEGMENT_PAYLOAD);
-        assert_eq!(pool.providers()[0].consecutive_failure(), 1);
+        // Corrupt upload fails over without penalizing provider health/cooldown.
+        assert_eq!(pool.providers()[0].consecutive_failure(), 0);
     }
 
     #[tokio::test]
@@ -1288,7 +1292,7 @@ mod tests {
         let pool = SegmentPool::new(vec![provider(bad_addr, 2, 0)]);
 
         let err = pool.fetch_segment("bad@test").await.unwrap_err();
-        assert!(matches!(err, NntpError::Protocol(_)));
+        assert!(matches!(err, NntpError::CorruptArticle(_)));
         assert!(!pool.cache().contains("bad@test"));
         assert!(!pool.missing().contains("bad@test"));
     }
