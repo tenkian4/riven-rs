@@ -21,6 +21,7 @@ export interface GqlMediaItem {
 	pinnedCount: number;
 	mediaEntryCount: number;
 	pinnedBytes: number;
+	sourceProviders?: string | null;
 	addedBy?: string | null;
 	network?: string | null;
 	seasonNumber?: number | null;
@@ -67,6 +68,7 @@ export const ITEMS_QUERY = `
                 pinnedCount
                 mediaEntryCount
                 pinnedBytes
+                sourceProviders
                 addedBy
                 network
                 seasonNumber
@@ -199,6 +201,7 @@ export function transformItems(items: GqlMediaItem[]) {
 			pinnedCount: item.pinnedCount ?? 0,
 			mediaEntryCount: item.mediaEntryCount ?? 0,
 			pinnedBytes: item.pinnedBytes ?? 0,
+			sourceProviders: item.sourceProviders ?? null,
 			addedBy: item.addedBy ?? null,
 			network: item.network ?? null,
 			seasonNumber: item.seasonNumber ?? null,

@@ -1871,7 +1871,7 @@
                                                         class="text-muted-foreground border border-white/10 bg-white/5 font-mono text-xs backdrop-blur-sm"
                                                         >{fs.provider}</Badge
                                                     >{/if}
-                                                {#if fs?.plugin}<Badge
+                                                {#if fs?.plugin && fs.plugin.toLowerCase() !== fs.provider?.toLowerCase()}<Badge
                                                         variant="secondary"
                                                         class="text-muted-foreground border border-white/10 bg-white/5 font-mono text-xs backdrop-blur-sm"
                                                         >{fs.plugin}</Badge

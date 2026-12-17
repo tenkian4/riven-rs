@@ -4,9 +4,24 @@ import {
 	formatLibraryAddedDate,
 	formatLibraryReleaseDate,
 	formatLibraryRowSubtitle,
+	formatLibrarySourceProviders,
 	formatLibraryTypeLabel,
 	toggleLibraryColumnSort,
 } from "./library-list.ts";
+
+describe("formatLibrarySourceProviders", () => {
+	it("formats and deduplicates known downloader providers", () => {
+		assert.deepEqual(formatLibrarySourceProviders(null), []);
+		assert.deepEqual(formatLibrarySourceProviders("usenet"), ["Usenet"]);
+		assert.deepEqual(formatLibrarySourceProviders("alldebrid, usenet"), [
+			"AllDebrid",
+			"Usenet",
+		]);
+		assert.deepEqual(formatLibrarySourceProviders("realdebrid, real-debrid"), [
+			"Real-Debrid",
+		]);
+	});
+});
 
 describe("formatLibraryTypeLabel", () => {
 	it("formats known item types into capitalized labels", () => {

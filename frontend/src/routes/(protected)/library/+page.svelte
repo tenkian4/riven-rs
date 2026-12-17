@@ -59,6 +59,7 @@
         formatLibraryAddedDate,
         formatLibraryReleaseDate,
         formatLibraryRowSubtitle,
+        formatLibrarySourceProviders,
         formatLibraryTypeLabel,
         toggleLibraryColumnSort
     } from "#lib/utils/library-list.js";
@@ -920,6 +921,7 @@
                                     )}
                                 </Table.Head>
                                 <Table.Head>Status</Table.Head>
+                                <Table.Head class="whitespace-nowrap">Source</Table.Head>
                                 {#if canPin}
                                     <Table.Head class="whitespace-nowrap">Storage</Table.Head>
                                 {/if}
@@ -1014,6 +1016,24 @@
                                     </Table.Cell>
                                     <Table.Cell>
                                         <StatusBadge state={item.state} />
+                                    </Table.Cell>
+                                    <Table.Cell class="whitespace-nowrap">
+                                        {@const sources = formatLibrarySourceProviders(
+                                            item.sourceProviders
+                                        )}
+                                        {#if sources.length > 0}
+                                            <div class="flex flex-wrap gap-1">
+                                                {#each sources as src (src)}
+                                                    <Badge
+                                                        variant="outline"
+                                                        class="font-mono text-[11px]">
+                                                        {src}
+                                                    </Badge>
+                                                {/each}
+                                            </div>
+                                        {:else}
+                                            <span class="text-muted-foreground text-xs">—</span>
+                                        {/if}
                                     </Table.Cell>
                                     {#if canPin}
                                         <Table.Cell class="whitespace-nowrap">

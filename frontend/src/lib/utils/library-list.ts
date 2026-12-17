@@ -10,6 +10,42 @@ export interface LibraryListDisplayInput {
 	showTitle?: string | null;
 }
 
+/** Human-readable downloader/source labels from a comma-separated provider rollup. */
+export function formatLibrarySourceProviders(raw: string | null | undefined): string[] {
+	if (!raw) return [];
+	const known: Record<string, string> = {
+		usenet: "Usenet",
+		alldebrid: "AllDebrid",
+		realdebrid: "Real-Debrid",
+		"real-debrid": "Real-Debrid",
+		torbox: "TorBox",
+		premiumize: "Premiumize",
+		debridlink: "Debrid-Link",
+		"debrid-link": "Debrid-Link",
+		offcloud: "Offcloud",
+		easydebrid: "EasyDebrid",
+		stremthru: "Debrid",
+	};
+	const seen = new Set<string>();
+	const out: string[] = [];
+	for (const part of raw.split(",")) {
+		const key = part.trim().toLowerCase();
+		if (!key) continue;
+		const label =
+			known[key] ??
+			key
+				.split(/[_-]+/)
+				.filter(Boolean)
+				.map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+				.join(" ");
+		if (!seen.has(label)) {
+			seen.add(label);
+			out.push(label);
+		}
+	}
+	return out;
+}
+
 /** Human-readable media type badge label for a library list row. */
 export function formatLibraryTypeLabel(rawType: string): string {
 	switch (rawType.toLowerCase()) {

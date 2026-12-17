@@ -608,7 +608,7 @@
                                 <Badge variant="outline" class="font-mono text-xs"
                                     >{fs.provider}</Badge>
                             {/if}
-                            {#if fs?.plugin}
+                            {#if fs?.plugin && fs.plugin.toLowerCase() !== fs.provider?.toLowerCase()}
                                 <Badge variant="outline" class="font-mono text-xs"
                                     >{fs.plugin}</Badge>
                             {/if}

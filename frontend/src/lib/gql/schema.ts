@@ -927,6 +927,11 @@ export type MediaItemListRow = {
   showTitle?: Maybe<Scalars['String']['output']>;
   showTmdbId?: Maybe<Scalars['String']['output']>;
   showTvdbId?: Maybe<Scalars['String']['output']>;
+  /**
+   * Comma-separated distinct downloader/provider labels across this item's
+   * downloaded media entries (e.g. `"alldebrid"`, `"usenet"`, or `"alldebrid, usenet"`).
+   */
+  sourceProviders?: Maybe<Scalars['String']['output']>;
   state: MediaItemState;
   /** Movies only: the earliest Digital/Physical release date TMDB lists. */
   streamingAt?: Maybe<Scalars['NaiveDate']['output']>;

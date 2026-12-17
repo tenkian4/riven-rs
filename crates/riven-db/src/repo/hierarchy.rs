@@ -644,18 +644,22 @@ const ITEM_SIZES_CTE: &str = "WITH item_sizes AS ( \
             COUNT(*)::bigint AS media_entry_count, \
             COUNT(*) FILTER (WHERE pin_state = 'pinned')::bigint AS pinned_count, \
             COUNT(*) FILTER (WHERE pin_state IN ('queued', 'pinning'))::bigint AS pinning_count, \
-            COALESCE(SUM(CASE WHEN pin_state = 'pinned' THEN file_size WHEN pin_state = 'pinning' THEN pinned_bytes ELSE 0 END), 0)::bigint AS pinned_bytes \
+            COALESCE(SUM(CASE WHEN pin_state = 'pinned' THEN file_size WHEN pin_state = 'pinning' THEN pinned_bytes ELSE 0 END), 0)::bigint AS pinned_bytes, \
+            STRING_AGG(DISTINCT provider_label, ', ' ORDER BY provider_label) AS source_providers \
      FROM ( \
-         SELECT fe.media_item_id AS item_id, fe.file_size, fe.pin_state, fe.pinned_bytes \
+         SELECT fe.media_item_id AS item_id, fe.file_size, fe.pin_state, fe.pinned_bytes, \
+                NULLIF(TRIM(COALESCE(NULLIF(fe.provider, ''), fe.plugin)), '') AS provider_label \
          FROM filesystem_entries fe \
          WHERE fe.entry_type = 'media' \
          UNION ALL \
-         SELECT fe_item.parent_id AS item_id, fe.file_size, fe.pin_state, fe.pinned_bytes \
+         SELECT fe_item.parent_id AS item_id, fe.file_size, fe.pin_state, fe.pinned_bytes, \
+                NULLIF(TRIM(COALESCE(NULLIF(fe.provider, ''), fe.plugin)), '') AS provider_label \
          FROM filesystem_entries fe \
          JOIN media_items fe_item ON fe_item.id = fe.media_item_id \
          WHERE fe.entry_type = 'media' AND fe_item.parent_id IS NOT NULL \
          UNION ALL \
-         SELECT fe_parent.parent_id AS item_id, fe.file_size, fe.pin_state, fe.pinned_bytes \
+         SELECT fe_parent.parent_id AS item_id, fe.file_size, fe.pin_state, fe.pinned_bytes, \
+                NULLIF(TRIM(COALESCE(NULLIF(fe.provider, ''), fe.plugin)), '') AS provider_label \
          FROM filesystem_entries fe \
          JOIN media_items fe_item ON fe_item.id = fe.media_item_id \
          JOIN media_items fe_parent ON fe_parent.id = fe_item.parent_id \
@@ -742,7 +746,8 @@ pub async fn list_items_paginated(
                 END AS pin_state, \
                 COALESCE(item_sizes.pinned_count, 0)::bigint AS pinned_count, \
                 COALESCE(item_sizes.media_entry_count, 0)::bigint AS media_entry_count, \
-                COALESCE(item_sizes.pinned_bytes, 0)::bigint AS pinned_bytes \
+                COALESCE(item_sizes.pinned_bytes, 0)::bigint AS pinned_bytes, \
+                item_sizes.source_providers AS source_providers \
          FROM media_items \
          LEFT JOIN item_sizes ON item_sizes.item_id = media_items.id \
          LEFT JOIN media_items parent_season \

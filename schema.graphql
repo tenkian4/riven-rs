@@ -1055,6 +1055,11 @@ type MediaItemListRow {
 	"""
 	pinnedBytes: Int!
 	"""
+	Comma-separated distinct downloader/provider labels across this item's
+	downloaded media entries (e.g. `"alldebrid"`, `"usenet"`, or `"alldebrid, usenet"`).
+	"""
+	sourceProviders: String
+	"""
 	Absolute artwork URL for the parent show, resolved the same way as the
 	row's own poster.
 	"""

@@ -57,6 +57,9 @@ pub struct MediaItemListRow {
     pub media_entry_count: i64,
     /// Total bytes pinned (or currently downloading) under this item.
     pub pinned_bytes: i64,
+    /// Comma-separated distinct downloader/provider labels across this item's
+    /// downloaded media entries (e.g. `"alldebrid"`, `"usenet"`, or `"alldebrid, usenet"`).
+    pub source_providers: Option<String>,
 }
 
 #[async_graphql::ComplexObject]
