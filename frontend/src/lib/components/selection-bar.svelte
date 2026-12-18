@@ -118,9 +118,9 @@
         disabled={actionInProgress}
         onclick={onClick}
         class={cn(
-            "h-9 justify-center gap-1.5 rounded-xl border px-2.5 text-xs transition-all sm:gap-2 sm:border-0 sm:bg-transparent sm:px-3 sm:text-sm",
+            "h-9 w-full justify-start gap-2.5 rounded-xl border px-3 text-sm transition-all sm:w-auto sm:justify-center sm:gap-2 sm:border-0 sm:bg-transparent",
             variant === "destructive"
-                ? "border-destructive/30 bg-destructive/10 text-destructive hover:bg-destructive/20 sm:text-popover-foreground sm:hover:bg-destructive/15 sm:hover:text-destructive col-span-full sm:col-span-1"
+                ? "border-destructive/30 bg-destructive/10 text-destructive hover:bg-destructive/20 sm:text-popover-foreground sm:hover:bg-destructive/15 sm:hover:text-destructive"
                 : "border-border/60 bg-background/50 hover:bg-accent"
         )}>
         {#if actionInProgress}
@@ -135,7 +135,7 @@
 {#if store.count > 0}
     <div
         transition:fly={{ y: 100, duration: 400, easing: cubicOut }}
-        class="border-border bg-popover/95 text-popover-foreground fixed bottom-24 left-1/2 z-40 flex w-[calc(100vw-1rem)] max-w-md -translate-x-1/2 flex-col gap-2.5 rounded-2xl border p-3 shadow-2xl backdrop-blur-xl sm:w-auto sm:max-w-[calc(100vw-1rem)] sm:flex-row sm:flex-wrap sm:items-center sm:justify-center sm:gap-2 sm:rounded-3xl sm:p-2 sm:pl-4 md:bottom-8">
+        class="border-border bg-popover/95 text-popover-foreground fixed bottom-24 left-1/2 z-40 flex w-[calc(100vw-2rem)] max-w-xs -translate-x-1/2 flex-col gap-2 rounded-2xl border p-3 shadow-2xl backdrop-blur-xl sm:w-auto sm:max-w-[calc(100vw-1rem)] sm:flex-row sm:flex-wrap sm:items-center sm:justify-center sm:gap-2 sm:rounded-3xl sm:p-2 sm:pl-4 md:bottom-8">
         <div class="flex w-full items-center justify-between gap-2 sm:mr-4 sm:w-auto">
             <div class="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">
                 <div
@@ -159,11 +159,7 @@
         <div class="bg-border h-px w-full sm:hidden"></div>
         <div class="bg-border mx-1 hidden h-8 w-px sm:block"></div>
 
-        <div
-            class={cn(
-                "grid w-full gap-1.5 sm:flex sm:w-auto sm:flex-wrap sm:items-center sm:gap-1",
-                canPin ? "grid-cols-3" : "grid-cols-2"
-            )}>
+        <div class="grid w-full grid-cols-1 gap-1 sm:flex sm:w-auto sm:flex-wrap sm:items-center">
             {#if canReset}
                 {@render actionButton("Reset", { component: ListChecks }, () => {
                     pendingAction = "reset";
