@@ -118,36 +118,52 @@
         disabled={actionInProgress}
         onclick={onClick}
         class={cn(
-            "h-9 gap-2 rounded-xl px-3 transition-all",
+            "h-9 justify-center gap-1.5 rounded-xl border px-2.5 text-xs transition-all sm:gap-2 sm:border-0 sm:bg-transparent sm:px-3 sm:text-sm",
             variant === "destructive"
-                ? "hover:bg-destructive/15 hover:text-destructive"
-                : "hover:bg-accent"
+                ? "border-destructive/30 bg-destructive/10 text-destructive hover:bg-destructive/20 sm:text-popover-foreground sm:hover:bg-destructive/15 sm:hover:text-destructive col-span-full sm:col-span-1"
+                : "border-border/60 bg-background/50 hover:bg-accent"
         )}>
         {#if actionInProgress}
-            <Loading2Circle class="h-3.5 w-3.5 animate-spin" />
+            <Loading2Circle class="h-3.5 w-3.5 shrink-0 animate-spin" />
         {:else}
-            <icon.component class="h-3.5 w-3.5" />
+            <icon.component class="h-3.5 w-3.5 shrink-0" />
         {/if}
-        {label}
+        <span class="truncate">{label}</span>
     </Button>
 {/snippet}
 
 {#if store.count > 0}
     <div
         transition:fly={{ y: 100, duration: 400, easing: cubicOut }}
-        class="border-border bg-popover/90 text-popover-foreground fixed bottom-24 left-1/2 z-40 flex max-w-[calc(100vw-1rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-3xl border p-2 shadow-2xl backdrop-blur-xl sm:pl-4 md:bottom-8">
-        <div class="flex items-center gap-3 sm:mr-4">
-            <div
-                class="bg-primary/20 text-primary flex h-8 min-w-8 items-center justify-center rounded-xl px-2 text-sm font-bold">
-                {store.count.toLocaleString()}
+        class="border-border bg-popover/95 text-popover-foreground fixed bottom-24 left-1/2 z-40 flex w-[calc(100vw-1rem)] max-w-md -translate-x-1/2 flex-col gap-2.5 rounded-2xl border p-3 shadow-2xl backdrop-blur-xl sm:w-auto sm:max-w-[calc(100vw-1rem)] sm:flex-row sm:flex-wrap sm:items-center sm:justify-center sm:gap-2 sm:rounded-3xl sm:p-2 sm:pl-4 md:bottom-8">
+        <div class="flex w-full items-center justify-between gap-2 sm:mr-4 sm:w-auto">
+            <div class="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">
+                <div
+                    class="bg-primary/20 text-primary flex h-7 min-w-7 items-center justify-center rounded-xl px-2 text-xs font-bold sm:h-8 sm:min-w-8 sm:text-sm">
+                    {store.count.toLocaleString()}
+                </div>
+                <span class="text-muted-foreground text-xs font-medium sm:text-sm">Selected</span>
+                {@render extra?.()}
             </div>
-            <span class="text-muted-foreground text-sm font-medium">Selected</span>
-            {@render extra?.()}
+
+            <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Clear selection"
+                class="hover:bg-accent h-8 w-8 shrink-0 rounded-xl sm:hidden"
+                onclick={() => store.clear()}>
+                <X class="h-4 w-4" />
+            </Button>
         </div>
 
+        <div class="bg-border h-px w-full sm:hidden"></div>
         <div class="bg-border mx-1 hidden h-8 w-px sm:block"></div>
 
-        <div class="flex flex-wrap items-center gap-1">
+        <div
+            class={cn(
+                "grid w-full gap-1.5 sm:flex sm:w-auto sm:flex-wrap sm:items-center sm:gap-1",
+                canPin ? "grid-cols-3" : "grid-cols-2"
+            )}>
             {#if canReset}
                 {@render actionButton("Reset", { component: ListChecks }, () => {
                     pendingAction = "reset";
@@ -175,13 +191,13 @@
                 )}
             {/if}
 
-            <div class="bg-border mx-1 h-8 w-px"></div>
+            <div class="bg-border mx-1 hidden h-8 w-px sm:block"></div>
 
             <Button
                 variant="ghost"
                 size="icon"
                 aria-label="Clear selection"
-                class="hover:bg-accent h-9 w-9 rounded-xl"
+                class="hover:bg-accent hidden h-9 w-9 rounded-xl sm:inline-flex"
                 onclick={() => store.clear()}>
                 <X class="h-4 w-4" />
             </Button>
