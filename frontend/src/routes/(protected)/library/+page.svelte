@@ -485,6 +485,7 @@
                 liveTotalItems = d.totalItems;
                 typeOptions = d.typeOptions;
                 stateOptions = d.stateOptions;
+                if (canPin) void refreshPinSummary();
 
                 if (typeof window !== "undefined" && !page.url.searchParams.has("limit")) {
                     const defaultLimit = getLimitOptions(getGridColumns(window.innerWidth))[0].value;
@@ -524,7 +525,9 @@
     });
 
     $effect(() => {
-        return subscribeToRivenMediaEvents(refreshLiveLibrary);
+        return subscribeToRivenMediaEvents(() => {
+            void Promise.all([refreshLiveLibrary(), refreshPinSummary()]);
+        });
     });
 </script>
 
@@ -1404,7 +1407,9 @@
             </div>
         {/if}
 
-        <SelectionBar store={itemsStore} onDone={refreshLiveLibrary}>
+        <SelectionBar
+            store={itemsStore}
+            onDone={() => Promise.all([refreshLiveLibrary(), refreshPinSummary()])}>
             {#snippet extra()}
                 {#if canSelectAllMatching}
                     <button
