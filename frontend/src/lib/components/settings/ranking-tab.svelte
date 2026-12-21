@@ -51,16 +51,25 @@
     const customProfileCount = $derived(
         customProfiles.filter((profile) => !profile.is_builtin).length
     );
+    const activeEnabledProfile = $derived(
+        customProfiles.find((profile) => profile.enabled) ?? null
+    );
+    const activeEnabledLabel = $derived(
+        activeEnabledProfile
+            ? (qualityProfiles.find((profile) => profile.id === activeEnabledProfile.name)?.label ??
+                  activeEnabledProfile.name)
+            : "Global / Default"
+    );
     const activeProfileLabel = $derived(
         qualityProfiles.find((profile) => profile.id === activeProfileName)?.label ??
             activeProfileName ??
-            "Global ranking"
+            "Global / Default"
     );
     const activeProfileDescription = $derived(
         qualityProfiles.find((profile) => profile.id === activeProfileName)?.description ??
             (activeProfileName
                 ? "Custom ranking rules for this profile."
-                : "Default ranking rules used when no profile override is active.")
+                : "Default ranking rules used when no profile override is enabled.")
     );
     const rankJson = $derived(JSON.stringify(rank));
     const hasUnsavedChanges = $derived(savedRankJson !== "" && rankJson !== savedRankJson);
@@ -159,8 +168,14 @@
     <div class="space-y-8">
         {#if qualityProfiles.length > 0 || customProfiles.length > 0}
             <section class="space-y-4">
-                <div>
+                <div class="flex flex-wrap items-center justify-between gap-2">
                     <h2 class="text-lg font-semibold">Ranking Profiles</h2>
+                    <span
+                        class="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium {activeEnabledProfile
+                            ? 'border-primary/40 bg-primary/10 text-primary'
+                            : 'border-border bg-muted/60 text-muted-foreground'}">
+                        Active: {activeEnabledLabel}
+                    </span>
                 </div>
 
                 {#if qualityProfiles.length > 0}
@@ -213,9 +228,9 @@
                                         <Label
                                             for={`ranking-profile-${profile.id}`}
                                             class="cursor-pointer text-xs {enabled
-                                                ? 'text-foreground font-medium'
+                                                ? 'text-primary font-medium'
                                                 : 'text-muted-foreground font-normal'}">
-                                            {enabled ? "Enabled" : "Disabled"}
+                                            Enabled
                                         </Label>
                                         <Switch
                                             id={`ranking-profile-${profile.id}`}
@@ -287,9 +302,9 @@
                                         <Label
                                             for={`ranking-custom-profile-${profile.id}`}
                                             class="cursor-pointer text-xs {profile.enabled
-                                                ? 'text-foreground font-medium'
+                                                ? 'text-primary font-medium'
                                                 : 'text-muted-foreground font-normal'}">
-                                            {profile.enabled ? "Enabled" : "Disabled"}
+                                            Enabled
                                         </Label>
                                         <Switch
                                             id={`ranking-custom-profile-${profile.id}`}

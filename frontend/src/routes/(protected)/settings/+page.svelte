@@ -118,10 +118,28 @@
 
     async function toggleProfileEnabled(name: string, enabled: boolean) {
         try {
+            if (enabled) {
+                const others = customProfiles.filter((p) => p.enabled && p.name !== name);
+                await Promise.all(
+                    others.map((p) =>
+                        gqlClient<{ setProfileEnabled: unknown }>(SET_PROFILE_ENABLED, {
+                            name: p.name,
+                            enabled: false
+                        })
+                    )
+                );
+            }
             await gqlClient<{ setProfileEnabled: unknown }>(SET_PROFILE_ENABLED, { name, enabled });
             const data = await gqlClient<{ customProfiles: CustomProfile[] }>(CUSTOM_PROFILES);
             customProfiles = data.customProfiles ?? customProfiles;
-            toast.success(`Profile "${name}" ${enabled ? "enabled" : "disabled"}`);
+            const anyEnabled = customProfiles.some((p) => p.enabled);
+            if (enabled) {
+                toast.success(`Profile "${name}" enabled`);
+            } else if (!anyEnabled) {
+                toast.success("No profile enabled — using Global / Default");
+            } else {
+                toast.success(`Profile "${name}" disabled`);
+            }
         } catch {
             toast.error("Failed to update profile");
         }
