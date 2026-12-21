@@ -60,7 +60,7 @@ anything outside the markers survives regeneration. -->
 | `RIVEN_SETTING__RECONCILE_SCHEDULED_REINDEXES` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:54` |
 | `RIVEN_SETTING__RETRY_INTERVAL_SECS` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:34` |
 | `RIVEN_SETTING__SCHEDULE_OFFSET_MINUTES` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:44` |
-| `RIVEN_SETTING__SETUP_COMPLETED` | variable | `crates/riven-api/src/schema/queries/settings.rs:135` |
+| `RIVEN_SETTING__SETUP_COMPLETED` | variable | `crates/riven-api/src/schema/queries/settings.rs:134` |
 | `RIVEN_SETTING__UNKNOWN_AIR_DATE_OFFSET_DAYS` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:49` |
 | `RIVEN_SETTING__VFS_DEBUG_LOGGING` | variable | `crates/riven-api/src/schema/queries/settings/general.rs:100` |
 | `RIVEN_STATIC_DIR` | variable | `crates/riven-api/src/server.rs:172` |
