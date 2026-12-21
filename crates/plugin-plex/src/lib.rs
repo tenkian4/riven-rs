@@ -1,17 +1,19 @@
 use async_trait::async_trait;
 use serde::Deserialize;
+use std::collections::HashMap;
 use std::time::{Duration, Instant};
 use tokio::sync::RwLock;
 
 use riven_core::events::{DownloadSuccessInfo, EventType, HookResponse};
 use riven_core::http::HttpServiceProfile;
-use riven_core::plugin::{Plugin, PluginContext};
+use riven_core::plugin::{ContentCollection, Plugin, PluginContext};
 use riven_core::settings::{FilesystemSettings, LibraryProfileMembership, PluginSettings};
 use riven_core::types::{ActivePlaybackSession, PlaybackMethod, PlaybackState, artwork_path};
 use riven_db::repo;
 
 mod client;
 mod paths;
+mod watchlist;
 
 use client::{
     PlexSection, find_rating_key_by_title_year, get_active_sessions, get_artwork,
@@ -20,14 +22,24 @@ use client::{
 #[cfg(test)]
 use client::{map_playback_method, map_playback_state};
 use paths::{effective_library_path, entry_vfs_dirs, load_filesystem_settings};
+use watchlist::{
+    DEFAULT_WATCHLIST_INTERVAL_MINS, PLEX_DISCOVER_URL, WatchlistGuids, cache_guids,
+    fetch_discover_guids, fetch_watchlist_items, get_bool_or, insert_watchlist_item,
+    needs_metadata_lookup, parse_guids, should_poll,
+};
 
 const SECTIONS_CACHE_TTL: Duration = Duration::from_secs(300);
 
 pub(crate) const PROFILE: HttpServiceProfile = HttpServiceProfile::new("plex");
+/// Separate profile so a 429 or outage from `discover.provider.plex.tv` never
+/// pauses local Plex library refreshes or playback session checks.
+pub(crate) const DISCOVER_PROFILE: HttpServiceProfile = HttpServiceProfile::new("plex_discover");
 
 #[derive(Default)]
 pub struct PlexPlugin {
     sections_cache: RwLock<Option<(Instant, Vec<PlexSection>)>>,
+    last_watchlist_poll: RwLock<Option<Instant>>,
+    watchlist_guid_cache: RwLock<HashMap<String, WatchlistGuids>>,
 }
 
 #[async_trait]
@@ -42,6 +54,7 @@ impl Plugin for PlexPlugin {
 
     fn subscribed_events(&self) -> &[EventType] {
         &[
+            EventType::ContentServiceRequested,
             EventType::MediaItemDownloadSuccess,
             EventType::ActivePlaybackSessionsRequested,
             EventType::ArtworkRequested,
@@ -68,7 +81,141 @@ impl Plugin for PlexPlugin {
                 .with_default("/mount")
                 .with_placeholder("/mount")
                 .with_description("Path Plex uses to reference the VFS mount."),
+            SettingField::new("watchlist", "Enable Watchlist Sync", FieldType::Boolean)
+                .with_default("false")
+                .with_description(
+                    "Sync items from your Plex Watchlist into Riven (additive only: removing from the watchlist will not delete items).",
+                ),
+            SettingField::new("watchlistmovies", "Watchlist Movies", FieldType::Boolean)
+                .with_default("true")
+                .with_description("Auto-add movies from your Plex Watchlist."),
+            SettingField::new("watchlistshows", "Watchlist TV Shows", FieldType::Boolean)
+                .with_default("true")
+                .with_description("Auto-add TV shows from your Plex Watchlist."),
+            SettingField::new(
+                "watchlistintervalmins",
+                "Watchlist Poll Interval (Minutes)",
+                FieldType::Number,
+            )
+            .with_default("10")
+            .with_placeholder("10")
+            .with_description("Minimum minutes between polls of Plex Discover Watchlist."),
         ]
+    }
+
+    async fn on_content_service_requested(
+        &self,
+        ctx: &PluginContext,
+    ) -> anyhow::Result<HookResponse> {
+        if !ctx.settings.get_bool("watchlist") {
+            return Ok(ContentCollection::default().into_hook_response());
+        }
+
+        let include_movies = get_bool_or(&ctx.settings, "watchlistmovies", true);
+        let include_shows = get_bool_or(&ctx.settings, "watchlistshows", true);
+        if !include_movies && !include_shows {
+            return Ok(ContentCollection::default().into_hook_response());
+        }
+
+        let interval_mins = ctx
+            .settings
+            .get_parsed_or("watchlistintervalmins", DEFAULT_WATCHLIST_INTERVAL_MINS)
+            .max(1);
+        let interval = Duration::from_secs(interval_mins.saturating_mul(60));
+        let now = Instant::now();
+        {
+            let last_poll = self.last_watchlist_poll.read().await;
+            if !should_poll(*last_poll, now, interval) {
+                tracing::debug!(
+                    interval_mins,
+                    "plex watchlist poll skipped (interval not elapsed)"
+                );
+                return Ok(ContentCollection::default().into_hook_response());
+            }
+        }
+
+        let plex_token = ctx.require_setting("plextoken")?;
+        let items = fetch_watchlist_items(&ctx.http, plex_token, PLEX_DISCOVER_URL).await?;
+        let mut content = ContentCollection::default();
+
+        for item in items {
+            let item_type = item.item_type.to_ascii_lowercase();
+            let mut guids = parse_guids(&item.guids, item.primary_guid.as_deref());
+
+            if needs_metadata_lookup(&item_type, &guids, include_movies, include_shows) {
+                let cached = self
+                    .watchlist_guid_cache
+                    .read()
+                    .await
+                    .get(&item.rating_key)
+                    .cloned();
+                if let Some(cached_guids) = cached {
+                    guids = cached_guids;
+                } else {
+                    match fetch_discover_guids(
+                        &ctx.http,
+                        plex_token,
+                        PLEX_DISCOVER_URL,
+                        &item.rating_key,
+                    )
+                    .await
+                    {
+                        Ok(fetched) => {
+                            cache_guids(
+                                &mut *self.watchlist_guid_cache.write().await,
+                                item.rating_key.clone(),
+                                fetched.clone(),
+                            );
+                            guids = fetched;
+                        }
+                        Err(e) => {
+                            tracing::warn!(
+                                rating_key = item.rating_key,
+                                title = item.title,
+                                error = %e,
+                                "failed to fetch plex discover metadata for watchlist item"
+                            );
+                            continue;
+                        }
+                    }
+                }
+            } else if !guids.is_empty() {
+                cache_guids(
+                    &mut *self.watchlist_guid_cache.write().await,
+                    item.rating_key.clone(),
+                    guids.clone(),
+                );
+            }
+
+            if !insert_watchlist_item(
+                &mut content,
+                &item_type,
+                &guids,
+                include_movies,
+                include_shows,
+            ) && ((item_type == "movie" && include_movies)
+                || (item_type == "show" && include_shows))
+            {
+                tracing::debug!(
+                    rating_key = item.rating_key,
+                    title = item.title,
+                    item_type,
+                    "skipping plex watchlist item without usable external IDs"
+                );
+            }
+        }
+
+        // Advance the poll timestamp only after a successful fetch so a transient
+        // Discover outage recovers on the next scheduler tick.
+        *self.last_watchlist_poll.write().await = Some(Instant::now());
+
+        tracing::info!(
+            movies = content.movie_count(),
+            shows = content.show_count(),
+            "plex watchlist sync completed"
+        );
+
+        Ok(content.into_hook_response())
     }
 
     async fn on_download_success(

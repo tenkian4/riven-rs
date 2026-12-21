@@ -1,8 +1,13 @@
 # Plex
 
-Media server integration. On a successful download it refreshes the Plex library section
-containing the new file, and it reports active playback sessions back to the core so the
-VFS knows which files are in use.
+Media server integration and optional Plex Watchlist content source. On a successful
+download it refreshes the Plex library section containing the new file, and it reports
+active playback sessions back to the core so the VFS knows which files are in use.
+
+When `watchlist` is enabled, Riven polls `https://discover.provider.plex.tv` using the
+configured `plextoken` (at most once every `watchlistintervalmins` minutes) and adds
+matching movies and/or TV shows. Syncing is additive-only (`external_request_id` is left
+unset), so removing a watched title from your Plex Watchlist will not delete it from Riven.
 
 The token is a Plex `X-Plex-Token`, not your account password — the
 [Plex support article](https://support.plex.tv/articles/204059436) covers how to obtain
@@ -21,6 +26,7 @@ long to become visible to Riven.
 
 Subscribes to:
 
+- `riven.content-service.requested`
 - `riven.media-item.download.success`
 - `riven.media-server.active-sessions.requested`
 - `riven.media-server.artwork.requested`
@@ -35,5 +41,9 @@ Set via environment variables prefixed with `RIVEN_PLUGIN_SETTING__PLEX__`, or i
 | `plextoken` | `RIVEN_PLUGIN_SETTING__PLEX__plextoken` | secret | Yes | — | — |
 | `plexserverurl` | `RIVEN_PLUGIN_SETTING__PLEX__plexserverurl` | url | Yes | — | — |
 | `plexlibrarypath` | `RIVEN_PLUGIN_SETTING__PLEX__plexlibrarypath` | text | No | `/mount` | Path Plex uses to reference the VFS mount. |
+| `watchlist` | `RIVEN_PLUGIN_SETTING__PLEX__watchlist` | boolean | No | `false` | Sync items from your Plex Watchlist into Riven (additive only: removing from the watchlist will not delete items). |
+| `watchlistmovies` | `RIVEN_PLUGIN_SETTING__PLEX__watchlistmovies` | boolean | No | `true` | Auto-add movies from your Plex Watchlist. |
+| `watchlistshows` | `RIVEN_PLUGIN_SETTING__PLEX__watchlistshows` | boolean | No | `true` | Auto-add TV shows from your Plex Watchlist. |
+| `watchlistintervalmins` | `RIVEN_PLUGIN_SETTING__PLEX__watchlistintervalmins` | number | No | `10` | Minimum minutes between polls of Plex Discover Watchlist. |
 <!-- END GENERATED -->
 
