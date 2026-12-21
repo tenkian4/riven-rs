@@ -492,6 +492,11 @@ pub async fn load_active_profiles() -> Vec<(String, RankSettings)> {
         .collect();
 
     if result.is_empty() {
+        if let Ok(Some(raw)) = repo::get_setting("rank_settings").await
+            && let Ok(settings) = serde_json::from_value::<RankSettings>(raw)
+        {
+            return vec![("default".to_string(), settings.prepare())];
+        }
         return default_profiles();
     }
     result

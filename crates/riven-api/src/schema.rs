@@ -168,6 +168,7 @@ mod tests {
         ("setProfileEnabled", "ManageSettings"),
         ("setUpgradeCutoff", "ManageSettings"),
         ("updateProfileSettings", "ManageSettings"),
+        ("updateDefaultRankSettings", "ManageSettings"),
         ("updateSettings", "ManageSettings"),
         ("sendTestNotification", "ManageSettings"),
         ("completeInitialSetup", "ManageSettings"),

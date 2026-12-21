@@ -23,6 +23,7 @@
         saveAsProfile,
         toggleProfileEnabled,
         applyProfile,
+        editDefaultProfile,
         deleteCustomProfile,
         saveActiveProfileSettings
     }: {
@@ -36,6 +37,7 @@
         saveAsProfile: () => Promise<void>;
         toggleProfileEnabled: (name: string, enabled: boolean) => Promise<void>;
         applyProfile: (settings: Record<string, unknown>, profileName?: string) => void;
+        editDefaultProfile: () => void;
         deleteCustomProfile: (id: number, name: string) => Promise<void>;
         saveActiveProfileSettings: () => Promise<void>;
     } = $props();
@@ -170,12 +172,29 @@
             <section class="space-y-4">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                     <h2 class="text-lg font-semibold">Ranking Profiles</h2>
-                    <span
-                        class="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium {activeEnabledProfile
-                            ? 'border-primary/40 bg-primary/10 text-primary'
-                            : 'border-border bg-muted/60 text-muted-foreground'}">
-                        Active: {activeEnabledLabel}
-                    </span>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span
+                            class="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium {activeEnabledProfile
+                                ? 'border-primary/40 bg-primary/10 text-primary'
+                                : 'border-border bg-muted/60 text-muted-foreground'}">
+                            Active: {activeEnabledLabel}
+                        </span>
+                        {#if activeProfileName === null}
+                            <span
+                                class="border-primary/40 bg-primary/15 text-primary inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium">
+                                Editing Global / Default
+                            </span>
+                        {:else}
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                class="h-7 px-2.5 text-xs"
+                                onclick={editDefaultProfile}>
+                                Edit Global / Default
+                            </Button>
+                        {/if}
+                    </div>
                 </div>
 
                 {#if qualityProfiles.length > 0}

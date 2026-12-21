@@ -22,6 +22,7 @@
         DELETE_CUSTOM_PROFILE,
         SET_PROFILE_ENABLED,
         UPDATE_PROFILE_SETTINGS,
+        UPDATE_DEFAULT_RANK_SETTINGS,
         CUSTOM_PROFILES
     } from "#lib/components/settings/operations.js";
     import { untrack } from "svelte";
@@ -61,6 +62,9 @@
     let rank = $state<Record<string, unknown>>(
         untrack(() => JSON.parse(JSON.stringify(data.rankSettings ?? {})))
     );
+    let globalRankSettings = $state<Record<string, unknown>>(
+        untrack(() => JSON.parse(JSON.stringify(data.globalRankSettings ?? {})))
+    );
     const qualityProfiles: QualityProfile[] = untrack(() => data.qualityProfiles ?? []);
     let customProfiles = $state<CustomProfile[]>(untrack(() => data.customProfiles ?? []));
     let activeProfileName = $state<string | null>(untrack(() => data.initialProfileName ?? null));
@@ -72,15 +76,30 @@
         rank = JSON.parse(JSON.stringify(settings)) as Record<string, unknown>;
     }
 
+    function editDefaultProfile() {
+        applyProfile(globalRankSettings, undefined);
+    }
+
     async function saveActiveProfileSettings() {
-        if (!activeProfileName) return;
+        const settings = JSON.parse(JSON.stringify(rank)) as Record<string, unknown>;
+        if (!activeProfileName) {
+            try {
+                await gqlClient<{ updateDefaultRankSettings: unknown }>(
+                    UPDATE_DEFAULT_RANK_SETTINGS,
+                    { settings: rank }
+                );
+                globalRankSettings = settings;
+                return;
+            } catch {
+                throw new Error("Failed to update Global / Default ranking settings");
+            }
+        }
         try {
             await gqlClient<{ updateProfileSettings: unknown }>(UPDATE_PROFILE_SETTINGS, {
                 name: activeProfileName,
                 settings: rank
             });
 
-            const settings = JSON.parse(JSON.stringify(rank)) as Record<string, unknown>;
             const customProfile = customProfiles.find(
                 (profile) => profile.name === activeProfileName
             );
@@ -213,6 +232,7 @@
                     {saveAsProfile}
                     {toggleProfileEnabled}
                     {applyProfile}
+                    {editDefaultProfile}
                     {deleteCustomProfile}
                     {saveActiveProfileSettings} />
             </Tabs.Content>

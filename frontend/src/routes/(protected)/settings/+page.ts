@@ -17,6 +17,7 @@ import type {
 const RANK_PROFILES_QUERY = `query { qualityProfiles customProfiles }`;
 const RANK_SETTINGS_SCHEMA_QUERY = `query { rankSettingsSchema }`;
 const DEFAULT_RANK_PROFILE_QUERY = `query { defaultRankProfile }`;
+const GLOBAL_RANK_SETTINGS_QUERY = `query { globalRankSettings }`;
 const SETUP_GROUPS_QUERY = `query { setupGroups { id title description } }`;
 const INSTANCE_STATUS_QUERY = `
     query {
@@ -62,6 +63,7 @@ export const load: PageLoad = async ({ parent }) => {
 			setupGroupsData,
 			instanceStatusData,
 			defaultProfileData,
+			globalRankData,
 			managedUsers,
 		] = await Promise.all([
 			gqlClient<{ settingsSections: SettingsSection[] }>(
@@ -104,6 +106,10 @@ export const load: PageLoad = async ({ parent }) => {
 			}>(DEFAULT_RANK_PROFILE_QUERY, {}).catch(() => ({
 				defaultRankProfile: { name: null, settings: {} },
 			})),
+			gqlClient<{ globalRankSettings: Record<string, unknown> }>(
+				GLOBAL_RANK_SETTINGS_QUERY,
+				{},
+			).catch(() => ({ globalRankSettings: {} })),
 			isAdmin
 				? authClient.admin
 						.listUsers({
@@ -119,6 +125,7 @@ export const load: PageLoad = async ({ parent }) => {
 		return {
 			sections: sectionsData.settingsSections,
 			rankSettings: defaultProfileData.defaultRankProfile.settings,
+			globalRankSettings: globalRankData.globalRankSettings ?? {},
 			rankSettingsSchema: rankSchemaData.rankSettingsSchema,
 			initialProfileName: defaultProfileData.defaultRankProfile.name,
 			qualityProfiles: rankProfilesData.qualityProfiles ?? [],

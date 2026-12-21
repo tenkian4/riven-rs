@@ -65,6 +65,12 @@ impl CoreSettingsQuery {
             .unwrap_or(serde_json::Value::Array(vec![])))
     }
 
+    /// Global / Default ranking settings used when no profile is enabled.
+    async fn global_rank_settings(&self, ctx: &Context<'_>) -> Result<serde_json::Value> {
+        require_settings_access(ctx)?;
+        load_global_rank_settings_json().await
+    }
+
     async fn default_rank_profile(&self, ctx: &Context<'_>) -> Result<serde_json::Value> {
         require_settings_access(ctx)?;
         let db_profiles = repo::list_ranking_profiles().await.unwrap_or_default();
@@ -88,14 +94,7 @@ impl CoreSettingsQuery {
         }
 
         // Otherwise the global rank settings, with no active profile.
-        let settings: riven_rank::RankSettings = repo::get_setting("rank_settings")
-            .await?
-            .and_then(|v| serde_json::from_value(v).ok())
-            .unwrap_or_default();
-        let mut json = serde_json::to_value(&settings)
-            .map_err(|e| Error::new(format!("failed to serialise rank settings: {e}")))?;
-        strip_zero_ranks(&mut json);
-        inject_rank_defaults(&mut json);
+        let json = load_global_rank_settings_json().await?;
         Ok(serde_json::json!({ "name": serde_json::Value::Null, "settings": json }))
     }
 
@@ -207,6 +206,20 @@ impl CoreSettingsQuery {
         }
         Ok(sections)
     }
+}
+
+/// Load the Global / Default ranking settings JSON (falling back to the built-in
+/// `UltraHd` preset to match `riven_queue::discovery::default_profiles`).
+async fn load_global_rank_settings_json() -> Result<serde_json::Value> {
+    let settings: riven_rank::RankSettings = repo::get_setting("rank_settings")
+        .await?
+        .and_then(|v| serde_json::from_value(v).ok())
+        .unwrap_or_else(|| riven_rank::QualityProfile::UltraHd.base_settings());
+    let mut json = serde_json::to_value(&settings)
+        .map_err(|e| Error::new(format!("failed to serialise rank settings: {e}")))?;
+    strip_zero_ranks(&mut json);
+    inject_rank_defaults(&mut json);
+    Ok(json)
 }
 
 /// Strict boolean env var: `true` => Some(true), `false` => Some(false),

@@ -1250,6 +1250,8 @@ export type MutationRoot = {
   unpinFilesystemEntries: PinActionResult;
   /** Unpin all media entries belonging to the given movies, shows, seasons, or episodes (Admin only). */
   unpinMediaItems: PinActionResult;
+  /** Save the Global / Default ranking settings used when no profile is enabled. */
+  updateDefaultRankSettings: Scalars['Boolean']['output'];
   /**
    * Update settings for any profile (built-in or custom) by name.
    * For built-in profiles these are stored as overrides that get merged on
@@ -1485,6 +1487,11 @@ export type MutationRootUnpinMediaItemsArgs = {
 };
 
 
+export type MutationRootUpdateDefaultRankSettingsArgs = {
+  settings: Scalars['JSON']['input'];
+};
+
+
 export type MutationRootUpdateProfileSettingsArgs = {
   name: Scalars['String']['input'];
   settings: Scalars['JSON']['input'];
@@ -1712,6 +1719,8 @@ export type QueryRoot = {
   defaultRankProfile: Scalars['JSON']['output'];
   /** Diagnosis of why an item hasn't downloaded. `null` if there is no such item. */
   diagnosis?: Maybe<Diagnosis>;
+  /** Global / Default ranking settings used when no profile is enabled. */
+  globalRankSettings: Scalars['JSON']['output'];
   /**
    * Query and grab totals per indexer, busiest first. Counters are flushed
    * from memory once a minute, so the newest activity can lag by that much.

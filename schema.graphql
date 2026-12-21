@@ -1241,6 +1241,10 @@ type MutationRoot {
 	"""
 	updateProfileSettings(name: String!, settings: JSON!): Boolean!
 	"""
+	Save the Global / Default ranking settings used when no profile is enabled.
+	"""
+	updateDefaultRankSettings(settings: JSON!): Boolean!
+	"""
 	Mark the instance-wide first-run setup flow as completed.
 	"""
 	completeInitialSetup: Boolean!
@@ -1686,6 +1690,10 @@ type QueryRoot {
 	"""
 	qualityProfiles: JSON!
 	rankSettingsSchema: JSON!
+	"""
+	Global / Default ranking settings used when no profile is enabled.
+	"""
+	globalRankSettings: JSON!
 	defaultRankProfile: JSON!
 	"""
 	Return all ranking profiles (built-in + custom) with their enabled status.

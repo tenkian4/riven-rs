@@ -46,4 +46,5 @@ export const SAVE_CUSTOM_PROFILE = `mutation SaveCustomProfile($id: Int, $name: 
 export const DELETE_CUSTOM_PROFILE = `mutation DeleteCustomProfile($id: Int!) { deleteCustomProfile(id: $id) }`;
 export const SET_PROFILE_ENABLED = `mutation SetProfileEnabled($name: String!, $enabled: Boolean!) { setProfileEnabled(name: $name, enabled: $enabled) }`;
 export const UPDATE_PROFILE_SETTINGS = `mutation UpdateProfileSettings($name: String!, $settings: JSON!) { updateProfileSettings(name: $name, settings: $settings) }`;
+export const UPDATE_DEFAULT_RANK_SETTINGS = `mutation UpdateDefaultRankSettings($settings: JSON!) { updateDefaultRankSettings(settings: $settings) }`;
 export const CUSTOM_PROFILES = `query { customProfiles }`;

@@ -119,6 +119,21 @@ impl SettingsMutations {
         Ok(repo::update_profile_settings(&name, settings).await?)
     }
 
+    /// Save the Global / Default ranking settings used when no profile is enabled.
+    async fn update_default_rank_settings(
+        &self,
+        ctx: &Context<'_>,
+        settings: serde_json::Value,
+    ) -> Result<bool> {
+        require_settings_access(ctx)?;
+        let validated: riven_rank::RankSettings = serde_json::from_value(settings)
+            .map_err(|e| Error::new(format!("invalid rank settings: {e}")))?;
+        let canonical = serde_json::to_value(&validated)
+            .map_err(|e| Error::new(format!("failed to serialise rank settings: {e}")))?;
+        repo::set_setting("rank_settings", canonical).await?;
+        Ok(true)
+    }
+
     /// Mark the instance-wide first-run setup flow as completed.
     async fn complete_initial_setup(&self, ctx: &Context<'_>) -> Result<bool> {
         require_settings_access(ctx)?;
