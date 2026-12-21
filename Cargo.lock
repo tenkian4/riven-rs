@@ -3318,6 +3318,7 @@ dependencies = [
  "anyhow",
  "async-trait",
  "futures",
+ "reqwest",
  "riven-core",
  "riven-db",
  "serde",
