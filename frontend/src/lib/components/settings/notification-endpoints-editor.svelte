@@ -132,11 +132,13 @@
                             aria-label={`Locked by environment variable ${lockedByEnv}`}>
                             <Lock class="size-3 shrink-0" />
                         </Tooltip.Trigger>
-                        <Tooltip.Content side="top" class="max-w-xs text-xs">
+                        <Tooltip.Content
+                            side="top"
+                            class="max-w-[min(26rem,calc(100vw-2rem))] flex-col items-start gap-1 px-3 py-2 text-xs leading-relaxed">
                             <p class="font-medium">Locked by container environment</p>
-                            <p class="mt-0.5 opacity-90">
-                                Controlled by <code class="font-mono">{lockedByEnv}</code>. Remove
-                                or unset this environment variable to edit here.
+                            <p class="opacity-90">
+                                Controlled by <code class="font-mono break-all">{lockedByEnv}</code>.
+                                Remove or unset this environment variable to edit here.
                             </p>
                         </Tooltip.Content>
                     </Tooltip.Root>
