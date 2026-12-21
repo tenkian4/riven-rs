@@ -192,15 +192,39 @@
                                 </button>
                                 {@render upgradeSelect(profile.id)}
                                 <div
-                                    class="mt-3 flex items-center justify-between border-t pt-3 text-xs">
-                                    <span class="text-muted-foreground">
-                                        {selected ? "Editing" : "Edit"}
-                                    </span>
-                                    <Switch
-                                        class={settingsSwitchClass}
-                                        checked={enabled}
-                                        onCheckedChange={(next) =>
-                                            setProfileEnabled(profile.id, next)} />
+                                    class="mt-3 flex flex-wrap items-center justify-between gap-2 border-t pt-3 text-xs">
+                                    {#if selected}
+                                        <span
+                                            class="border-primary/40 bg-primary/15 text-primary inline-flex items-center rounded-full border px-2 py-0.5 font-medium">
+                                            Editing
+                                        </span>
+                                    {:else}
+                                        <Button
+                                            type="button"
+                                            variant="outline"
+                                            size="sm"
+                                            class="h-7 px-2.5 text-xs"
+                                            onclick={() =>
+                                                selectProfile(profile.settings, profile.id)}>
+                                            Edit rules
+                                        </Button>
+                                    {/if}
+                                    <div class="flex items-center gap-2">
+                                        <Label
+                                            for={`ranking-profile-${profile.id}`}
+                                            class="cursor-pointer text-xs {enabled
+                                                ? 'text-foreground font-medium'
+                                                : 'text-muted-foreground font-normal'}">
+                                            {enabled ? "Enabled" : "Disabled"}
+                                        </Label>
+                                        <Switch
+                                            id={`ranking-profile-${profile.id}`}
+                                            class={settingsSwitchClass}
+                                            aria-label={`Enable ${profile.label}`}
+                                            checked={enabled}
+                                            onCheckedChange={(next) =>
+                                                setProfileEnabled(profile.id, next)} />
+                                    </div>
                                 </div>
                             </div>
                         {/each}
@@ -233,11 +257,24 @@
                                 </button>
                                 <div class="mx-3">{@render upgradeSelect(profile.name)}</div>
                                 <div
-                                    class="mx-3 mt-3 flex items-center justify-between border-t pt-3 pb-3 text-xs">
-                                    <span class="flex items-center gap-3">
-                                        <span class="text-muted-foreground">
-                                            {selected ? "Editing" : "Edit"}
-                                        </span>
+                                    class="mx-3 mt-3 flex flex-wrap items-center justify-between gap-2 border-t pt-3 pb-3 text-xs">
+                                    <span class="flex items-center gap-2">
+                                        {#if selected}
+                                            <span
+                                                class="border-primary/40 bg-primary/15 text-primary inline-flex items-center rounded-full border px-2 py-0.5 font-medium">
+                                                Editing
+                                            </span>
+                                        {:else}
+                                            <Button
+                                                type="button"
+                                                variant="outline"
+                                                size="sm"
+                                                class="h-7 px-2.5 text-xs"
+                                                onclick={() =>
+                                                    selectProfile(profile.settings, profile.name)}>
+                                                Edit rules
+                                            </Button>
+                                        {/if}
                                         <button
                                             type="button"
                                             onclick={() =>
@@ -246,11 +283,22 @@
                                             Delete
                                         </button>
                                     </span>
-                                    <Switch
-                                        class={settingsSwitchClass}
-                                        checked={profile.enabled}
-                                        onCheckedChange={(next) =>
-                                            setProfileEnabled(profile.name, next)} />
+                                    <div class="flex items-center gap-2">
+                                        <Label
+                                            for={`ranking-custom-profile-${profile.id}`}
+                                            class="cursor-pointer text-xs {profile.enabled
+                                                ? 'text-foreground font-medium'
+                                                : 'text-muted-foreground font-normal'}">
+                                            {profile.enabled ? "Enabled" : "Disabled"}
+                                        </Label>
+                                        <Switch
+                                            id={`ranking-custom-profile-${profile.id}`}
+                                            class={settingsSwitchClass}
+                                            aria-label={`Enable ${profile.name}`}
+                                            checked={profile.enabled}
+                                            onCheckedChange={(next) =>
+                                                setProfileEnabled(profile.name, next)} />
+                                    </div>
                                 </div>
                             </div>
                         {/each}
