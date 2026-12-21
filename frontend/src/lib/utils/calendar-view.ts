@@ -134,6 +134,7 @@ export function normalizeCalendarEvents(
 	todayKey: string,
 ): CalendarDisplayEvent[] {
 	const out: CalendarDisplayEvent[] = [];
+	const seenIds = new Set<string>();
 
 	for (const row of rows) {
 		const theatricalKey = extractIsoDateKey(row.airedAt);
@@ -145,6 +146,10 @@ export function normalizeCalendarEvents(
 			dateKey: string,
 			releaseKind: CalendarReleaseKind,
 		) => {
+			const id = `${row.itemId}:${releaseKind}:${dateKey}`;
+			if (seenIds.has(id)) return;
+			seenIds.add(id);
+
 			const status = resolveEventStatus(dateKey, todayKey, row.lastState);
 			let subtitle: string;
 			let compactLabel: string;
@@ -172,7 +177,7 @@ export function normalizeCalendarEvents(
 			}
 
 			out.push({
-				id: `${row.itemId}:${releaseKind}:${dateKey}`,
+				id,
 				itemId: row.itemId,
 				showTitle: row.showTitle,
 				episodeTitle: row.episodeTitle ?? null,

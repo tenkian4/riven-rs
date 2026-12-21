@@ -250,7 +250,9 @@ pub async fn get_calendar_entries(
                   AND mi.streaming_at > CURRENT_DATE)
            ORDER BY COALESCE(mi.streaming_at, mi.aired_at) ASC
            LIMIT $1)
-           UNION ALL
+           -- UNION (not UNION ALL) deduplicates movies that match both halves,
+           -- e.g. a theatrical release within `history_days` with a future `streaming_at`.
+           UNION
            (SELECT {COLUMNS}
            WHERE $2 > 0
              AND mi.item_type IN ('movie', 'episode')

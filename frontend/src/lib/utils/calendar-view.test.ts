@@ -185,3 +185,25 @@ test("summarizeMonthEvents and grid builders compute accurate month & week range
 	assert.match(ics, /SUMMARY:Future Streaming \(Streaming\)/);
 	assert.match(ics, /DTSTART;VALUE=DATE:20261229/);
 });
+
+test("normalizeCalendarEvents deduplicates identical rows from overlapping upcoming/history windows", () => {
+	const duplicateMovie = {
+		itemId: 1947938,
+		showTitle: "Focker In-Law",
+		itemType: "movie",
+		airedAt: "2026-11-21",
+		streamingAt: "2026-12-29",
+		tmdbId: "1400336",
+		lastState: "Scraped",
+	};
+	const events = normalizeCalendarEvents(
+		[duplicateMovie, { ...duplicateMovie }],
+		"2026-12-21",
+	);
+
+	assert.equal(events.length, 2);
+	assert.deepEqual(
+		events.map((e) => e.id),
+		["1947938:movie:2026-11-21", "1947938:streaming:2026-12-29"],
+	);
+});
