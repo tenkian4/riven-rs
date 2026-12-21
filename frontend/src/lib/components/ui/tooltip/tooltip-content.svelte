@@ -37,7 +37,7 @@
 			{#snippet child({ props })}
 				<div
 					class={cn(
-						"size-2.5 translate-y-[calc(-50%_-_2px)] rotate-45 rounded-[2px] z-50 bg-popover fill-popover data-[side=bottom]:-translate-x-1/2 data-[side=bottom]:-translate-y-[calc(-50%_+_1px)] data-[side=left]:-translate-y-[calc(50%_-_3px)] data-[side=right]:translate-x-[calc(50%_+_2px)] data-[side=right]:translate-y-1/2 data-[side=top]:translate-x-1/2 data-[side=top]:translate-y-[calc(-50%_+_2px)]",
+						"size-2.5 translate-y-[calc(-50%_-_2px)] rotate-45 z-50 bg-popover border-primary/30 fill-popover data-[side=bottom]:-translate-x-1/2 data-[side=bottom]:-translate-y-[calc(-50%_+_1px)] data-[side=bottom]:rounded-tl-[2px] data-[side=bottom]:border-t data-[side=bottom]:border-l data-[side=left]:-translate-y-[calc(50%_-_3px)] data-[side=left]:rounded-tr-[2px] data-[side=left]:border-t data-[side=left]:border-r data-[side=right]:translate-x-[calc(50%_+_2px)] data-[side=right]:translate-y-1/2 data-[side=right]:rounded-bl-[2px] data-[side=right]:border-b data-[side=right]:border-l data-[side=top]:translate-x-1/2 data-[side=top]:translate-y-[calc(-50%_+_1px)] data-[side=top]:rounded-br-[2px] data-[side=top]:border-r data-[side=top]:border-b",
 						arrowClasses
 					)}
 					{...props}
