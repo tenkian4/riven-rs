@@ -66,7 +66,7 @@ is not optional.
 
 | Plugin | Settings | Required settings |
 | --- | --- | --- |
-| [plex](plex.md) | 3 | `plextoken`, `plexserverurl` |
+| [plex](plex.md) | 7 | `plextoken`, `plexserverurl` |
 | [emby](emby.md) | 3 | `url`, `apikey` |
 | [jellyfin](jellyfin.md) | 3 | `url`, `apikey` |
 
