@@ -73,13 +73,62 @@ pub fn is_sample_file(path: &str) -> bool {
         .any(|token| token == "sample")
 }
 
-/// Video files eligible for media persistence. Samples are excluded so a
-/// preview clip is never persisted as the item's media — even when the full
-/// file is missing from the payload (e.g. failed RAR assembly), in which case
-/// the stream should fail and be blacklisted rather than "succeed" with a
-/// 30-second clip.
+const DECOY_DIRS: &[&str] = &["readme", "rarbg", "codec", "codecs", "disclaimer"];
+const DECOY_STEMS: &[&str] = &[
+    "readme",
+    "read me",
+    "codec",
+    "install codec",
+    "get codec",
+    "rarbg",
+    "rarbg com",
+    "disclaimer",
+    "password",
+    "how to watch",
+    "watch online",
+    "notice",
+    "warning",
+];
+
+/// Spam/decoy video files commonly placed inside fake torrents (e.g.
+/// `/readme/readme.mkv` padded to 1.4–2.0 GiB behind a spoofed scene name).
+/// Matches exact directory segments or exact normalised file stems so real
+/// titles containing those words (e.g. "Warning.Sign.1985.mkv") are unaffected.
+pub fn is_decoy_file(path: &str) -> bool {
+    let segments: Vec<String> = path
+        .split(['/', '\\'])
+        .filter(|s| !s.is_empty())
+        .map(|s| s.to_ascii_lowercase())
+        .collect();
+    if segments.len() > 1
+        && segments[..segments.len() - 1]
+            .iter()
+            .any(|dir| DECOY_DIRS.contains(&dir.as_str()))
+    {
+        return true;
+    }
+
+    let Some(filename) = segments.last() else {
+        return false;
+    };
+    let stem = filename
+        .rsplit_once('.')
+        .map(|(s, _)| s)
+        .unwrap_or(filename);
+    let normalised = stem
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
+    DECOY_STEMS.contains(&normalised.as_str())
+}
+
+/// Video files eligible for media persistence. Samples and decoy files are
+/// excluded so a preview clip or spam placeholder is never persisted as the
+/// item's media — even when the real file is missing from the payload, in which
+/// case the stream fails and is blacklisted rather than "succeeding".
 pub fn is_persistable_video_file(filename: &str) -> bool {
-    is_video_file(filename) && !is_sample_file(filename)
+    is_video_file(filename) && !is_sample_file(filename) && !is_decoy_file(filename)
 }
 
 pub use riven_core::filename::looks_obfuscated;
@@ -181,7 +230,8 @@ pub fn select_episode_files<'a>(
 #[cfg(test)]
 mod tests {
     use super::{
-        is_persistable_video_file, is_sample_file, matches_episode_lookup, parse_file_path,
+        is_decoy_file, is_persistable_video_file, is_sample_file, matches_episode_lookup,
+        parse_file_path,
     };
     use crate::application::download::candidates::tests::media_item;
     use crate::discovery::ShowEpisode;
@@ -252,6 +302,23 @@ mod tests {
         assert!(!is_sample_file("Free.Samples.2012.1080p.BluRay.mkv"));
         assert!(is_persistable_video_file(
             "top.gear.s23e03.1080p.bluray.x264-ouija.mkv"
+        ));
+    }
+
+    #[test]
+    fn decoy_files_are_detected_and_excluded() {
+        assert!(is_decoy_file("/readme/readme.mkv"));
+        assert!(is_decoy_file("README/movie.mkv"));
+        assert!(is_decoy_file("readme.mp4"));
+        assert!(is_decoy_file("Read_Me.mkv"));
+        assert!(is_decoy_file("RARBG.com.mp4"));
+        assert!(is_decoy_file("install.codec.mkv"));
+        assert!(!is_persistable_video_file("/readme/readme.mkv"));
+
+        assert!(!is_decoy_file("Warning.Sign.1985.1080p.BluRay.mkv"));
+        assert!(!is_decoy_file("Read.Me.First.2020.1080p.WEB.mkv"));
+        assert!(is_persistable_video_file(
+            "Dune.Part.Three.2026.2160p.WEB-DL.mkv"
         ));
     }
 }
